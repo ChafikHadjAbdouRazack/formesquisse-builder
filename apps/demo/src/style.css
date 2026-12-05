@@ -36,13 +36,13 @@ body {
   background: #fff;
 }
 
-.demo-main h1 {
+.demo-main > section > h1 {
   margin: 0 0 0.75rem;
   font-size: clamp(1.75rem, 5vw, 3rem);
   line-height: 1.15;
 }
 
-.demo-main p {
+.demo-main > section > p {
   max-width: 52ch;
   margin: 0;
   color: #445a61;

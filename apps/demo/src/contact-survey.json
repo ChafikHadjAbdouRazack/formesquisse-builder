@@ -1,0 +1,41 @@
+{
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "pages": [
+    {
+      "name": "coordonnees",
+      "title": "Vos coordonnées",
+      "elements": [
+        {
+          "type": "text",
+          "name": "nom",
+          "title": "Nom complet",
+          "isRequired": true
+        }
+      ]
+    },
+    {
+      "name": "contact",
+      "title": "Préférence de contact",
+      "elements": [
+        {
+          "type": "radiogroup",
+          "name": "rappel",
+          "title": "Souhaitez-vous être rappelé ?",
+          "choices": [
+            { "value": "oui", "text": "Oui" },
+            { "value": "non", "text": "Non" }
+          ]
+        },
+        {
+          "type": "text",
+          "name": "telephone",
+          "title": "Numéro de téléphone",
+          "inputType": "tel",
+          "visibleIf": "{rappel} = 'oui'",
+          "isRequired": true
+        }
+      ]
+    }
+  ]
+}

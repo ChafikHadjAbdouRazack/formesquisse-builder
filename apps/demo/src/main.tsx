@@ -1,6 +1,8 @@
 import { FormesquisseBuilder } from 'formesquisse-builder';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import 'formesquisse-builder/survey.css';
+import contactSurvey from './contact-survey.json';
 import './style.css';
 
 createRoot(document.getElementById('root')!).render(
@@ -9,7 +11,7 @@ createRoot(document.getElementById('root')!).render(
       <div className="demo-container">Formesquisse Builder</div>
     </header>
     <main className="demo-container demo-main">
-      <FormesquisseBuilder />
+      <FormesquisseBuilder schema={contactSurvey} />
     </main>
   </StrictMode>,
 );
