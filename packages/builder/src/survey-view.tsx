@@ -10,7 +10,7 @@ export function SurveyView({ schema }: { schema: object }) {
   return <Survey model={model} />;
 }
 
-export function QuestionPreview({ question }: { question: Question }) {
+export function QuestionPreview({ questions }: { questions: Question[] }) {
   const [open, setOpen] = useState(false);
   const schema = useMemo(() => ({
     locale: 'fr',
@@ -18,12 +18,12 @@ export function QuestionPreview({ question }: { question: Question }) {
     showNavigationButtons: false,
     checkErrorsMode: 'onValueChanged',
     validateVisitedEmptyFields: true,
-    elements: [question],
-  }), [question]);
+    elements: questions,
+  }), [questions]);
 
   return (
     <details className="fq-question-preview" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Tester cette question</summary>
+      <summary>{questions.length > 1 ? 'Tester la condition' : 'Tester cette question'}</summary>
       {open && <SurveyView schema={schema} />}
     </details>
   );

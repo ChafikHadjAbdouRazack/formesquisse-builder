@@ -50,6 +50,7 @@ interface BaseQuestion {
   title: string;
   description?: string;
   isRequired?: boolean;
+  visibleIf?: string;
 }
 
 export interface Choice {

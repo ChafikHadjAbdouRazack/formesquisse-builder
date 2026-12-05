@@ -1,9 +1,14 @@
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ConditionSettings } from './condition-settings.js';
+import type { ConditionSource } from './condition-settings.js';
+import {
+  canReferenceName, createVisibilityExpression, getAffectedConditions, getConditionQuestions, inspectQuestionConditions,
+} from './question-conditions.js';
 import { QuestionProperties, QuestionRow } from './question-fields.js';
 import { createChoice, createQuestion, getQuestionTitle, questionTypes } from './question-types.js';
-import type { Question, QuestionType } from './question-types.js';
+import type { Choice, Question, QuestionType } from './question-types.js';
 
 interface QuestionEntry {
   id: number;
@@ -18,10 +23,41 @@ interface Page {
   elements: QuestionEntry[];
 }
 
+type AffectedConditions = ReturnType<typeof getAffectedConditions>;
+
+interface PendingChange {
+  title: string;
+  description?: string;
+  affected: AffectedConditions;
+  label: string;
+  destructive?: boolean;
+  confirm: () => void;
+  cancel?: () => void;
+}
+
 const firstPage: Page = { name: 'page1', title: 'Page 1', elements: [] };
 
 function getPageTitle(page: Page) {
   return page.title.trim() || page.name;
+}
+
+function applyQuestionChanges(pages: Page[], changes: ReadonlyMap<Question, Question | undefined>) {
+  if (!changes.size) return pages;
+
+  return pages.map((page) => ({
+    ...page,
+    elements: page.elements.flatMap((entry) => {
+      if (!changes.has(entry.definition)) return [entry];
+      const definition = changes.get(entry.definition);
+      return definition ? [{ ...entry, definition }] : [];
+    }),
+  }));
+}
+
+function clearAffectedConditions(affected: AffectedConditions) {
+  return new Map<Question, Question | undefined>(
+    affected.map(([question]) => [question, { ...question, visibleIf: undefined }]),
+  );
 }
 
 export function QuestionEditor() {
@@ -30,23 +66,35 @@ export function QuestionEditor() {
   const [activePageName, setActivePageName] = useState(firstPage.name);
   const [selectedQuestionId, setSelectedQuestionId] = useState<number>();
   const [announcement, setAnnouncement] = useState('');
+  const [pendingChange, setPendingChange] = useState<PendingChange>();
   const nextPageNumber = useRef(2);
   const nextQuestionNumber = useRef(1);
   const pageTitleInput = useRef<HTMLInputElement>(null);
   const selectedCard = useRef<HTMLButtonElement>(null);
-  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const changeDialog = useRef<HTMLDialogElement>(null);
   const pendingFocus = useRef<'page' | 'question'>(null);
   const pointerSensor = useSensor(PointerSensor, { activationConstraint: { distance: 6 } });
   const page = pages.find(({ name }) => name === activePageName) ?? pages[0];
   const questions = page.elements;
   const selectedIndex = questions.findIndex(({ id }) => id === selectedQuestionId);
   const selectedQuestion = questions[selectedIndex];
+  const conditions = useMemo(() => inspectQuestionConditions(
+    pages.flatMap((current) => current.elements.map(({ definition }) => definition)),
+  ), [pages]);
+  const previewQuestions = useMemo(() => selectedQuestion && getConditionQuestions(selectedQuestion.definition, conditions),
+    [selectedQuestion, conditions]);
+  const selectedDependents = selectedQuestion ? getAffectedConditions(conditions, [selectedQuestion.definition]) : [];
+  const hasComplexConditions = pendingChange?.affected.some(([, condition]) => !condition.editable);
 
   useLayoutEffect(() => {
     if (pendingFocus.current === 'page') pageTitleInput.current?.focus();
     if (pendingFocus.current === 'question') selectedCard.current?.focus();
     pendingFocus.current = null;
   });
+
+  useLayoutEffect(() => {
+    if (pendingChange && !changeDialog.current?.open) changeDialog.current?.showModal();
+  }, [pendingChange]);
 
   function selectPage(name: string) {
     setActivePageName(name);
@@ -70,10 +118,27 @@ export function QuestionEditor() {
 
     const remaining = pages.filter((current) => current !== page);
     const next = remaining[Math.min(pages.indexOf(page), remaining.length - 1)];
-    deleteDialog.current?.close();
-    pendingFocus.current = 'page';
-    setPages(remaining);
-    selectPage(next.name);
+    const affected = getAffectedConditions(conditions, questions.map(({ definition }) => definition), { removingQuestions: true });
+    const confirm = () => {
+      pendingFocus.current = 'page';
+      setPages(applyQuestionChanges(remaining, clearAffectedConditions(affected)));
+      selectPage(next.name);
+    };
+
+    if (!questions.length) {
+      confirm();
+      return;
+    }
+
+    const count = questions.length === 1 ? '1 question' : `${questions.length} questions`;
+    setPendingChange({
+      title: `Supprimer « ${getPageTitle(page)} » ?`,
+      description: `La suppression de cette page supprimera aussi son contenu (${count}).`,
+      affected,
+      label: 'Supprimer la page',
+      destructive: true,
+      confirm,
+    });
   }
 
   function isNameUsed(name: string, exceptId?: number) {
@@ -117,11 +182,63 @@ export function QuestionEditor() {
     });
   }
 
+  function renameQuestion(name: string, onFinish: (confirmed: boolean) => void) {
+    const definition = selectedQuestion.definition;
+    const renamed = { ...definition, name };
+    setPendingChange({
+      title: `Renommer « ${getQuestionTitle(definition)} » ?`,
+      description: `Le nom technique deviendra « ${name} ».`,
+      affected: selectedDependents,
+      label: 'Renommer la question',
+      cancel: () => onFinish(false),
+      confirm: () => {
+        const changes = new Map<Question, Question>([[definition, renamed]]);
+        for (const [target, { editable }] of selectedDependents) {
+          const visibleIf = editable && createVisibilityExpression({ ...editable, source: renamed });
+          if (!visibleIf) return;
+          changes.set(target, { ...(changes.get(target) ?? target), visibleIf });
+        }
+        setPages(applyQuestionChanges(pages, changes));
+        onFinish(true);
+      },
+    });
+  }
+
   function addChoice() {
     const { definition, nextChoiceNumber } = selectedQuestion;
     if (!('choices' in definition)) return;
 
     updateQuestion({ ...definition, choices: [...definition.choices, createChoice(nextChoiceNumber)] }, nextChoiceNumber + 1);
+  }
+
+  function removeChoice(choice: Choice, restoreFocus: () => void) {
+    const { definition } = selectedQuestion;
+    if (!('choices' in definition)) return;
+
+    const affected = getAffectedConditions(conditions, [definition], { choiceValue: choice.value });
+    const confirm = () => {
+      const changes = clearAffectedConditions(affected);
+      changes.set(definition, {
+        ...definition,
+        visibleIf: changes.has(definition) ? undefined : definition.visibleIf,
+        choices: definition.choices.filter((current) => current !== choice),
+      });
+      setPages(applyQuestionChanges(pages, changes));
+      restoreFocus();
+    };
+
+    if (!affected.length) {
+      confirm();
+      return;
+    }
+
+    setPendingChange({
+      title: `Supprimer l’option « ${choice.text.trim() || choice.value} » ?`,
+      affected,
+      label: 'Supprimer l’option',
+      destructive: true,
+      confirm,
+    });
   }
 
   function duplicateQuestion() {
@@ -134,11 +251,36 @@ export function QuestionEditor() {
   }
 
   function deleteQuestion() {
-    const elements = questions.filter(({ id }) => id !== selectedQuestionId);
-    const next = elements[Math.min(selectedIndex, elements.length - 1)];
-    pendingFocus.current = next ? 'question' : 'page';
-    updatePage({ ...page, elements });
-    setSelectedQuestionId(next?.id);
+    const { definition } = selectedQuestion;
+    const affected = getAffectedConditions(conditions, [definition], { removingQuestions: true });
+    const confirm = () => {
+      const next = questions[selectedIndex + 1] ?? questions[selectedIndex - 1];
+      const changes = clearAffectedConditions(affected);
+      changes.set(definition, undefined);
+      pendingFocus.current = next ? 'question' : 'page';
+      setPages(applyQuestionChanges(pages, changes));
+      setSelectedQuestionId(next?.id);
+    };
+
+    if (!affected.length) {
+      confirm();
+      return;
+    }
+
+    setPendingChange({
+      title: `Supprimer « ${getQuestionTitle(definition)} » ?`,
+      affected,
+      label: 'Supprimer la question',
+      destructive: true,
+      confirm,
+    });
+  }
+
+  function finishChange(confirmed: boolean) {
+    changeDialog.current?.close();
+    setPendingChange(undefined);
+    if (confirmed) pendingChange?.confirm();
+    else pendingChange?.cancel?.();
   }
 
   function moveQuestion(question: QuestionEntry, destination: Page, position: number) {
@@ -180,7 +322,21 @@ export function QuestionEditor() {
     if (destination) moveQuestion(question, destination, destination.elements.length);
   }
 
-  const questionCount = questions.length === 1 ? '1 question' : `${questions.length} questions`;
+  function getConditionSources(target: Question): ConditionSource[] {
+    return pages.flatMap((current) => current.elements
+      .filter(({ definition }) => definition !== target)
+      .map(({ definition }) => {
+        let unavailable: string | undefined;
+        if (getConditionQuestions(definition, conditions).includes(target)) {
+          unavailable = 'créerait un cycle';
+        } else if (!canReferenceName(definition.name)) {
+          unavailable = 'nom technique incompatible';
+        } else if ('choices' in definition && !definition.choices.length) {
+          unavailable = 'aucune option';
+        }
+        return { question: definition, pageTitle: getPageTitle(current), unavailable };
+      }));
+  }
 
   return (
     <section className="fq-editor" aria-labelledby={headingId}>
@@ -253,6 +409,7 @@ export function QuestionEditor() {
                     index={index}
                     question={definition}
                     selected={id === selectedQuestionId}
+                    previewQuestions={id === selectedQuestionId ? previewQuestions : undefined}
                     buttonRef={id === selectedQuestionId ? selectedCard : undefined}
                     onSelect={() => setSelectedQuestionId(id)}
                   />
@@ -270,8 +427,18 @@ export function QuestionEditor() {
                 key={selectedQuestion.id}
                 question={selectedQuestion.definition}
                 isNameUsed={(name) => isNameUsed(name, selectedQuestion.id)}
+                requiresRenameConfirmation={selectedDependents.length > 0}
                 onChange={updateQuestion}
+                onRename={renameQuestion}
                 onAddChoice={addChoice}
+                onRemoveChoice={removeChoice}
+              />
+              <ConditionSettings
+                key={`condition-${selectedQuestion.id}`}
+                question={selectedQuestion.definition}
+                condition={conditions.get(selectedQuestion.definition)?.editable}
+                sources={getConditionSources(selectedQuestion.definition)}
+                onChange={(visibleIf) => updateQuestion({ ...selectedQuestion.definition, visibleIf })}
               />
               <QuestionActions
                 key={`${page.name}-${selectedQuestion.id}`}
@@ -306,7 +473,7 @@ export function QuestionEditor() {
                 className="fq-editor-button fq-editor-danger"
                 type="button"
                 disabled={pages.length === 1}
-                onClick={() => questions.length ? deleteDialog.current?.showModal() : deletePage()}
+                onClick={deletePage}
               >
                 Supprimer la page
               </button>
@@ -318,22 +485,53 @@ export function QuestionEditor() {
       <p className="fq-editor-status" role="status">{announcement}</p>
       <dialog
         className="fq-delete-dialog"
-        ref={deleteDialog}
-        aria-labelledby={`${headingId}-delete-title`}
-        aria-describedby={`${headingId}-delete-description`}
+        ref={changeDialog}
+        aria-labelledby={`${headingId}-change-title`}
+        aria-describedby={`${headingId}-change-description`}
+        onCancel={(event) => {
+          event.preventDefault();
+          finishChange(false);
+        }}
       >
-        <h2 id={`${headingId}-delete-title`}>Supprimer « {getPageTitle(page)} » ?</h2>
-        <p id={`${headingId}-delete-description`}>
-          La suppression de cette page supprimera aussi son contenu ({questionCount}).
-        </p>
-        <div className="fq-editor-actions">
-          <button className="fq-editor-button" type="button" onClick={() => deleteDialog.current?.close()}>
-            Annuler
-          </button>
-          <button className="fq-editor-button fq-editor-danger" type="button" onClick={deletePage}>
-            Supprimer la page
-          </button>
-        </div>
+        {pendingChange && (
+          <>
+            <h2 id={`${headingId}-change-title`}>{pendingChange.title}</h2>
+            <div id={`${headingId}-change-description`}>
+              {pendingChange.description && <p>{pendingChange.description}</p>}
+              {pendingChange.affected.length > 0 && (
+                <>
+                  <p>{hasComplexConditions
+                    ? 'Les expressions complexes signalées ci-dessous empêchent cette modification.'
+                    : pendingChange.destructive
+                      ? 'Les conditions d’affichage des questions suivantes seront retirées.'
+                      : 'Le nouveau nom technique sera reporté dans les conditions des questions suivantes.'}
+                  </p>
+                  <ul>
+                    {pendingChange.affected.map(([target, condition]) => (
+                      <li key={target.name}>
+                        {getQuestionTitle(target)}{!condition.editable && ' (expression complexe)'}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+            <div className="fq-editor-actions">
+              <button className="fq-editor-button" type="button" onClick={() => finishChange(false)}>
+                {hasComplexConditions ? 'Fermer' : 'Annuler'}
+              </button>
+              {!hasComplexConditions && (
+                <button
+                  className={`fq-editor-button${pendingChange.destructive ? ' fq-editor-danger' : ''}`}
+                  type="button"
+                  onClick={() => finishChange(true)}
+                >
+                  {pendingChange.label}
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </dialog>
     </section>
   );

@@ -1,16 +1,18 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { Ref } from 'react';
+import { canReferenceName } from './question-conditions.js';
 import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
 import { getQuestionTitle } from './question-types.js';
-import type { Question } from './question-types.js';
+import type { Choice, Question } from './question-types.js';
 import { QuestionPreview } from './survey-view.js';
 
-export function QuestionRow({ id, index, question, selected, buttonRef, onSelect }: {
+export function QuestionRow({ id, index, question, selected, previewQuestions, buttonRef, onSelect }: {
   id: number;
   index: number;
   question: Question;
   selected: boolean;
+  previewQuestions?: Question[];
   buttonRef?: Ref<HTMLButtonElement>;
   onSelect: () => void;
 }) {
@@ -55,7 +57,7 @@ export function QuestionRow({ id, index, question, selected, buttonRef, onSelect
           <QuestionSummary question={question} />
         </button>
       </div>
-      {selected && <QuestionPreview question={question} />}
+      {previewQuestions && <QuestionPreview questions={previewQuestions} />}
     </li>
   );
 }
@@ -83,29 +85,49 @@ function QuestionSummary({ question }: { question: Question }) {
   return <span className="fq-question-input" data-type={type} aria-hidden="true">{placeholders[type]}</span>;
 }
 
-export function QuestionProperties({ question, isNameUsed, onChange, onAddChoice }: {
+export function QuestionProperties({
+  question, isNameUsed, requiresRenameConfirmation, onChange, onRename, onAddChoice, onRemoveChoice,
+}: {
   question: Question;
   isNameUsed: (name: string) => boolean;
+  requiresRenameConfirmation: boolean;
   onChange: (question: Question) => void;
+  onRename: (name: string, onFinish: (confirmed: boolean) => void) => void;
   onAddChoice: () => void;
+  onRemoveChoice: (choice: Choice, restoreFocus: () => void) => void;
 }) {
   const nameErrorId = useId();
+  const nameField = useRef<HTMLInputElement>(null);
   const [nameInput, setNameInput] = useState(question.name);
   const nameError = getNameError(nameInput);
+  const renamePending = requiresRenameConfirmation && nameInput.trim() !== question.name;
 
   function getNameError(value: string) {
     const name = value.trim();
 
     if (!name) return 'Saisissez un nom technique.';
     if (isNameUsed(name)) return 'Ce nom technique est déjà utilisé.';
+    if (requiresRenameConfirmation && name !== question.name && !canReferenceName(name)) {
+      return 'Ce nom technique est incompatible avec les conditions d’affichage.';
+    }
   }
 
   function changeName(value: string) {
     setNameInput(value);
 
-    if (!getNameError(value)) {
+    if (!requiresRenameConfirmation && !getNameError(value)) {
       onChange({ ...question, name: value.trim() });
     }
+  }
+
+  function confirmName() {
+    if (!renamePending || nameError) return;
+
+    const name = nameInput.trim();
+    onRename(name, (confirmed) => {
+      setNameInput(confirmed ? name : question.name);
+      nameField.current?.focus();
+    });
   }
 
   return (
@@ -122,20 +144,32 @@ export function QuestionProperties({ question, isNameUsed, onChange, onAddChoice
           onChange={(event) => onChange({ ...question, description: event.target.value })}
         />
       </label>
-      <div>
+      <div className="fq-name-property">
         <label>
           Nom technique
           <input
+            ref={nameField}
             value={nameInput}
             autoComplete="off"
             spellCheck={false}
             aria-invalid={Boolean(nameError)}
             aria-describedby={nameError ? nameErrorId : undefined}
             onChange={(event) => changeName(event.target.value)}
-            onBlur={() => !nameError && setNameInput(question.name)}
+            onBlur={() => !renamePending && !nameError && setNameInput(question.name)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing && renamePending) {
+                event.preventDefault();
+                confirmName();
+              }
+            }}
           />
         </label>
         {nameError && <p className="fq-field-error" id={nameErrorId} role="status">{nameError}</p>}
+        {renamePending && !nameError && (
+          <button className="fq-editor-button" type="button" onClick={confirmName}>
+            Vérifier le renommage
+          </button>
+        )}
       </div>
       <label className="fq-required-checkbox">
         <input
@@ -147,7 +181,9 @@ export function QuestionProperties({ question, isNameUsed, onChange, onAddChoice
       </label>
       {question.type === 'comment' && <CommentSettings question={question} onChange={onChange} />}
       {question.type === 'text' && question.inputType && <RangeSettings question={question} onChange={onChange} />}
-      {'choices' in question && <ChoiceSettings question={question} onChange={onChange} onAddChoice={onAddChoice} />}
+      {'choices' in question && (
+        <ChoiceSettings question={question} onChange={onChange} onAddChoice={onAddChoice} onRemoveChoice={onRemoveChoice} />
+      )}
     </div>
   );
 }

@@ -390,6 +390,7 @@
 
 .fq-editor-fields label,
 .fq-option-properties legend,
+.fq-condition-properties legend,
 .fq-question-actions legend {
   font-size: 0.875rem;
   font-weight: 650;
@@ -413,7 +414,7 @@
   resize: vertical;
 }
 
-.fq-editor-fields input[aria-invalid='true'] {
+.fq-editor-fields [aria-invalid='true'] {
   border-color: var(--fq-danger);
 }
 
@@ -437,6 +438,7 @@
 }
 
 .fq-option-properties,
+.fq-condition-properties,
 .fq-question-actions {
   padding: 0.5rem 0 0;
   margin: 0;
@@ -446,6 +448,7 @@
 }
 
 .fq-option-properties legend,
+.fq-condition-properties legend,
 .fq-question-actions legend {
   padding: 0 0.5rem 0 0;
 }
@@ -469,9 +472,22 @@
   color: var(--fq-muted);
 }
 
+.fq-condition-properties,
 .fq-question-actions {
   margin-block-start: 1rem;
   padding-block-start: 0.75rem;
+}
+
+.fq-name-property > .fq-editor-button {
+  margin-block-start: 0.375rem;
+}
+
+.fq-condition-properties p {
+  margin: 0;
+}
+
+.fq-condition-expression {
+  overflow-wrap: anywhere;
 }
 
 :is(.fq-editor-fields, .fq-option-properties) > .fq-editor-button {

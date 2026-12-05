@@ -3,10 +3,11 @@ import type { Choice, ChoiceQuestion, CommentQuestion, RangeQuestion } from './q
 
 const formatDate = new Intl.DateTimeFormat('fr', { dateStyle: 'long', timeZone: 'UTC' });
 
-export function ChoiceSettings({ question, onChange, onAddChoice }: {
+export function ChoiceSettings({ question, onChange, onAddChoice, onRemoveChoice }: {
   question: ChoiceQuestion;
   onChange: (question: ChoiceQuestion) => void;
   onAddChoice: () => void;
+  onRemoveChoice: (choice: Choice, restoreFocus: () => void) => void;
 }) {
   const addButton = useRef<HTMLButtonElement>(null);
 
@@ -35,10 +36,7 @@ export function ChoiceSettings({ question, onChange, onAddChoice }: {
               className="fq-editor-button fq-editor-danger"
               type="button"
               aria-label={`Supprimer l’option ${index + 1}`}
-              onClick={() => {
-                addButton.current?.focus();
-                onChange({ ...question, choices: question.choices.filter((current) => current !== choice) });
-              }}
+              onClick={() => onRemoveChoice(choice, () => addButton.current?.focus())}
             >
               Supprimer
             </button>
