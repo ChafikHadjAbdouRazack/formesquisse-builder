@@ -27,6 +27,7 @@
   font-size: clamp(1.75rem, 4vw, 2.5rem);
   line-height: 1.15;
   letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
 }
 
 .fq-panel-toggle,
@@ -319,6 +320,25 @@
 .fq-required,
 .fq-field-error {
   color: var(--fq-danger);
+}
+
+.fq-json-feedback {
+  margin: 0 0 1rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--fq-line);
+  border-radius: 0.5rem;
+  background: var(--fq-tint);
+  overflow-wrap: anywhere;
+}
+
+.fq-json-feedback[data-error] {
+  border-color: currentColor;
+  background: #fff7f8;
+  color: var(--fq-danger);
+}
+
+.fq-preserved-properties {
+  margin: 0;
 }
 
 .fq-question-input,

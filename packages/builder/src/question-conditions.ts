@@ -1,6 +1,7 @@
 import { BinaryOperand, ConditionsParser, Const, Variable } from 'survey-core';
 import type { Operand } from 'survey-core';
-import type { Question } from './question-types.js';
+import { getChoiceValue, isChoiceQuestion, isEditableQuestion, isRangeQuestion } from './question-types.js';
+import type { Question, SurveyElement } from './question-types.js';
 
 export const conditionOperators = {
   equal: { label: 'est égal à', symbol: '=' },
@@ -22,15 +23,15 @@ export interface EditableCondition {
 }
 
 interface QuestionCondition {
-  sources: Question[];
+  sources: SurveyElement[];
   editable?: EditableCondition;
 }
 
-export type QuestionConditions = ReadonlyMap<Question, QuestionCondition>;
+export type QuestionConditions = ReadonlyMap<SurveyElement, QuestionCondition>;
 
 export function getConditionOperators(question: Question): readonly ConditionOperator[] {
   if (question.type === 'checkbox') return ['contains', 'notcontains'];
-  if (question.type === 'text' && question.inputType) {
+  if (isRangeQuestion(question)) {
     return ['equal', 'notequal', 'greater', 'greaterorequal', 'less', 'lessorequal'];
   }
   if (question.type === 'text' || question.type === 'comment') {
@@ -53,7 +54,8 @@ export function canReferenceName(name: string) {
 
 export function createVisibilityExpression({ source, operator, value }: EditableCondition) {
   if (!canReferenceName(source.name) || !getConditionOperators(source).includes(operator) || !value.trim()) return;
-  if ('choices' in source && !source.choices.some((choice) => choice.value === value)) return;
+  const choice = isChoiceQuestion(source) ? source.choices?.find((item) => String(getChoiceValue(item)) === value) : undefined;
+  if (isChoiceQuestion(source) && choice === undefined) return;
 
   const inputType = source.type === 'text' ? source.inputType : undefined;
   if (inputType === 'date') {
@@ -63,10 +65,10 @@ export function createVisibilityExpression({ source, operator, value }: Editable
     }
   }
 
-  const expected = inputType === 'number' ? Number(value) : value;
+  const expected = choice !== undefined ? getChoiceValue(choice) : inputType === 'number' ? Number(value) : value;
   if (typeof expected === 'number' && !Number.isFinite(expected)) return;
 
-  const literal = typeof expected === 'number' ? String(expected) : `'${expected.replace(/['"]/g, '\\$&')}'`;
+  const literal = typeof expected === 'string' ? `'${expected.replace(/['"]/g, '\\$&')}'` : String(expected);
   const expression = `${questionReference(source.name)} ${conditionOperators[operator].symbol} ${literal}`;
   const parsed = new ConditionsParser().parseExpression(expression);
   // SurveyJS normalizes some operator spellings even inside string literals.
@@ -75,7 +77,7 @@ export function createVisibilityExpression({ source, operator, value }: Editable
   }
 }
 
-function readEditableCondition(operand: Operand | undefined, byName: ReadonlyMap<string, Question>) {
+function readEditableCondition(operand: Operand | undefined, byName: ReadonlyMap<string, SurveyElement>) {
   if (!(operand instanceof BinaryOperand)) return;
 
   const left: unknown = operand.leftOperand;
@@ -85,34 +87,38 @@ function readEditableCondition(operand: Operand | undefined, byName: ReadonlyMap
 
   const source = byName.get(left.variable.toLowerCase());
   const value: unknown = right.evaluate();
-  if (!source || (source.type === 'text' && source.inputType === 'number' ? typeof value !== 'number' : typeof value !== 'string')) {
-    return;
+  if (!source || !isEditableQuestion(source) || source.valueName && source.valueName !== source.name) return;
+  if (isChoiceQuestion(source)) {
+    if (!source.choices?.some((choice) => getChoiceValue(choice) === value)) return;
+  } else {
+    const isNumeric = source.type === 'text' && source.inputType === 'number';
+    if (typeof value !== (isNumeric ? 'number' : 'string')) return;
   }
 
   const condition = { source, operator: operand.operator as ConditionOperator, value: String(value) };
   if (createVisibilityExpression(condition)) return condition;
 }
 
-export function inspectQuestionConditions(questions: Question[]): QuestionConditions {
-  const byName = new Map(questions.map((question) => [question.name.toLowerCase(), question]));
-  const conditions = new Map<Question, QuestionCondition>();
+export function getExpressionReferences(expression: string, operand = new ConditionsParser().parseExpression(expression)) {
+  const references: string[] = [];
+  if (operand) operand.setVariables(references);
+  else for (const [, reference] of expression.matchAll(/\{([^{}]+)\}/g)) references.push(reference);
+  return references.map((reference) => reference.toLowerCase());
+}
+
+export function inspectQuestionConditions(questions: SurveyElement[]): QuestionConditions {
+  const byName = new Map<string, SurveyElement>();
+  for (const question of questions) if (question.name) byName.set(question.name.toLowerCase(), question);
+  const conditions = new Map<SurveyElement, QuestionCondition>();
   const parser = new ConditionsParser();
 
   for (const question of questions) {
     const expression = question.visibleIf;
-    if (!expression) continue;
+    if (typeof expression !== 'string' || !expression) continue;
 
     const operand = parser.parseExpression(expression);
-    const references: string[] = [];
-    if (operand) {
-      operand.setVariables(references);
-    } else {
-      for (const [, reference] of expression.matchAll(/\{([^{}]+)\}/g)) references.push(reference);
-    }
-
-    const sources = new Set<Question>();
-    for (const reference of references) {
-      let name = reference.toLowerCase();
+    const sources = new Set<SurveyElement>();
+    for (let name of getExpressionReferences(expression, operand)) {
       // A reference can point at a whole answer or at a member of it.
       while (name) {
         const source = byName.get(name);
@@ -126,17 +132,18 @@ export function inspectQuestionConditions(questions: Question[]): QuestionCondit
       }
     }
 
-    conditions.set(question, { sources: [...sources], editable: readEditableCondition(operand, byName) });
+    const editable = isEditableQuestion(question) ? readEditableCondition(operand, byName) : undefined;
+    conditions.set(question, { sources: [...sources], editable });
   }
 
   return conditions;
 }
 
-export function getConditionQuestions(question: Question, conditions: QuestionConditions) {
-  const seen = new Set<Question>();
-  const questions: Question[] = [];
+export function getConditionQuestions(question: SurveyElement, conditions: QuestionConditions) {
+  const seen = new Set<SurveyElement>();
+  const questions: SurveyElement[] = [];
 
-  function visit(current: Question) {
+  function visit(current: SurveyElement) {
     if (seen.has(current)) return;
     seen.add(current);
     conditions.get(current)?.sources.forEach(visit);
@@ -149,7 +156,7 @@ export function getConditionQuestions(question: Question, conditions: QuestionCo
 
 export function getAffectedConditions(
   conditions: QuestionConditions,
-  sources: Question[],
+  sources: SurveyElement[],
   { removingQuestions = false, choiceValue }: { removingQuestions?: boolean; choiceValue?: string } = {},
 ) {
   const changed = new Set(sources);

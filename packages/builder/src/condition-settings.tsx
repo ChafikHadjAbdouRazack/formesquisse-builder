@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { conditionOperators, createVisibilityExpression, getConditionOperators } from './question-conditions.js';
 import type { ConditionOperator, EditableCondition } from './question-conditions.js';
-import { getQuestionTitle } from './question-types.js';
+import { getChoiceText, getChoiceValue, getQuestionTitle, isChoiceQuestion } from './question-types.js';
 import type { Question } from './question-types.js';
 
 export interface ConditionSource {
@@ -132,13 +132,14 @@ function ConditionValue({ source, value, errorId, onChange }: {
   onChange: (value: string) => void;
 }) {
   const field = { value, 'aria-invalid': Boolean(errorId), 'aria-describedby': errorId };
-  if ('choices' in source) {
+  if (isChoiceQuestion(source)) {
     return (
       <select {...field} onChange={(event) => onChange(event.target.value)}>
         <option value="" disabled>Choisir une option</option>
-        {source.choices.map((choice) => (
-          <option key={choice.value} value={choice.value}>{choice.text.trim() || choice.value}</option>
-        ))}
+        {source.choices?.map((choice) => {
+          const choiceValue = String(getChoiceValue(choice));
+          return <option key={choiceValue} value={choiceValue}>{getChoiceText(choice)}</option>;
+        })}
       </select>
     );
   }
