@@ -1,0 +1,21 @@
+{
+  "name": "formesquisse-builder-workspace",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/builder",
+    "apps/demo"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @formesquisse/demo --",
+    "check": "npm run check --workspaces",
+    "build": "npm run build --workspace formesquisse-builder && npm run build --workspace @formesquisse/demo",
+    "preview": "npm run preview --workspace @formesquisse/demo --"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

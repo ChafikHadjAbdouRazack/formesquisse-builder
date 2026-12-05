@@ -1,0 +1,49 @@
+:root {
+  background: #f4f7f8;
+  color: #15282d;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+}
+
+.demo-container {
+  box-sizing: border-box;
+  width: min(100%, 64rem);
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
+}
+
+.demo-header {
+  padding-block: 1.125rem;
+  border-bottom: 1px solid #dbe5e7;
+  background: #fff;
+  color: #135e58;
+  font-weight: 700;
+}
+
+.demo-main {
+  padding-block: clamp(2rem, 9vw, 6rem);
+}
+
+.demo-main > section {
+  padding: clamp(1.25rem, 5vw, 3.25rem);
+  border: 1px solid #dbe5e7;
+  border-block-start: 4px solid #26786e;
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.demo-main h1 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.75rem, 5vw, 3rem);
+  line-height: 1.15;
+}
+
+.demo-main p {
+  max-width: 52ch;
+  margin: 0;
+  color: #445a61;
+}
