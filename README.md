@@ -1,6 +1,6 @@
 # Formesquisse Builder
 
-Formesquisse Builder est un projet d’éditeur de formulaires open source pour React. La démo Vite affiche un formulaire de deux pages en français à partir d’un schéma JSON SurveyJS.
+Formesquisse Builder est un éditeur de formulaires open source pour React. La démo Vite permet d’ajouter les premiers champs et propose un exemple SurveyJS de deux pages en français.
 
 ## Démarrage
 
@@ -11,9 +11,18 @@ npm ci
 npm run dev
 ```
 
-Ouvrez l’adresse affichée par Vite. La démo s’ouvre sur **Vos coordonnées**. Arrêtez le serveur avec Ctrl+C.
+Ouvrez l’adresse affichée par Vite. L’éditeur s’ouvre sur **Page 1**. Arrêtez le serveur avec Ctrl+C.
 
-## Tester le formulaire
+## Tester l’éditeur
+
+1. Dans **Types de questions**, cliquez sur **Texte**. La question apparaît au centre et son panneau **Propriétés** s’ouvre.
+2. Saisissez « Nom complet » dans **Libellé** et cochez **Réponse obligatoire**. Le titre et l’astérisque apparaissent sur la question.
+3. Ajoutez un **Choix unique**. Saisissez « Statut » dans **Libellé**, puis « Particulier » et « Entreprise » dans les deux options. Les trois libellés se mettent à jour au centre.
+4. Sélectionnez à nouveau **Nom complet**. Les propriétés saisies réapparaissent. Essayez d’attribuer `question_2` à son **Nom technique**. L’éditeur signale le doublon et conserve son dernier nom valide.
+
+## Tester le formulaire SurveyJS
+
+Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l’exemple sur **Vos coordonnées**.
 
 1. Laissez **Nom complet** vide et cliquez sur **Suivant**. Vous restez sur **Vos coordonnées** et le message « La réponse à cette question est obligatoire. » s’affiche.
 2. Saisissez `Amina Dossou` et cliquez sur **Suivant** pour ouvrir **Préférence de contact**.
@@ -38,7 +47,9 @@ La première commande vérifie les types du paquet et de la démo. La compilatio
 
 ## Intégration React
 
-Importez la feuille de styles et passez le schéma JSON à `FormesquisseBuilder`. Gardez le même objet `schema` pendant la saisie. Le remplacer redémarre le formulaire. [Documentation des schémas SurveyJS](https://surveyjs.io/form-library/documentation/get-started-react#create-a-model)
+Importez `formesquisse-builder/editor.css` et montez `<FormesquisseBuilder />` pour ouvrir un brouillon vide.
+
+Pour afficher un formulaire SurveyJS interactif, importez `formesquisse-builder/survey.css` et passez le schéma JSON à `FormesquisseBuilder`. Gardez le même objet `schema` pendant la saisie. Le remplacer redémarre le formulaire. [Documentation des schémas SurveyJS](https://surveyjs.io/form-library/documentation/get-started-react#create-a-model)
 
 ```tsx
 import { FormesquisseBuilder } from 'formesquisse-builder';

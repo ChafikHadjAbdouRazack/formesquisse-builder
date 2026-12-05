@@ -10,11 +10,13 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./survey.css": "./survey.css"
+    "./survey.css": "./survey.css",
+    "./editor.css": "./editor.css"
   },
   "files": [
     "dist",
-    "survey.css"
+    "survey.css",
+    "editor.css"
   ],
   "scripts": {
     "check": "tsc --noEmit",
