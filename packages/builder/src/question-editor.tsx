@@ -1,29 +1,25 @@
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { ChangeEvent, ReactNode, RefObject } from 'react';
 import { ConditionSettings } from './condition-settings.js';
 import type { ConditionSource } from './condition-settings.js';
 import { FormPreview } from './form-preview.js';
 import {
   canReferenceName, createVisibilityExpression, getAffectedConditions, getConditionQuestions, inspectQuestionConditions,
 } from './question-conditions.js';
-import { QuestionProperties, QuestionRow } from './question-fields.js';
-import { createChoice, createQuestion, getQuestionTitle, questionTypes } from './question-types.js';
-import type { Choice, Question, QuestionType } from './question-types.js';
-
-interface QuestionEntry {
-  id: number;
-  definition: Question;
-  nextChoiceNumber: number;
-}
-
-interface Page {
-  name: string;
-  title: string;
-  description?: string;
-  elements: QuestionEntry[];
-}
+import { PreservedProperties, QuestionProperties, QuestionRow } from './question-fields.js';
+import {
+  createChoice, createQuestion, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion,
+  isEditableQuestion, isEditableText, questionTypes,
+} from './question-types.js';
+import type { Choice, Question, QuestionType, SurveyElement } from './question-types.js';
+import {
+  SurveyImportError, createQuestionEntry, describeSurveyDocument, emptyDraft, getElementNames, getPageTitle,
+  parseSurveyDocument, toSurveySchema,
+} from './survey-document.js';
+import type { Page, QuestionEntry } from './survey-document.js';
+import { getAffectedPreservedExpressions, inspectPreservedExpressions } from './survey-expressions.js';
 
 type AffectedConditions = ReturnType<typeof getAffectedConditions>;
 type SidePanelName = 'palette' | 'properties';
@@ -32,19 +28,14 @@ interface PendingChange {
   title: string;
   description?: string;
   affected: AffectedConditions;
+  preserved?: string[];
   label: string;
   destructive?: boolean;
   confirm: () => void;
   cancel?: () => void;
 }
 
-const firstPage: Page = { name: 'page1', title: 'Page 1', elements: [] };
-
-function getPageTitle(page: Page) {
-  return page.title.trim() || page.name;
-}
-
-function applyQuestionChanges(pages: Page[], changes: ReadonlyMap<Question, Question | undefined>) {
+function applyQuestionChanges(pages: Page[], changes: ReadonlyMap<SurveyElement, SurveyElement | undefined>) {
   if (!changes.size) return pages;
 
   return pages.map((page) => ({
@@ -58,20 +49,22 @@ function applyQuestionChanges(pages: Page[], changes: ReadonlyMap<Question, Ques
 }
 
 function clearAffectedConditions(affected: AffectedConditions) {
-  return new Map<Question, Question | undefined>(
+  return new Map<SurveyElement, SurveyElement | undefined>(
     affected.map(([question]) => [question, { ...question, visibleIf: undefined }]),
   );
 }
 
 export function QuestionEditor() {
   const headingId = useId();
-  const [pages, setPages] = useState([firstPage]);
-  const [activePageName, setActivePageName] = useState(firstPage.name);
+  const [draft, setDraft] = useState(emptyDraft);
+  const { pages } = draft;
+  const [activePageId, setActivePageId] = useState(emptyDraft.pages[0].id);
   const [selectedQuestionId, setSelectedQuestionId] = useState<number>();
   const [announcement, setAnnouncement] = useState('');
   const [pendingChange, setPendingChange] = useState<PendingChange>();
   const [openPanel, setOpenPanel] = useState<SidePanelName>();
   const [previewSchema, setPreviewSchema] = useState<object>();
+  const [jsonFeedback, setJsonFeedback] = useState<{ message: string; error?: boolean }>();
   const nextPageNumber = useRef(2);
   const nextQuestionNumber = useRef(1);
   const pageTitleInput = useRef<HTMLInputElement>(null);
@@ -81,21 +74,28 @@ export function QuestionEditor() {
   const propertiesToggle = useRef<HTMLButtonElement>(null);
   const panelClose = useRef<HTMLButtonElement>(null);
   const previewButton = useRef<HTMLButtonElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const importAttempt = useRef(0);
   const pendingFocus = useRef<'page' | 'question' | 'panel' | 'preview'>(null);
   const paletteId = `${headingId}-palette`;
   const propertiesId = `${headingId}-properties`;
   const pointerSensor = useSensor(PointerSensor, { activationConstraint: { distance: 6 } });
-  const page = pages.find(({ name }) => name === activePageName) ?? pages[0];
+  const page = pages.find(({ id }) => id === activePageId) ?? pages[0];
   const questions = page.elements;
   const selectedIndex = questions.findIndex(({ id }) => id === selectedQuestionId);
   const selectedQuestion = questions[selectedIndex];
+  const selectedDefinition = selectedQuestion?.definition;
+  const editableQuestion = selectedDefinition && isEditableQuestion(selectedDefinition) ? selectedDefinition : undefined;
   const conditions = useMemo(() => inspectQuestionConditions(
     pages.flatMap((current) => current.elements.map(({ definition }) => definition)),
   ), [pages]);
-  const previewQuestions = useMemo(() => selectedQuestion && getConditionQuestions(selectedQuestion.definition, conditions),
-    [selectedQuestion, conditions]);
-  const selectedDependents = selectedQuestion ? getAffectedConditions(conditions, [selectedQuestion.definition]) : [];
-  const hasComplexConditions = pendingChange?.affected.some(([, condition]) => !condition.editable);
+  const previewQuestions = useMemo(() => editableQuestion && getConditionQuestions(editableQuestion, conditions),
+    [editableQuestion, conditions]);
+  const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions), [draft, conditions]);
+  const selectedDependents = editableQuestion && getAffectedRules([editableQuestion]);
+  const hasComplexConditions = Boolean(pendingChange?.preserved?.length);
+  const formTitle = getSurveyText(draft.properties.title).trim() || 'Éditeur de formulaires';
+  const pageDescription = getSurveyText(page.properties.description);
 
   useLayoutEffect(() => {
     if (pendingFocus.current === 'page') pageTitleInput.current?.focus();
@@ -131,14 +131,11 @@ export function QuestionEditor() {
   }
 
   function openPreview() {
-    setPreviewSchema(structuredClone({
-      locale: 'fr',
-      showQuestionNumbers: 'off',
-      pages: pages.map(({ elements, ...pageProperties }) => ({
-        ...pageProperties,
-        elements: elements.map(({ definition }) => definition),
-      })),
-    }));
+    const schema = structuredClone(toSurveySchema(draft));
+    for (const key of ['cookieName', 'surveyId', 'surveyPostId', 'navigateToUrl', 'navigateToUrlOnCondition']) {
+      delete schema[key];
+    }
+    setPreviewSchema(schema);
   }
 
   function closePreview() {
@@ -146,21 +143,90 @@ export function QuestionEditor() {
     setPreviewSchema(undefined);
   }
 
-  function selectPage(name: string) {
-    setActivePageName(name);
+  async function importJson(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+
+    const attempt = ++importAttempt.current;
+    setJsonFeedback(undefined);
+    try {
+      const text = await file.text();
+      if (attempt !== importAttempt.current) return;
+
+      const imported = parseSurveyDocument(text);
+      const counts = describeSurveyDocument(imported);
+      const pageCount = counts.pages === 1 ? '1 page' : `${counts.pages} pages`;
+      const elementCount = counts.elements > 1 ? `${counts.elements} questions ou blocs` : `${counts.elements} question ou bloc`;
+      setPendingChange({
+        title: 'Remplacer le brouillon par ce formulaire ?',
+        description: `Le fichier « ${file.name} » contient ${pageCount} et ${elementCount}, dont ${counts.readOnly} en lecture seule. En confirmant, vous remplacez le brouillon en cours.`,
+        affected: [],
+        label: 'Remplacer le brouillon',
+        destructive: true,
+        confirm: () => {
+          nextPageNumber.current = counts.pages + 1;
+          nextQuestionNumber.current = counts.elements + 1;
+          setDraft(imported);
+          selectPage(imported.pages[0].id);
+          setOpenPanel(undefined);
+          setJsonFeedback({ message: `Formulaire importé depuis « ${file.name} ».` });
+        },
+      });
+    } catch (error) {
+      if (attempt === importAttempt.current) {
+        const reason = error instanceof SurveyImportError ? error.message : 'Le fichier n’a pas pu être lu.';
+        setJsonFeedback({ error: true, message: `${reason} Le brouillon en cours est intact.` });
+      }
+    }
+  }
+
+  function exportJson() {
+    const content = `${JSON.stringify(toSurveySchema(draft), null, 2)}\n`;
+    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'formulaire.json';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setJsonFeedback({ message: 'Le fichier formulaire.json est prêt à être téléchargé.' });
+  }
+
+  function setPages(next: Page[]) {
+    setDraft((current) => ({ ...current, pages: next }));
+  }
+
+  function selectPage(id: number) {
+    setActivePageId(id);
     setSelectedQuestionId(undefined);
   }
 
   function addPage() {
-    const number = nextPageNumber.current++;
-    const next = { name: `page${number}`, title: `Page ${number}`, elements: [] };
+    let number = nextPageNumber.current;
+    const names = new Set(pages.map(({ properties }) => typeof properties.name === 'string' && properties.name.trim().toLowerCase()));
+    while (names.has(`page${number}`)) number += 1;
+    nextPageNumber.current = number + 1;
+    const next: Page = { id: number, properties: { name: `page${number}`, title: `Page ${number}` }, elements: [], elementsKey: 'elements' };
     focusPageTitle();
     setPages([...pages, next]);
-    selectPage(next.name);
+    selectPage(next.id);
   }
 
   function updatePage(next: Page) {
-    setPages(pages.map((current) => current.name === next.name ? next : current));
+    setPages(pages.map((current) => current.id === next.id ? next : current));
+  }
+
+  function getAffectedRules(sources: SurveyElement[], options?: {
+    removingQuestions?: boolean;
+    removedPage?: Page;
+    choiceValue?: string;
+  }) {
+    return {
+      affected: getAffectedConditions(conditions, sources, options).filter(([, condition]) => condition.editable),
+      preserved: getAffectedPreservedExpressions(preservedExpressions, sources, options),
+    };
   }
 
   function deletePage() {
@@ -168,11 +234,11 @@ export function QuestionEditor() {
 
     const remaining = pages.filter((current) => current !== page);
     const next = remaining[Math.min(pages.indexOf(page), remaining.length - 1)];
-    const affected = getAffectedConditions(conditions, questions.map(({ definition }) => definition), { removingQuestions: true });
+    const rules = getAffectedRules(questions.map(({ definition }) => definition), { removingQuestions: true, removedPage: page });
     const confirm = () => {
       focusPageTitle();
-      setPages(applyQuestionChanges(remaining, clearAffectedConditions(affected)));
-      selectPage(next.name);
+      setPages(applyQuestionChanges(remaining, clearAffectedConditions(rules.affected)));
+      selectPage(next.id);
     };
 
     if (!questions.length) {
@@ -184,7 +250,7 @@ export function QuestionEditor() {
     setPendingChange({
       title: `Supprimer « ${getPageTitle(page)} » ?`,
       description: `La suppression de cette page supprimera aussi son contenu (${count}).`,
-      affected,
+      ...rules,
       label: 'Supprimer la page',
       destructive: true,
       confirm,
@@ -192,9 +258,9 @@ export function QuestionEditor() {
   }
 
   function isNameUsed(name: string, exceptId?: number) {
-    const normalizedName = name.toLowerCase();
+    const normalizedName = name.trim().toLowerCase();
     return pages.some((current) => current.elements.some(({ id, definition }) => (
-      id !== exceptId && definition.name.toLowerCase() === normalizedName
+      id !== exceptId && getElementNames(definition).some((used) => used.trim().toLowerCase() === normalizedName)
     )));
   }
 
@@ -217,10 +283,7 @@ export function QuestionEditor() {
 
   function addQuestion(type: QuestionType) {
     const { id, name } = nextQuestionIdentity();
-    const definition = createQuestion(type, name);
-    const nextChoiceNumber = 'choices' in definition ? definition.choices.length + 1 : 1;
-
-    insertQuestion({ id, definition, nextChoiceNumber }, questions.length);
+    insertQuestion(createQuestionEntry(id, createQuestion(type, name)), questions.length);
   }
 
   function updateQuestion(definition: Question, nextChoiceNumber = selectedQuestion.nextChoiceNumber) {
@@ -233,17 +296,18 @@ export function QuestionEditor() {
   }
 
   function renameQuestion(name: string, onFinish: (confirmed: boolean) => void) {
-    const definition = selectedQuestion.definition;
+    if (!editableQuestion || !selectedDependents) return;
+    const definition = editableQuestion;
     const renamed = { ...definition, name };
     setPendingChange({
       title: `Renommer « ${getQuestionTitle(definition)} » ?`,
       description: `Le nom technique deviendra « ${name} ».`,
-      affected: selectedDependents,
+      ...selectedDependents,
       label: 'Renommer la question',
       cancel: () => onFinish(false),
       confirm: () => {
-        const changes = new Map<Question, Question>([[definition, renamed]]);
-        for (const [target, { editable }] of selectedDependents) {
+        const changes = new Map<SurveyElement, SurveyElement>([[definition, renamed]]);
+        for (const [target, { editable }] of selectedDependents.affected) {
           const visibleIf = editable && createVisibilityExpression({ ...editable, source: renamed });
           if (!visibleIf) return;
           changes.set(target, { ...(changes.get(target) ?? target), visibleIf });
@@ -255,36 +319,35 @@ export function QuestionEditor() {
   }
 
   function addChoice() {
-    const { definition, nextChoiceNumber } = selectedQuestion;
-    if (!('choices' in definition)) return;
-
-    updateQuestion({ ...definition, choices: [...definition.choices, createChoice(nextChoiceNumber)] }, nextChoiceNumber + 1);
+    if (!editableQuestion || !isChoiceQuestion(editableQuestion)) return;
+    const { nextChoiceNumber } = selectedQuestion;
+    updateQuestion({ ...editableQuestion, choices: [...(editableQuestion.choices ?? []), createChoice(nextChoiceNumber)] }, nextChoiceNumber + 1);
   }
 
   function removeChoice(choice: Choice, restoreFocus: () => void) {
-    const { definition } = selectedQuestion;
-    if (!('choices' in definition)) return;
+    if (!editableQuestion || !isChoiceQuestion(editableQuestion)) return;
+    const definition = editableQuestion;
 
-    const affected = getAffectedConditions(conditions, [definition], { choiceValue: choice.value });
+    const rules = getAffectedRules([definition], { choiceValue: String(getChoiceValue(choice)) });
     const confirm = () => {
-      const changes = clearAffectedConditions(affected);
+      const changes = clearAffectedConditions(rules.affected);
       changes.set(definition, {
         ...definition,
         visibleIf: changes.has(definition) ? undefined : definition.visibleIf,
-        choices: definition.choices.filter((current) => current !== choice),
+        choices: definition.choices?.filter((current) => current !== choice),
       });
       setPages(applyQuestionChanges(pages, changes));
       restoreFocus();
     };
 
-    if (!affected.length) {
+    if (!rules.affected.length && !rules.preserved.length) {
       confirm();
       return;
     }
 
     setPendingChange({
-      title: `Supprimer l’option « ${choice.text.trim() || choice.value} » ?`,
-      affected,
+      title: `Supprimer l’option « ${getChoiceText(choice)} » ?`,
+      ...rules,
       label: 'Supprimer l’option',
       destructive: true,
       confirm,
@@ -292,8 +355,9 @@ export function QuestionEditor() {
   }
 
   function duplicateQuestion() {
+    if (!editableQuestion) return;
     const { id, name } = nextQuestionIdentity();
-    const definition = structuredClone(selectedQuestion.definition);
+    const definition = structuredClone(editableQuestion);
     definition.name = name;
     definition.title = `${getQuestionTitle(selectedQuestion.definition)} (copie)`;
     pendingFocus.current = 'question';
@@ -302,10 +366,10 @@ export function QuestionEditor() {
 
   function deleteQuestion() {
     const { definition } = selectedQuestion;
-    const affected = getAffectedConditions(conditions, [definition], { removingQuestions: true });
+    const rules = getAffectedRules([definition], { removingQuestions: true });
     const confirm = () => {
       const next = questions[selectedIndex + 1] ?? questions[selectedIndex - 1];
-      const changes = clearAffectedConditions(affected);
+      const changes = clearAffectedConditions(rules.affected);
       changes.set(definition, undefined);
       if (next) pendingFocus.current = 'question';
       else focusPageTitle();
@@ -313,14 +377,14 @@ export function QuestionEditor() {
       setSelectedQuestionId(next?.id);
     };
 
-    if (!affected.length) {
+    if (!rules.affected.length && !rules.preserved.length) {
       confirm();
       return;
     }
 
     setPendingChange({
       title: `Supprimer « ${getQuestionTitle(definition)} » ?`,
-      affected,
+      ...rules,
       label: 'Supprimer la question',
       destructive: true,
       confirm,
@@ -350,7 +414,7 @@ export function QuestionEditor() {
       return current;
     }));
     if (!samePage) pendingFocus.current = 'question';
-    setActivePageName(destination.name);
+    setActivePageId(destination.id);
     setSelectedQuestionId(question.id);
     setAnnouncement(
       `Question « ${getQuestionTitle(question.definition)} » déplacée sur « ${getPageTitle(destination)} », `
@@ -369,20 +433,23 @@ export function QuestionEditor() {
       return;
     }
 
-    const destination = pages.find(({ name }) => name === over.id);
+    const destination = pages.find(({ id }) => String(id) === over.id);
     if (destination) moveQuestion(question, destination, destination.elements.length);
   }
 
   function getConditionSources(target: Question): ConditionSource[] {
-    return pages.flatMap((current) => current.elements
-      .filter(({ definition }) => definition !== target)
-      .map(({ definition }) => {
+    return pages.flatMap((current) => current.elements.map(({ definition }) => definition)
+      .filter(isEditableQuestion)
+      .filter((definition) => definition !== target)
+      .map((definition) => {
         let unavailable: string | undefined;
         if (getConditionQuestions(definition, conditions).includes(target)) {
           unavailable = 'créerait un cycle';
         } else if (!canReferenceName(definition.name)) {
           unavailable = 'nom technique incompatible';
-        } else if ('choices' in definition && !definition.choices.length) {
+        } else if (definition.valueName && definition.valueName !== definition.name) {
+          unavailable = 'nom de réponse distinct';
+        } else if (isChoiceQuestion(definition) && !definition.choices?.length) {
           unavailable = 'aucune option';
         }
         return { question: definition, pageTitle: getPageTitle(current), unavailable };
@@ -392,7 +459,7 @@ export function QuestionEditor() {
   return (
     <section className="fq-editor" aria-labelledby={headingId}>
       <header className="fq-editor-header">
-        <h1 id={headingId}>Éditeur de formulaires</h1>
+        <h1 id={headingId}>{formTitle}</h1>
         <div className="fq-editor-actions">
           <button
             className="fq-editor-button fq-panel-toggle"
@@ -414,6 +481,11 @@ export function QuestionEditor() {
           >
             Propriétés
           </button>
+          <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={importJson} />
+          <button className="fq-editor-button" type="button" onClick={() => fileInput.current?.click()}>
+            Importer le JSON
+          </button>
+          <button className="fq-editor-button" type="button" onClick={exportJson}>Exporter le JSON</button>
           <button
             className="fq-editor-button fq-editor-primary"
             type="button"
@@ -425,6 +497,11 @@ export function QuestionEditor() {
           </button>
         </div>
       </header>
+      {jsonFeedback && (
+        <p className="fq-json-feedback" data-error={jsonFeedback.error || undefined} role={jsonFeedback.error ? 'alert' : 'status'}>
+          {jsonFeedback.message}
+        </p>
+      )}
       <div className="fq-editor-layout">
         <SidePanel
           id={paletteId}
@@ -465,10 +542,10 @@ export function QuestionEditor() {
             <nav className="fq-page-navigation" aria-label="Pages du formulaire">
               {pages.map((current) => (
                 <PageButton
-                  key={current.name}
+                  key={current.id}
                   page={current}
                   active={current === page}
-                  onSelect={() => selectPage(current.name)}
+                  onSelect={() => selectPage(current.id)}
                 />
               ))}
               <button className="fq-editor-button" type="button" onClick={addPage}>
@@ -481,13 +558,13 @@ export function QuestionEditor() {
               {selectedQuestion && (
                 <button className="fq-editor-button" type="button" onClick={() => {
                   focusPageTitle();
-                  selectPage(page.name);
+                  selectPage(page.id);
                 }}>
                   Modifier la page
                 </button>
               )}
             </div>
-            {page.description && <p className="fq-page-description">{page.description}</p>}
+            {pageDescription && <p className="fq-page-description">{pageDescription}</p>}
             {questions.length === 0 ? (
               <p className="fq-editor-empty-page">Ajoutez une question depuis la palette pour commencer.</p>
             ) : (
@@ -519,31 +596,37 @@ export function QuestionEditor() {
         >
           {selectedQuestion ? (
             <>
-              <QuestionProperties
-                key={selectedQuestion.id}
-                question={selectedQuestion.definition}
-                isNameUsed={(name) => isNameUsed(name, selectedQuestion.id)}
-                requiresRenameConfirmation={selectedDependents.length > 0}
-                onChange={updateQuestion}
-                onRename={renameQuestion}
-                onAddChoice={addChoice}
-                onRemoveChoice={removeChoice}
-              />
-              <ConditionSettings
-                key={`condition-${selectedQuestion.id}`}
-                question={selectedQuestion.definition}
-                condition={conditions.get(selectedQuestion.definition)?.editable}
-                sources={getConditionSources(selectedQuestion.definition)}
-                onChange={(visibleIf) => updateQuestion({ ...selectedQuestion.definition, visibleIf })}
-              />
+              {editableQuestion && selectedDependents ? (
+                <>
+                  <QuestionProperties
+                    key={selectedQuestion.id}
+                    question={editableQuestion}
+                    isNameUsed={(name) => isNameUsed(name, selectedQuestion.id)}
+                    requiresRenameConfirmation={Boolean(selectedDependents.affected.length || selectedDependents.preserved.length)}
+                    onChange={updateQuestion}
+                    onRename={renameQuestion}
+                    onAddChoice={addChoice}
+                    onRemoveChoice={removeChoice}
+                  />
+                  <ConditionSettings
+                    key={`condition-${selectedQuestion.id}`}
+                    question={editableQuestion}
+                    condition={conditions.get(editableQuestion)?.editable}
+                    sources={getConditionSources(editableQuestion)}
+                    onChange={(visibleIf) => updateQuestion({ ...editableQuestion, visibleIf })}
+                  />
+                </>
+              ) : (
+                <p className="fq-editor-hint">Cet élément est en lecture seule. Sa configuration est conservée à l’export.</p>
+              )}
               <QuestionActions
-                key={`${page.name}-${selectedQuestion.id}`}
+                key={`${page.id}-${selectedQuestion.id}`}
                 index={selectedIndex}
                 count={questions.length}
                 destinations={pages.filter((current) => current !== page)}
                 onReorder={(position) => moveQuestion(selectedQuestion, page, position)}
                 onMove={(destination) => moveQuestion(selectedQuestion, destination, destination.elements.length)}
-                onDuplicate={duplicateQuestion}
+                onDuplicate={editableQuestion ? duplicateQuestion : undefined}
                 onDelete={deleteQuestion}
               />
             </>
@@ -553,18 +636,22 @@ export function QuestionEditor() {
                 Titre de la page
                 <input
                   ref={pageTitleInput}
-                  value={page.title}
-                  onChange={(event) => updatePage({ ...page, title: event.target.value })}
+                  value={getSurveyText(page.properties.title)}
+                  readOnly={!isEditableText(page.properties.title)}
+                  onChange={(event) => updatePage({ ...page, properties: { ...page.properties, title: event.target.value } })}
                 />
               </label>
               <label>
                 Description de la page
                 <textarea
                   rows={2}
-                  value={page.description ?? ''}
-                  onChange={(event) => updatePage({ ...page, description: event.target.value })}
+                  value={pageDescription}
+                  readOnly={!isEditableText(page.properties.description)}
+                  onChange={(event) => updatePage({ ...page, properties: { ...page.properties, description: event.target.value } })}
                 />
               </label>
+              <PreservedProperties names={Object.keys(page.properties).filter((key) => key !== 'name'
+                && (!(key === 'title' || key === 'description') || !isEditableText(page.properties[key])))} />
               <button
                 className="fq-editor-button fq-editor-danger"
                 type="button"
@@ -594,19 +681,22 @@ export function QuestionEditor() {
             <h2 id={`${headingId}-change-title`}>{pendingChange.title}</h2>
             <div id={`${headingId}-change-description`}>
               {pendingChange.description && <p>{pendingChange.description}</p>}
-              {pendingChange.affected.length > 0 && (
+              {(pendingChange.affected.length > 0 || hasComplexConditions) && (
                 <>
                   <p>{hasComplexConditions
-                    ? 'Les expressions complexes signalées ci-dessous empêchent cette modification.'
+                    ? 'Les expressions en lecture seule signalées ci-dessous empêchent cette modification.'
                     : pendingChange.destructive
                       ? 'Les conditions d’affichage des questions suivantes seront retirées.'
                       : 'Le nouveau nom technique sera reporté dans les conditions des questions suivantes.'}
                   </p>
                   <ul>
-                    {pendingChange.affected.map(([target, condition]) => (
+                    {pendingChange.affected.map(([target]) => (
                       <li key={target.name}>
-                        {getQuestionTitle(target)}{!condition.editable && ' (expression complexe)'}
+                        {getQuestionTitle(target)}
                       </li>
+                    ))}
+                    {pendingChange.preserved?.map((label, index) => (
+                      <li key={`${label}-${index}`}>{label} · lecture seule</li>
                     ))}
                   </ul>
                 </>
@@ -674,7 +764,7 @@ function SidePanel({ id, title, closeLabel, expanded, closeRef, onClose, childre
 }
 
 function PageButton({ page, active, onSelect }: { page: Page; active: boolean; onSelect: () => void }) {
-  const { isOver, setNodeRef } = useDroppable({ id: page.name, disabled: active });
+  const { isOver, setNodeRef } = useDroppable({ id: String(page.id), disabled: active });
 
   return (
     <button
@@ -696,11 +786,11 @@ function QuestionActions({ index, count, destinations, onReorder, onMove, onDupl
   destinations: Page[];
   onReorder: (position: number) => void;
   onMove: (page: Page) => void;
-  onDuplicate: () => void;
+  onDuplicate?: () => void;
   onDelete: () => void;
 }) {
-  const [destinationName, setDestinationName] = useState('');
-  const destination = destinations.find(({ name }) => name === destinationName);
+  const [destinationId, setDestinationId] = useState('');
+  const destination = destinations.find(({ id }) => String(id) === destinationId);
 
   return (
     <fieldset className="fq-question-actions fq-editor-fields">
@@ -727,10 +817,10 @@ function QuestionActions({ index, count, destinations, onReorder, onMove, onDupl
         <div className="fq-editor-fields">
           <label>
             Page de destination
-            <select value={destinationName} onChange={(event) => setDestinationName(event.target.value)}>
+            <select value={destinationId} onChange={(event) => setDestinationId(event.target.value)}>
               <option value="" disabled>Choisir une page</option>
               {destinations.map((current) => (
-                <option key={current.name} value={current.name}>{getPageTitle(current)}</option>
+                <option key={current.id} value={current.id}>{getPageTitle(current)}</option>
               ))}
             </select>
           </label>
@@ -745,7 +835,7 @@ function QuestionActions({ index, count, destinations, onReorder, onMove, onDupl
         </div>
       )}
       <div className="fq-editor-actions">
-        <button className="fq-editor-button" type="button" onClick={onDuplicate}>Dupliquer</button>
+        {onDuplicate && <button className="fq-editor-button" type="button" onClick={onDuplicate}>Dupliquer</button>}
         <button className="fq-editor-button fq-editor-danger" type="button" onClick={onDelete}>
           Supprimer la question
         </button>

@@ -1,0 +1,46 @@
+{
+  "title": "Demande de devis",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "pages": [
+    {
+      "name": "coordonnees",
+      "title": "Coordonnées",
+      "elements": [
+        {
+          "type": "text",
+          "name": "nom",
+          "title": "Nom complet",
+          "isRequired": true
+        },
+        {
+          "type": "radiogroup",
+          "name": "statut",
+          "title": "Statut",
+          "isRequired": true,
+          "choices": [
+            { "value": "particulier", "text": "Particulier" },
+            { "value": "entreprise", "text": "Entreprise" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "projet",
+      "title": "Projet",
+      "elements": [
+        {
+          "type": "text",
+          "name": "activite",
+          "title": "Précisez votre activité",
+          "visibleIf": "{statut} = 'entreprise'"
+        },
+        {
+          "type": "comment",
+          "name": "description_projet",
+          "title": "Décrivez votre projet"
+        }
+      ]
+    }
+  ]
+}

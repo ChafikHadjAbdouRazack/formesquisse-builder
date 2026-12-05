@@ -1,16 +1,25 @@
+import DOMPurify from 'dompurify';
 import { useMemo, useState } from 'react';
 import { Model } from 'survey-core';
 import 'survey-core/i18n/french';
 import { Survey } from 'survey-react-ui';
-import type { Question } from './question-types.js';
+import type { SurveyElement } from './question-types.js';
+
+class FormSurveyModel extends Model {
+  override processHtml(html: string, reason?: string) {
+    // SurveyJS expands answer placeholders inside processHtml.
+    const processed = super.processHtml(html, reason);
+    return DOMPurify.isSupported ? DOMPurify.sanitize(processed, { USE_PROFILES: { html: true } }) : '';
+  }
+}
 
 export function SurveyView({ schema }: { schema: object }) {
-  const model = useMemo(() => new Model(schema), [schema]);
+  const model = useMemo(() => new FormSurveyModel(schema), [schema]);
 
   return <Survey model={model} />;
 }
 
-export function QuestionPreview({ questions }: { questions: Question[] }) {
+export function QuestionPreview({ questions }: { questions: SurveyElement[] }) {
   const [open, setOpen] = useState(false);
   const schema = useMemo(() => ({
     locale: 'fr',
@@ -18,7 +27,7 @@ export function QuestionPreview({ questions }: { questions: Question[] }) {
     showNavigationButtons: false,
     checkErrorsMode: 'onValueChanged',
     validateVisitedEmptyFields: true,
-    elements: questions,
+    elements: structuredClone(questions),
   }), [questions]);
 
   return (

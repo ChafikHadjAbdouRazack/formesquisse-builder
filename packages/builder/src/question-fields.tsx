@@ -3,16 +3,19 @@ import { useId, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { canReferenceName } from './question-conditions.js';
 import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
-import { getQuestionTitle } from './question-types.js';
-import type { Choice, Question } from './question-types.js';
+import {
+  getChoiceText, getChoiceValue, getPreservedQuestionProperties, getQuestionTitle, getSurveyText, isChoiceQuestion,
+  isEditableQuestion, isEditableText, isRangeQuestion,
+} from './question-types.js';
+import type { Choice, Question, SurveyElement } from './question-types.js';
 import { QuestionPreview } from './survey-view.js';
 
 export function QuestionRow({ id, index, question, selected, previewQuestions, buttonRef, onSelect }: {
   id: number;
   index: number;
-  question: Question;
+  question: SurveyElement;
   selected: boolean;
-  previewQuestions?: Question[];
+  previewQuestions?: SurveyElement[];
   buttonRef?: Ref<HTMLButtonElement>;
   onSelect: () => void;
 }) {
@@ -23,6 +26,8 @@ export function QuestionRow({ id, index, question, selected, previewQuestions, b
     ? (sourceIndex < index ? 'after' : 'before')
     : undefined;
   const title = getQuestionTitle(question);
+  const editable = isEditableQuestion(question);
+  const description = getSurveyText(question.description);
 
   return (
     <li className="fq-question-slot" ref={drop.setNodeRef} data-drop-position={dropPosition}>
@@ -45,16 +50,20 @@ export function QuestionRow({ id, index, question, selected, previewQuestions, b
           className="fq-question-card"
           type="button"
           ref={buttonRef}
-          aria-label={question.isRequired ? `${title}, obligatoire` : title}
+          aria-label={!editable ? `${title}, élément en lecture seule` : question.isRequired ? `${title}, obligatoire` : title}
           aria-pressed={selected}
           onClick={onSelect}
         >
           <span className="fq-question-title">
             {title}
-            {question.isRequired && <span className="fq-required" aria-hidden="true"> *</span>}
+            {question.isRequired === true && <span className="fq-required" aria-hidden="true"> *</span>}
           </span>
-          {question.description && <span className="fq-editor-hint">{question.description}</span>}
-          <QuestionSummary question={question} />
+          {description && <span className="fq-editor-hint">{description}</span>}
+          {editable ? <QuestionSummary question={question} /> : (
+            <span className="fq-editor-hint">
+              {question.name && question.name !== title && `${question.name} · `}{question.type} · Lecture seule
+            </span>
+          )}
         </button>
       </div>
       {previewQuestions && <QuestionPreview questions={previewQuestions} />}
@@ -66,8 +75,8 @@ function QuestionSummary({ question }: { question: Question }) {
   if (question.type === 'radiogroup' || question.type === 'checkbox') {
     return (
       <span className="fq-question-options" data-type={question.type} aria-hidden="true">
-        {question.choices.map((choice) => (
-          <span className="fq-question-option" key={choice.value}>{choice.text.trim() || choice.value}</span>
+        {question.choices?.map((choice) => (
+          <span className="fq-question-option" key={String(getChoiceValue(choice))}>{getChoiceText(choice)}</span>
         ))}
       </span>
     );
@@ -134,13 +143,18 @@ export function QuestionProperties({
     <div className="fq-editor-fields">
       <label>
         Libellé
-        <input value={question.title} onChange={(event) => onChange({ ...question, title: event.target.value })} />
+        <input
+          value={getSurveyText(question.title)}
+          readOnly={!isEditableText(question.title)}
+          onChange={(event) => onChange({ ...question, title: event.target.value })}
+        />
       </label>
       <label>
         Texte d’aide
         <textarea
           rows={2}
-          value={question.description ?? ''}
+          value={getSurveyText(question.description)}
+          readOnly={!isEditableText(question.description)}
           onChange={(event) => onChange({ ...question, description: event.target.value })}
         />
       </label>
@@ -180,10 +194,19 @@ export function QuestionProperties({
         Réponse obligatoire
       </label>
       {question.type === 'comment' && <CommentSettings question={question} onChange={onChange} />}
-      {question.type === 'text' && question.inputType && <RangeSettings question={question} onChange={onChange} />}
-      {'choices' in question && (
+      {isRangeQuestion(question) && <RangeSettings question={question} onChange={onChange} />}
+      {isChoiceQuestion(question) && (
         <ChoiceSettings question={question} onChange={onChange} onAddChoice={onAddChoice} onRemoveChoice={onRemoveChoice} />
       )}
+      <PreservedProperties names={getPreservedQuestionProperties(question)} />
     </div>
+  );
+}
+
+export function PreservedProperties({ names }: { names: string[] }) {
+  return names.length > 0 && (
+    <p className="fq-editor-hint fq-preserved-properties">
+      Propriétés conservées dans le JSON <code>{names.join(', ')}</code>
+    </p>
   );
 }

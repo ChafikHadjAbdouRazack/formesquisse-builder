@@ -1,0 +1,51 @@
+{
+  "title": "Demande avec réglages importés",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "completedHtml": "<p>Votre demande a bien été reçue.</p>",
+  "referenceExterne": { "version": 2, "service": "Devis" },
+  "pages": [
+    {
+      "name": "coordonnees",
+      "title": "Coordonnées",
+      "elements": [
+        {
+          "type": "text",
+          "name": "nom",
+          "title": "Nom complet",
+          "isRequired": true,
+          "placeholder": "Exemple Amina Dossou",
+          "validators": [{ "type": "text", "minLength": 2 }]
+        },
+        {
+          "type": "radiogroup",
+          "name": "statut",
+          "title": "Statut",
+          "choices": [
+            "particulier",
+            { "value": "entreprise", "text": "Entreprise", "codeExterne": "B2B" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "projet",
+      "title": "Projet",
+      "parametresExternes": { "section": "instruction" },
+      "elements": [
+        {
+          "type": "html",
+          "name": "instructions_projet",
+          "html": "<strong>Préparez une courte description de votre projet.</strong>"
+        },
+        {
+          "type": "text",
+          "name": "activite",
+          "title": "Précisez votre activité",
+          "visibleIf": "{statut} = 'entreprise' and {nom} notempty",
+          "indent": 1
+        }
+      ]
+    }
+  ]
+}

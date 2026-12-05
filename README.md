@@ -60,6 +60,16 @@ La règle est enregistrée dans la propriété SurveyJS `visibleIf`. Le choix ut
 
 Sur petit écran, ouvrez **Palette** pour ajouter des questions et **Propriétés** pour modifier la page ou la question sélectionnée. Depuis un panneau, utilisez **Fermer** ou **Échap** pour rendre le focus au bouton d’ouverture. **Ajouter une page** ouvre directement les propriétés de la nouvelle page.
 
+## Importer et exporter un formulaire JSON
+
+1. Cliquez sur **Importer le JSON** et choisissez [le formulaire avec réglages supplémentaires](docs/exemples/proprietes-supplementaires.json). Le dialogue indique deux pages, quatre questions ou blocs, dont un en lecture seule. Cliquez sur **Annuler** pour revenir au brouillon, ou choisissez **Remplacer le brouillon** pour ouvrir le formulaire importé.
+2. Sélectionnez **Nom complet** sur **Coordonnées** et modifiez son **Libellé**. Dans **Projet**, le bloc `instructions_projet` est en lecture seule et « Précisez votre activité » conserve son expression SurveyJS complexe.
+3. Cliquez sur **Exporter le JSON**. Vérifiez que `formulaire.json` contient le nouveau libellé et conserve `referenceExterne`, `parametresExternes`, le `placeholder`, les `validators`, le bloc `html` et l’expression `visibleIf`. Les valeurs techniques des options et leurs propriétés sont également conservées.
+4. Importez un fichier dont la structure est invalide, par exemple [le `package.json` du dépôt](package.json). Un message explique l’erreur et le formulaire modifié reste disponible.
+5. Importez [Demande de devis](docs/exemples/demande-de-devis.json), ouvrez **Aperçu** et vérifiez les deux branches de « Statut ». Exportez et réimportez le formulaire, puis vérifiez la condition à nouveau. [Le formulaire de contact](docs/exemples/formulaire-simple.json) illustre le format SurveyJS à page unique.
+
+L’import accepte les formulaires avec `pages` ou avec une liste `elements` à la racine, ainsi que l’alias SurveyJS `questions`. Les éléments dont le type ou les réglages ne sont pas éditables restent visibles dans l’éditeur. Une expression en lecture seule qui référence une question peut bloquer le renommage, la suppression ou le retrait d’une option de cette question. L’export contient la définition du formulaire. L’aperçu filtre le HTML avant affichage et désactive l’envoi des réponses, les redirections et le cookie de fin de formulaire. [Documentation du rendu HTML SurveyJS](https://surveyjs.io/form-library/examples/add-html-form-field/documentation)
+
 ## Tester l’exemple SurveyJS
 
 Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l’exemple sur **Vos coordonnées**.
@@ -75,11 +85,11 @@ Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l
 ```sh
 npm run check
 npm run build
-node --test packages/builder/test/conditions.test.mjs
+node --test packages/builder/test/*.test.mjs
 npm run preview
 ```
 
-La première commande vérifie les types du paquet et de la démo. La compilation génère le JavaScript et les déclarations TypeScript dans `packages/builder/dist/`, puis utilise ce paquet compilé pour produire la démo dans `apps/demo/dist/`. Les tests vérifient les expressions avec le moteur SurveyJS. La dernière commande sert la démo compilée à l’adresse affichée par Vite. GitHub Actions lance l’installation, la vérification des types, la compilation et les tests des conditions sur chaque PR vers `main`.
+La première commande vérifie les types du paquet et de la démo. La compilation génère le JavaScript et les déclarations TypeScript dans `packages/builder/dist/`, puis utilise ce paquet compilé pour produire la démo dans `apps/demo/dist/`. Le fichier `apps/demo/dist/licenses.md` rassemble les licences des dépendances distribuées avec la démo. Les tests vérifient les expressions avec le moteur SurveyJS et la conservation du JSON à l’import et à l’export. La dernière commande sert la démo compilée à l’adresse affichée par Vite. GitHub Actions exécute ces contrôles après l’installation des dépendances sur chaque PR vers `main`.
 
 ## Structure
 

@@ -1,0 +1,19 @@
+{
+  "title": "Formulaire de contact",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "elements": [
+    {
+      "type": "text",
+      "name": "nom",
+      "title": "Nom complet",
+      "isRequired": true
+    },
+    {
+      "type": "comment",
+      "name": "message",
+      "title": "Votre message",
+      "rows": 4
+    }
+  ]
+}

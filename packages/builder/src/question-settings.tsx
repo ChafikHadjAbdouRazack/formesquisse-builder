@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { getChoiceText, getChoiceValue, isEditableText } from './question-types.js';
 import type { Choice, ChoiceQuestion, CommentQuestion, RangeQuestion } from './question-types.js';
 
 const formatDate = new Intl.DateTimeFormat('fr', { dateStyle: 'long', timeZone: 'UTC' });
@@ -10,28 +11,36 @@ export function ChoiceSettings({ question, onChange, onAddChoice, onRemoveChoice
   onRemoveChoice: (choice: Choice, restoreFocus: () => void) => void;
 }) {
   const addButton = useRef<HTMLButtonElement>(null);
+  const initialLabel = useRef('');
+  const choices = question.choices ?? [];
 
   function updateLabel(choice: Choice, text: string) {
-    if (text === choice.text) return;
-    onChange({ ...question, choices: question.choices.map((current) => current === choice ? { ...current, text } : current) });
+    const definition = typeof choice === 'object' ? choice : { value: choice };
+    const currentText = typeof choice === 'object' && typeof choice.text === 'string' ? choice.text : getChoiceText(choice);
+    if (text === currentText) return;
+    onChange({ ...question, choices: choices.map((current) => current === choice ? { ...definition, text } : current) });
   }
 
   return (
     <fieldset className="fq-option-properties">
       <legend>Options</legend>
-      {question.choices.length === 0 && <small className="fq-editor-hint">Ajoutez une option pour permettre la saisie.</small>}
-      {question.choices.map((choice, index) => (
-        <div className="fq-choice-property" key={choice.value}>
+      {choices.length === 0 && <small className="fq-editor-hint">Ajoutez une option pour permettre la saisie.</small>}
+      {choices.map((choice, index) => (
+        <div className="fq-choice-property" key={String(getChoiceValue(choice))}>
           <label>
             Option {index + 1}
             <input
-              value={choice.text}
+              value={typeof choice === 'object' && typeof choice.text === 'string' ? choice.text : getChoiceText(choice)}
+              readOnly={typeof choice === 'object' && !isEditableText(choice.text)}
+              onFocus={(event) => { initialLabel.current = event.currentTarget.value; }}
               onChange={(event) => updateLabel(choice, event.target.value)}
-              onBlur={(event) => updateLabel(choice, event.target.value.trim())}
+              onBlur={(event) => {
+                if (event.currentTarget.value !== initialLabel.current) updateLabel(choice, event.currentTarget.value.trim());
+              }}
             />
           </label>
           <div className="fq-choice-actions">
-            <small>Valeur <code>{choice.value}</code></small>
+            <small>Valeur <code>{String(getChoiceValue(choice))}</code></small>
             <button
               className="fq-editor-button fq-editor-danger"
               type="button"
@@ -128,12 +137,21 @@ export function RangeSettings({ question, onChange }: {
     }
 
     setError(undefined);
+    const input = bound === 'min' ? min : max;
+    const errorProperty = bound === 'min' ? 'minErrorText' : 'maxErrorText';
+    const dateError = (value: number) => {
+      if (!isDate || !Number.isFinite(value)) return;
+      const day = formatDate.format(value);
+      return bound === 'min' ? `Choisissez une date à partir du ${day}.` : `Choisissez une date jusqu’au ${day}.`;
+    };
+    const previousMessage = question[errorProperty];
+    const defaultMessage = dateError(Date.parse(String(question[bound])));
     onChange({
       ...question,
-      min: min.value || undefined,
-      max: max.value || undefined,
-      minErrorText: isDate && min.value ? `Choisissez une date à partir du ${formatDate.format(min.valueAsNumber)}.` : undefined,
-      maxErrorText: isDate && max.value ? `Choisissez une date jusqu’au ${formatDate.format(max.valueAsNumber)}.` : undefined,
+      [bound]: input.value || undefined,
+      [errorProperty]: previousMessage === undefined || previousMessage === defaultMessage
+        ? dateError(input.valueAsNumber)
+        : previousMessage,
     });
   }
 
