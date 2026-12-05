@@ -1,6 +1,6 @@
 # Formesquisse Builder
 
-Formesquisse Builder est un éditeur de formulaires open source pour React. La démo Vite permet de créer plusieurs pages, d’y ajouter des questions et de les déplacer. Elle propose aussi un exemple SurveyJS en français.
+Formesquisse Builder est un éditeur de formulaires open source pour React. La démo Vite permet de créer plusieurs pages, d’y ajouter des questions, de les déplacer et de régler leur affichage selon les réponses. Elle propose aussi un exemple SurveyJS en français.
 
 ## Démarrage
 
@@ -40,6 +40,16 @@ Le **Choix unique**, le **Choix multiple** et la **Liste déroulante** permetten
 2. Revenez sur **Coordonnées**. Faites glisser **Nom complet** par sa poignée sur le bouton de la page **Projet**. La page **Projet** s’ouvre et la question reste sélectionnée.
 3. Au clavier, choisissez **Coordonnées** dans **Page de destination**, puis activez **Déplacer**. La question revient en fin de liste. Activez **Monter** pour la replacer devant **Statut**.
 
+## Vérifier une condition d’affichage
+
+1. Sur **Page 1**, ajoutez un **Choix unique** et donnez-lui le libellé « Statut ». Renommez les options « Particulier » et « Entreprise ».
+2. Ajoutez une page « Projet » et une question **Texte** nommée « Précisez votre activité ». Dans **Propriétés → Condition d’affichage**, choisissez **Statut** comme **Question source**, **est égal à** comme **Opérateur** et **Entreprise** comme **Valeur**. Cliquez sur **Appliquer la condition**.
+3. Sous la carte de la question, ouvrez **Tester la condition**. Choisissez **Particulier** et vérifiez que « Précisez votre activité » est masquée. Choisissez **Entreprise** pour l’afficher, puis revenez à **Particulier** pour la masquer de nouveau.
+4. Revenez sur **Page 1** et sélectionnez **Statut**. Saisissez `statut` dans **Nom technique** et cliquez sur **Vérifier le renommage**. Le dialogue liste « Précisez votre activité ». Confirmez et rejouez le test de la condition.
+5. Sur **Statut**, cliquez sur **Supprimer la question**. Vérifiez que le dialogue cite « Précisez votre activité ». Annulez pour conserver la règle. En confirmant, vous retirez la règle de « Précisez votre activité », qui reste dans le formulaire.
+
+La règle est enregistrée dans la propriété SurveyJS `visibleIf`. Le choix utilise la valeur technique de l’option, de sorte que le changement de son libellé conserve la règle. Les questions qui créeraient un cycle sont indisponibles comme sources. Le test sous la carte affiche la question sélectionnée et les questions dont elle dépend.
+
 ## Tester le formulaire SurveyJS
 
 Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l’exemple sur **Vos coordonnées**.
@@ -55,10 +65,11 @@ Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l
 ```sh
 npm run check
 npm run build
+node --test packages/builder/test/conditions.test.mjs
 npm run preview
 ```
 
-La première commande vérifie les types du paquet et de la démo. La compilation génère le JavaScript et les déclarations TypeScript dans `packages/builder/dist/`, puis utilise ce paquet compilé pour produire la démo dans `apps/demo/dist/`. La dernière commande sert cette version compilée à l’adresse affichée par Vite. GitHub Actions lance l’installation, la vérification des types et la compilation sur chaque PR vers `main`.
+La première commande vérifie les types du paquet et de la démo. La compilation génère le JavaScript et les déclarations TypeScript dans `packages/builder/dist/`, puis utilise ce paquet compilé pour produire la démo dans `apps/demo/dist/`. Les tests vérifient les expressions avec le moteur SurveyJS. La dernière commande sert la démo compilée à l’adresse affichée par Vite. GitHub Actions lance l’installation, la vérification des types, la compilation et les tests des conditions sur chaque PR vers `main`.
 
 ## Structure
 
