@@ -1,12 +1,14 @@
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { getQuestionTitle, QuestionProperties, QuestionRow, questionTypes } from './question-fields.js';
-import type { Question, QuestionType } from './question-fields.js';
+import { QuestionProperties, QuestionRow } from './question-fields.js';
+import { createChoice, createQuestion, getQuestionTitle, questionTypes } from './question-types.js';
+import type { Question, QuestionType } from './question-types.js';
 
 interface QuestionEntry {
   id: number;
   definition: Question;
+  nextChoiceNumber: number;
 }
 
 interface Page {
@@ -100,17 +102,26 @@ export function QuestionEditor() {
 
   function addQuestion(type: QuestionType) {
     const { id, name } = nextQuestionIdentity();
-    const properties = { name, title: questionTypes[type].title };
-    const definition: Question = type === 'text' ? { ...properties, type } : {
-      ...properties,
-      type,
-      choices: [
-        { value: 'option_1', text: 'Option 1' },
-        { value: 'option_2', text: 'Option 2' },
-      ],
-    };
+    const definition = createQuestion(type, name);
+    const nextChoiceNumber = 'choices' in definition ? definition.choices.length + 1 : 1;
 
-    insertQuestion({ id, definition }, questions.length);
+    insertQuestion({ id, definition, nextChoiceNumber }, questions.length);
+  }
+
+  function updateQuestion(definition: Question, nextChoiceNumber = selectedQuestion.nextChoiceNumber) {
+    updatePage({
+      ...page,
+      elements: questions.map((question) => question === selectedQuestion
+        ? { ...question, definition, nextChoiceNumber }
+        : question),
+    });
+  }
+
+  function addChoice() {
+    const { definition, nextChoiceNumber } = selectedQuestion;
+    if (!('choices' in definition)) return;
+
+    updateQuestion({ ...definition, choices: [...definition.choices, createChoice(nextChoiceNumber)] }, nextChoiceNumber + 1);
   }
 
   function duplicateQuestion() {
@@ -119,7 +130,7 @@ export function QuestionEditor() {
     definition.name = name;
     definition.title = `${getQuestionTitle(selectedQuestion.definition)} (copie)`;
     pendingFocus.current = 'question';
-    insertQuestion({ id, definition }, selectedIndex + 1);
+    insertQuestion({ ...selectedQuestion, id, definition }, selectedIndex + 1);
   }
 
   function deleteQuestion() {
@@ -259,12 +270,8 @@ export function QuestionEditor() {
                 key={selectedQuestion.id}
                 question={selectedQuestion.definition}
                 isNameUsed={(name) => isNameUsed(name, selectedQuestion.id)}
-                onChange={(definition) => updatePage({
-                  ...page,
-                  elements: questions.map((question) => question === selectedQuestion
-                    ? { ...question, definition }
-                    : question),
-                })}
+                onChange={updateQuestion}
+                onAddChoice={addChoice}
               />
               <QuestionActions
                 key={`${page.name}-${selectedQuestion.id}`}

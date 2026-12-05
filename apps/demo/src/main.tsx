@@ -2,7 +2,6 @@ import { FormesquisseBuilder } from 'formesquisse-builder';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'formesquisse-builder/editor.css';
-import 'formesquisse-builder/survey.css';
 import contactSurvey from './contact-survey.json';
 import './style.css';
 

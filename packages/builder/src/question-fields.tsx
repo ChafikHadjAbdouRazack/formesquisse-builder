@@ -1,39 +1,10 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useId, useState } from 'react';
 import type { Ref } from 'react';
-
-export const questionTypes = {
-  text: {
-    label: 'Texte',
-    description: 'Une réponse libre sur une ligne',
-    title: 'Nouvelle question texte',
-    icon: 'Aa',
-  },
-  radiogroup: {
-    label: 'Choix unique',
-    description: 'Une réponse parmi les options',
-    title: 'Nouvelle question à choix unique',
-    icon: '◉',
-  },
-} as const;
-
-export type QuestionType = keyof typeof questionTypes;
-
-interface Choice {
-  value: string;
-  text: string;
-}
-
-export type Question = {
-  name: string;
-  title: string;
-  description?: string;
-  isRequired?: boolean;
-} & ({ type: 'text' } | { type: 'radiogroup'; choices: Choice[] });
-
-export function getQuestionTitle(question: Question) {
-  return question.title.trim() || question.name;
-}
+import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
+import { getQuestionTitle } from './question-types.js';
+import type { Question } from './question-types.js';
+import { QuestionPreview } from './survey-view.js';
 
 export function QuestionRow({ id, index, question, selected, buttonRef, onSelect }: {
   id: number;
@@ -81,25 +52,42 @@ export function QuestionRow({ id, index, question, selected, buttonRef, onSelect
             {question.isRequired && <span className="fq-required" aria-hidden="true"> *</span>}
           </span>
           {question.description && <span className="fq-editor-hint">{question.description}</span>}
-          {question.type === 'text' ? (
-            <span className="fq-question-input" aria-hidden="true">Votre réponse</span>
-          ) : (
-            <span className="fq-question-options" aria-hidden="true">
-              {question.choices.map((choice) => (
-                <span className="fq-question-option" key={choice.value}>{choice.text.trim() || choice.value}</span>
-              ))}
-            </span>
-          )}
+          <QuestionSummary question={question} />
         </button>
       </div>
+      {selected && <QuestionPreview question={question} />}
     </li>
   );
 }
 
-export function QuestionProperties({ question, isNameUsed, onChange }: {
+function QuestionSummary({ question }: { question: Question }) {
+  if (question.type === 'radiogroup' || question.type === 'checkbox') {
+    return (
+      <span className="fq-question-options" data-type={question.type} aria-hidden="true">
+        {question.choices.map((choice) => (
+          <span className="fq-question-option" key={choice.value}>{choice.text.trim() || choice.value}</span>
+        ))}
+      </span>
+    );
+  }
+
+  const type = question.type === 'text' ? question.inputType ?? 'text' : question.type;
+  const placeholders = {
+    text: 'Votre réponse',
+    comment: 'Votre réponse sur plusieurs lignes',
+    number: 'Saisir un nombre',
+    date: 'Choisir une date',
+    dropdown: 'Choisir une option',
+  };
+
+  return <span className="fq-question-input" data-type={type} aria-hidden="true">{placeholders[type]}</span>;
+}
+
+export function QuestionProperties({ question, isNameUsed, onChange, onAddChoice }: {
   question: Question;
   isNameUsed: (name: string) => boolean;
   onChange: (question: Question) => void;
+  onAddChoice: () => void;
 }) {
   const nameErrorId = useId();
   const [nameInput, setNameInput] = useState(question.name);
@@ -157,25 +145,9 @@ export function QuestionProperties({ question, isNameUsed, onChange }: {
         />
         Réponse obligatoire
       </label>
-      {question.type === 'radiogroup' && (
-        <fieldset className="fq-option-properties">
-          <legend>Options</legend>
-          {question.choices.map((choice, index) => (
-            <label key={choice.value}>
-              Option {index + 1}
-              <input
-                value={choice.text}
-                onChange={(event) => onChange({
-                  ...question,
-                  choices: question.choices.map((current) => current.value === choice.value
-                    ? { ...current, text: event.target.value }
-                    : current),
-                })}
-              />
-            </label>
-          ))}
-        </fieldset>
-      )}
+      {question.type === 'comment' && <CommentSettings question={question} onChange={onChange} />}
+      {question.type === 'text' && question.inputType && <RangeSettings question={question} onChange={onChange} />}
+      {'choices' in question && <ChoiceSettings question={question} onChange={onChange} onAddChoice={onAddChoice} />}
     </div>
   );
 }

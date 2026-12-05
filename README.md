@@ -20,6 +20,20 @@ Ouvrez l’adresse affichée par Vite. L’éditeur s’ouvre sur **Page 1**. Ar
 3. Ajoutez un **Choix unique**. Saisissez « Statut » dans **Libellé**, puis « Particulier » et « Entreprise » dans les deux options. Les trois libellés se mettent à jour au centre.
 4. Sélectionnez à nouveau **Nom complet**. Les propriétés saisies réapparaissent. Essayez d’attribuer `question_2` à son **Nom technique**. L’éditeur signale le doublon et conserve son dernier nom valide.
 
+## Vérifier les types de questions
+
+Ajoutez les types suivants depuis la palette. Pour chaque question, modifiez ses **Propriétés**, puis ouvrez **Tester cette question** sous sa carte. Le rendu SurveyJS applique les réglages de la question sélectionnée.
+
+| Type | Réglage et résultat à vérifier |
+| --- | --- |
+| Texte long | Choisissez six lignes et une limite de 20 caractères. La zone est multiligne et limite la saisie à 20 caractères. |
+| Nombre | Fixez un minimum de 0 et un maximum de 10. La saisie de 11 déclenche une erreur. |
+| Date | Fixez le 1ᵉʳ et le 31 décembre comme bornes. Une date hors de cet intervalle déclenche une erreur. |
+| Choix multiple | Renommez deux options, puis cochez-les toutes les deux. Les deux réponses restent sélectionnées. |
+| Liste déroulante | Ajoutez une option et sélectionnez-la dans la liste avec son nouveau libellé. |
+
+Le **Choix unique**, le **Choix multiple** et la **Liste déroulante** permettent d’ajouter, de renommer et de supprimer des options. Le libellé est affiché aux répondants. La valeur technique, par exemple `option_1`, est enregistrée avec la réponse et reste identique quand vous renommez l’option. Après une suppression, les nouvelles options reçoivent de nouvelles valeurs.
+
 ## Déplacer une question entre deux pages
 
 1. Après avoir ajouté **Nom complet** puis **Statut** sur **Page 1**, cliquez sur **Modifier la page** et saisissez « Coordonnées » dans **Titre de la page**. Ajoutez une page et nommez-la « Projet ».
