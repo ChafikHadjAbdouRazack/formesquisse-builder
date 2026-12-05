@@ -1,6 +1,6 @@
 # Formesquisse Builder
 
-Formesquisse Builder est un éditeur de formulaires open source pour React. La démo Vite permet d’ajouter les premiers champs et propose un exemple SurveyJS de deux pages en français.
+Formesquisse Builder est un éditeur de formulaires open source pour React. La démo Vite permet de créer plusieurs pages, d’y ajouter des questions et de les déplacer. Elle propose aussi un exemple SurveyJS en français.
 
 ## Démarrage
 
@@ -19,6 +19,12 @@ Ouvrez l’adresse affichée par Vite. L’éditeur s’ouvre sur **Page 1**. Ar
 2. Saisissez « Nom complet » dans **Libellé** et cochez **Réponse obligatoire**. Le titre et l’astérisque apparaissent sur la question.
 3. Ajoutez un **Choix unique**. Saisissez « Statut » dans **Libellé**, puis « Particulier » et « Entreprise » dans les deux options. Les trois libellés se mettent à jour au centre.
 4. Sélectionnez à nouveau **Nom complet**. Les propriétés saisies réapparaissent. Essayez d’attribuer `question_2` à son **Nom technique**. L’éditeur signale le doublon et conserve son dernier nom valide.
+
+## Déplacer une question entre deux pages
+
+1. Après avoir ajouté **Nom complet** puis **Statut** sur **Page 1**, cliquez sur **Modifier la page** et saisissez « Coordonnées » dans **Titre de la page**. Ajoutez une page et nommez-la « Projet ».
+2. Revenez sur **Coordonnées**. Faites glisser **Nom complet** par sa poignée sur le bouton de la page **Projet**. La page **Projet** s’ouvre et la question reste sélectionnée.
+3. Au clavier, choisissez **Coordonnées** dans **Page de destination**, puis activez **Déplacer**. La question revient en fin de liste. Activez **Monter** pour la replacer devant **Statut**.
 
 ## Tester le formulaire SurveyJS
 
