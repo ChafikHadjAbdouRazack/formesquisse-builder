@@ -1,6 +1,6 @@
 # Formesquisse Builder
 
-Formesquisse Builder est un éditeur de formulaires open source pour React. La démo Vite permet de créer plusieurs pages, d’y ajouter des questions, de les déplacer et de régler leur affichage selon les réponses. Elle propose aussi un exemple SurveyJS en français.
+Formesquisse Builder est un éditeur de formulaires open source pour React. La démo Vite permet de créer plusieurs pages, d’y ajouter des questions, de les déplacer et de régler leur affichage selon les réponses. Vous pouvez tester le formulaire en cours en largeur bureau ou mobile.
 
 ## Démarrage
 
@@ -50,7 +50,17 @@ Le **Choix unique**, le **Choix multiple** et la **Liste déroulante** permetten
 
 La règle est enregistrée dans la propriété SurveyJS `visibleIf`. Le choix utilise la valeur technique de l’option, de sorte que le changement de son libellé conserve la règle. Les questions qui créeraient un cycle sont indisponibles comme sources. Le test sous la carte affiche la question sélectionnée et les questions dont elle dépend.
 
-## Tester le formulaire SurveyJS
+## Tester le brouillon en aperçu mobile
+
+1. Créez le formulaire à deux pages des étapes 1 et 2 de [Vérifier une condition d’affichage](#vérifier-une-condition-daffichage). Ajoutez « Nom complet » sur la première page, cochez **Réponse obligatoire**, puis ajoutez « Décrivez votre projet » sur la deuxième page.
+2. Sélectionnez « Précisez votre activité » sur la deuxième page, puis cliquez sur **Aperçu → Mobile**. Le formulaire s’ouvre à sa première page. Cliquez sur **Suivant** avec le nom vide et vérifiez que SurveyJS bloque la navigation.
+3. Saisissez un nom. Avec « Particulier », la question sur l’activité reste masquée. Revenez sur la première page et choisissez « Entreprise » pour la faire apparaître sur la deuxième.
+4. Cliquez sur **Réinitialiser les réponses**. L’aperçu reste en largeur mobile et revient à la première page avec les champs vides.
+5. Cliquez sur **Revenir à l’éditeur**. La deuxième page est toujours active et « Précisez votre activité » retrouve le focus. Un nouvel aperçu ouvre un formulaire vierge de réponses.
+
+Sur petit écran, ouvrez **Palette** pour ajouter des questions et **Propriétés** pour modifier la page ou la question sélectionnée. Depuis un panneau, utilisez **Fermer** ou **Échap** pour rendre le focus au bouton d’ouverture. **Ajouter une page** ouvre directement les propriétés de la nouvelle page.
+
+## Tester l’exemple SurveyJS
 
 Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l’exemple sur **Vos coordonnées**.
 

@@ -1,8 +1,10 @@
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { ConditionSettings } from './condition-settings.js';
 import type { ConditionSource } from './condition-settings.js';
+import { FormPreview } from './form-preview.js';
 import {
   canReferenceName, createVisibilityExpression, getAffectedConditions, getConditionQuestions, inspectQuestionConditions,
 } from './question-conditions.js';
@@ -24,6 +26,7 @@ interface Page {
 }
 
 type AffectedConditions = ReturnType<typeof getAffectedConditions>;
+type SidePanelName = 'palette' | 'properties';
 
 interface PendingChange {
   title: string;
@@ -67,12 +70,20 @@ export function QuestionEditor() {
   const [selectedQuestionId, setSelectedQuestionId] = useState<number>();
   const [announcement, setAnnouncement] = useState('');
   const [pendingChange, setPendingChange] = useState<PendingChange>();
+  const [openPanel, setOpenPanel] = useState<SidePanelName>();
+  const [previewSchema, setPreviewSchema] = useState<object>();
   const nextPageNumber = useRef(2);
   const nextQuestionNumber = useRef(1);
   const pageTitleInput = useRef<HTMLInputElement>(null);
   const selectedCard = useRef<HTMLButtonElement>(null);
   const changeDialog = useRef<HTMLDialogElement>(null);
-  const pendingFocus = useRef<'page' | 'question'>(null);
+  const paletteToggle = useRef<HTMLButtonElement>(null);
+  const propertiesToggle = useRef<HTMLButtonElement>(null);
+  const panelClose = useRef<HTMLButtonElement>(null);
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef<'page' | 'question' | 'panel' | 'preview'>(null);
+  const paletteId = `${headingId}-palette`;
+  const propertiesId = `${headingId}-properties`;
   const pointerSensor = useSensor(PointerSensor, { activationConstraint: { distance: 6 } });
   const page = pages.find(({ name }) => name === activePageName) ?? pages[0];
   const questions = page.elements;
@@ -89,12 +100,51 @@ export function QuestionEditor() {
   useLayoutEffect(() => {
     if (pendingFocus.current === 'page') pageTitleInput.current?.focus();
     if (pendingFocus.current === 'question') selectedCard.current?.focus();
+    if (pendingFocus.current === 'panel') panelClose.current?.focus();
+    if (pendingFocus.current === 'preview') previewButton.current?.focus();
     pendingFocus.current = null;
   });
 
   useLayoutEffect(() => {
     if (pendingChange && !changeDialog.current?.open) changeDialog.current?.showModal();
   }, [pendingChange]);
+
+  function closePanel() {
+    const toggle = openPanel === 'palette' ? paletteToggle : propertiesToggle;
+    toggle.current?.focus();
+    setOpenPanel(undefined);
+  }
+
+  function togglePanel(panel: SidePanelName) {
+    if (openPanel === panel) {
+      closePanel();
+      return;
+    }
+
+    pendingFocus.current = 'panel';
+    setOpenPanel(panel);
+  }
+
+  function focusPageTitle() {
+    pendingFocus.current = 'page';
+    if (propertiesToggle.current?.getClientRects().length) setOpenPanel('properties');
+  }
+
+  function openPreview() {
+    setPreviewSchema(structuredClone({
+      locale: 'fr',
+      showQuestionNumbers: 'off',
+      pages: pages.map(({ elements, ...pageProperties }) => ({
+        ...pageProperties,
+        elements: elements.map(({ definition }) => definition),
+      })),
+    }));
+  }
+
+  function closePreview() {
+    pendingFocus.current = selectedQuestion ? 'question' : 'preview';
+    setPreviewSchema(undefined);
+  }
 
   function selectPage(name: string) {
     setActivePageName(name);
@@ -104,7 +154,7 @@ export function QuestionEditor() {
   function addPage() {
     const number = nextPageNumber.current++;
     const next = { name: `page${number}`, title: `Page ${number}`, elements: [] };
-    pendingFocus.current = 'page';
+    focusPageTitle();
     setPages([...pages, next]);
     selectPage(next.name);
   }
@@ -120,7 +170,7 @@ export function QuestionEditor() {
     const next = remaining[Math.min(pages.indexOf(page), remaining.length - 1)];
     const affected = getAffectedConditions(conditions, questions.map(({ definition }) => definition), { removingQuestions: true });
     const confirm = () => {
-      pendingFocus.current = 'page';
+      focusPageTitle();
       setPages(applyQuestionChanges(remaining, clearAffectedConditions(affected)));
       selectPage(next.name);
     };
@@ -257,7 +307,8 @@ export function QuestionEditor() {
       const next = questions[selectedIndex + 1] ?? questions[selectedIndex - 1];
       const changes = clearAffectedConditions(affected);
       changes.set(definition, undefined);
-      pendingFocus.current = next ? 'question' : 'page';
+      if (next) pendingFocus.current = 'question';
+      else focusPageTitle();
       setPages(applyQuestionChanges(pages, changes));
       setSelectedQuestionId(next?.id);
     };
@@ -340,10 +391,49 @@ export function QuestionEditor() {
 
   return (
     <section className="fq-editor" aria-labelledby={headingId}>
-      <h1 id={headingId}>Éditeur de formulaires</h1>
+      <header className="fq-editor-header">
+        <h1 id={headingId}>Éditeur de formulaires</h1>
+        <div className="fq-editor-actions">
+          <button
+            className="fq-editor-button fq-panel-toggle"
+            type="button"
+            ref={paletteToggle}
+            aria-controls={paletteId}
+            aria-expanded={openPanel === 'palette'}
+            onClick={() => togglePanel('palette')}
+          >
+            Palette
+          </button>
+          <button
+            className="fq-editor-button fq-panel-toggle"
+            type="button"
+            ref={propertiesToggle}
+            aria-controls={propertiesId}
+            aria-expanded={openPanel === 'properties'}
+            onClick={() => togglePanel('properties')}
+          >
+            Propriétés
+          </button>
+          <button
+            className="fq-editor-button fq-editor-primary"
+            type="button"
+            ref={previewButton}
+            aria-haspopup="dialog"
+            onClick={openPreview}
+          >
+            Aperçu
+          </button>
+        </div>
+      </header>
       <div className="fq-editor-layout">
-        <aside className="fq-editor-panel" aria-labelledby={`${headingId}-palette`}>
-          <h2 id={`${headingId}-palette`}>Types de questions</h2>
+        <SidePanel
+          id={paletteId}
+          title="Types de questions"
+          closeLabel="Fermer la palette"
+          expanded={openPanel === 'palette'}
+          closeRef={panelClose}
+          onClose={closePanel}
+        >
           <div className="fq-editor-palette">
             {(Object.keys(questionTypes) as QuestionType[]).map((type) => (
               <button className="fq-palette-button" key={type} type="button" onClick={() => addQuestion(type)}>
@@ -356,7 +446,7 @@ export function QuestionEditor() {
               </button>
             ))}
           </div>
-        </aside>
+        </SidePanel>
 
         <DndContext
           sensors={[pointerSensor]}
@@ -390,7 +480,7 @@ export function QuestionEditor() {
               <h2 id={`${headingId}-page`}>{getPageTitle(page)}</h2>
               {selectedQuestion && (
                 <button className="fq-editor-button" type="button" onClick={() => {
-                  pendingFocus.current = 'page';
+                  focusPageTitle();
                   selectPage(page.name);
                 }}>
                   Modifier la page
@@ -419,8 +509,14 @@ export function QuestionEditor() {
           </section>
         </DndContext>
 
-        <aside className="fq-editor-panel" aria-labelledby={`${headingId}-properties`}>
-          <h2 id={`${headingId}-properties`}>Propriétés</h2>
+        <SidePanel
+          id={propertiesId}
+          title="Propriétés"
+          closeLabel="Fermer les propriétés"
+          expanded={openPanel === 'properties'}
+          closeRef={panelClose}
+          onClose={closePanel}
+        >
           {selectedQuestion ? (
             <>
               <QuestionProperties
@@ -479,7 +575,7 @@ export function QuestionEditor() {
               </button>
             </div>
           )}
-        </aside>
+        </SidePanel>
       </div>
 
       <p className="fq-editor-status" role="status">{announcement}</p>
@@ -533,7 +629,47 @@ export function QuestionEditor() {
           </>
         )}
       </dialog>
+      {previewSchema && <FormPreview schema={previewSchema} onClose={closePreview} />}
     </section>
+  );
+}
+
+function SidePanel({ id, title, closeLabel, expanded, closeRef, onClose, children }: {
+  id: string;
+  title: string;
+  closeLabel: string;
+  expanded: boolean;
+  closeRef: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <aside
+      id={id}
+      className="fq-editor-panel fq-editor-side-panel"
+      aria-labelledby={`${id}-title`}
+      data-expanded={expanded || undefined}
+      onKeyDown={(event) => {
+        if (expanded && event.key === 'Escape' && !event.defaultPrevented && closeRef.current?.getClientRects().length) {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+    >
+      <div className="fq-side-panel-heading">
+        <h2 id={`${id}-title`}>{title}</h2>
+        <button
+          className="fq-editor-button fq-panel-close"
+          type="button"
+          ref={expanded ? closeRef : undefined}
+          aria-label={closeLabel}
+          onClick={onClose}
+        >
+          Fermer
+        </button>
+      </div>
+      {children}
+    </aside>
   );
 }
 
