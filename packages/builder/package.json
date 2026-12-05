@@ -9,17 +9,26 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./survey.css": "./survey.css"
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "survey.css"
+  ],
   "scripts": {
     "check": "tsc --noEmit",
     "build": "tsc"
   },
   "peerDependencies": {
-    "react": "^19.0.0"
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.3"
+  },
+  "dependencies": {
+    "survey-core": "3.3.0",
+    "survey-react-ui": "3.3.0"
   }
 }
