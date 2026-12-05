@@ -1,17 +1,28 @@
 import { FormesquisseBuilder } from 'formesquisse-builder';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import 'formesquisse-builder/editor.css';
 import 'formesquisse-builder/survey.css';
 import contactSurvey from './contact-survey.json';
 import './style.css';
 
+const preview = new URLSearchParams(window.location.search).get('mode') === 'apercu';
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <header className="demo-header">
-      <div className="demo-container">Formesquisse Builder</div>
+      <div className="demo-container demo-header-content">
+        <span className="demo-brand">
+          <span className="demo-brand-mark" aria-hidden="true" />
+          Formesquisse Builder
+        </span>
+        <a href={preview ? './' : '?mode=apercu'}>
+          {preview ? 'Ouvrir l’éditeur' : 'Tester le formulaire SurveyJS'}
+        </a>
+      </div>
     </header>
-    <main className="demo-container demo-main">
-      <FormesquisseBuilder schema={contactSurvey} />
+    <main className={`demo-container demo-main${preview ? ' demo-preview' : ''}`}>
+      <FormesquisseBuilder schema={preview ? contactSurvey : undefined} />
     </main>
   </StrictMode>,
 );
