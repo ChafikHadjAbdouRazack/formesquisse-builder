@@ -7,6 +7,7 @@ import { getElementNames, getPageTitle, isDynamicPanel, isPanel } from './survey
 import type { Page, PanelEntry, SurveyDraft } from './survey-document.js';
 import { getContainerPath, getSurveyLayout } from './survey-layout.js';
 import type { ElementLocation } from './survey-layout.js';
+import { getTriggerType } from './survey-triggers.js';
 
 interface ExpressionContext {
   page?: Page;
@@ -17,6 +18,7 @@ interface ExpressionContext {
 interface PreservedExpression extends ExpressionContext {
   label: string;
   references: string[];
+  managedTrigger?: boolean;
 }
 
 export interface SurveyRuleTarget {
@@ -93,7 +95,7 @@ export function inspectSurveyConditions(draft: SurveyDraft, elements: ElementLoc
       editable: isPanel(entry) || isEditableQuestion(definition),
     }, parent.templates);
   }
-  return { conditions, targets };
+  return { conditions, targets, globalScope: { byName: global, knownReferences } };
 }
 
 const templateTextProperties = new Set(['templateTitle', 'templateTabTitle', 'templateDescription']);
@@ -102,9 +104,20 @@ const elementTextProperties = new Set(['title', 'description', 'html']);
 export function inspectPreservedExpressions(draft: SurveyDraft, conditions: QuestionConditions, elements = getSurveyLayout(draft.pages).elements) {
   const expressions: PreservedExpression[] = [];
   const scopes = new Map(elements.map(({ entry, parent }) => [entry.definition, parent.templates]));
+  const managedTriggerExpressions = new Set<string>();
+  if (Array.isArray(draft.properties.triggers)) {
+    draft.properties.triggers.forEach((definition: unknown, index) => {
+      const type = getTriggerType(definition);
+      if (type) managedTriggerExpressions.add(`triggers[${index + 1}].expression`);
+      if (type === 'runexpression') managedTriggerExpressions.add(`triggers[${index + 1}].runExpression`);
+    });
+  }
 
   function add(label: string, path: string, references: string[], context: ExpressionContext) {
-    if (references.length) expressions.push({ ...context, label: `${label} (${path})`, references });
+    if (references.length) expressions.push({
+      ...context, label: `${label} (${path})`, references,
+      managedTrigger: !context.page && managedTriggerExpressions.has(path),
+    });
   }
 
   function visit(value: unknown, label: string, path: string, context: ExpressionContext, text = false) {
@@ -175,16 +188,18 @@ function scopedNames(source: SurveyElement, sourceTemplates: PanelEntry[], conte
 export function getAffectedPreservedExpressions(
   { expressions, scopes }: ReturnType<typeof inspectPreservedExpressions>,
   sources: SurveyElement[],
-  { removingQuestions = false, removedPage, itemName, columnName }: {
+  { removingQuestions = false, removedPage, itemName, columnName, skipManagedTriggers = false }: {
     removingQuestions?: boolean;
     removedPage?: Page;
     itemName?: string;
     columnName?: string;
+    skipManagedTriggers?: boolean;
   } = {},
 ) {
   const member = itemName?.toLowerCase();
   const rowReference = columnName && `row.${columnName.toLowerCase()}`;
-  return expressions.filter(({ references, page, element, templates }) => {
+  return expressions.filter(({ references, page, element, templates, managedTrigger }) => {
+    if (skipManagedTriggers && managedTrigger) return false;
     if (removedPage && removedPage === page || removingQuestions && element && sources.includes(element)) return false;
     if (rowReference && element && sources.includes(element) && references.some((reference) => (
       reference === rowReference || reference.startsWith(`${rowReference}.`) || reference.startsWith(`${rowReference}[`)

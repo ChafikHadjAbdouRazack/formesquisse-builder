@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
-import { ConditionFields, conditionFromDraft, draftFromCondition, emptyCondition } from './condition-settings.js';
-import type { ConditionDraft, ConditionSource } from './condition-settings.js';
+import { useRef } from 'react';
+import type { ConditionSource } from './condition-settings.js';
 import { createRuleExpression, getConditionQuestions, questionConditionLabels, questionConditionProperties } from './question-conditions.js';
-import type { ComposedCondition, ConditionGroup, QuestionCondition, QuestionConditionProperty, QuestionConditions } from './question-conditions.js';
+import type { QuestionCondition, QuestionConditionProperty, QuestionConditions } from './question-conditions.js';
+import { RuleCriteria, useRuleCriteria } from './rule-criteria.js';
 import type { SurveyRuleTarget } from './survey-expressions.js';
 
 export interface RuleSelection {
@@ -131,54 +131,17 @@ export function SurveyRulesEditor({ targets, conditions, selection, version, get
   );
 }
 
-interface GroupDraft {
-  id: number;
-  operator: ConditionGroup['operator'];
-  children: RuleDraft[];
-}
-
-type RuleDraft = GroupDraft | (ConditionDraft & { id: number });
-
-function toDraft(rule: ComposedCondition, sources: ConditionSource[], id = 0): RuleDraft {
-  return 'children' in rule
-    ? { id, operator: rule.operator, children: rule.children.map((child, index) => toDraft(child, sources, index)) }
-    : { id, ...draftFromCondition(rule, sources) };
-}
-
-function toCondition(draft: RuleDraft, sources: ConditionSource[]): ComposedCondition | undefined {
-  if (!('children' in draft)) return conditionFromDraft(draft, sources);
-
-  const children: ComposedCondition[] = [];
-  for (const child of draft.children) {
-    const condition = toCondition(child, sources);
-    if (!condition) return;
-    children.push(condition);
-  }
-  return children.length === 1 ? children[0] : { operator: draft.operator, children };
-}
-
 function RuleForm({ rule, sources, onChange }: {
   rule?: QuestionCondition;
   sources: ConditionSource[];
   onChange: (expression?: string) => void;
 }) {
-  const [group, setGroup] = useState<GroupDraft>(() => {
-    const saved = rule?.editable && toDraft(rule.editable, sources);
-    if (saved && 'children' in saved) return saved;
-    return { id: 0, operator: 'and', children: [saved ?? { id: 0, ...emptyCondition }] };
-  });
-  const condition = toCondition(group, sources);
-  const expression = condition && createRuleExpression(condition);
+  const { group, setGroup, expression } = useRuleCriteria(rule?.editable, sources);
   const savedExpression = rule?.editable && createRuleExpression(rule.editable);
 
   return (
     <>
-      {sources.length > 0 ? (
-        <RuleGroup group={group} root sources={sources} onChange={setGroup} />
-      ) : (
-        <p className="fq-editor-hint">Ajoutez une question source compatible pour créer une condition.</p>
-      )}
-      {expression && <code className="fq-rule-expression">{expression}</code>}
+      <RuleCriteria group={group} sources={sources} onChange={setGroup} expression={expression} />
       <div className="fq-editor-actions">
         <button
           className="fq-editor-button fq-editor-primary"
@@ -195,67 +158,5 @@ function RuleForm({ rule, sources, onChange }: {
         )}
       </div>
     </>
-  );
-}
-
-function RuleGroup({ group, root, sources, onChange, onRemove }: {
-  group: GroupDraft;
-  root?: boolean;
-  sources: ConditionSource[];
-  onChange: (group: GroupDraft) => void;
-  onRemove?: () => void;
-}) {
-  function add(asGroup: boolean) {
-    const id = Math.max(-1, ...group.children.map((child) => child.id)) + 1;
-    const child: RuleDraft = asGroup
-      ? { id, operator: group.operator === 'and' ? 'or' : 'and', children: [{ id: 0, ...emptyCondition }, { id: 1, ...emptyCondition }] }
-      : { id, ...emptyCondition };
-    onChange({ ...group, children: [...group.children, child] });
-  }
-
-  function remove(id: number) {
-    onChange({ ...group, children: group.children.filter((child) => child.id !== id) });
-  }
-
-  function update(next: RuleDraft) {
-    onChange({ ...group, children: group.children.map((child) => child.id === next.id ? next : child) });
-  }
-
-  return (
-    <fieldset className="fq-rule-group fq-editor-fields">
-      <legend>{root ? 'Critères de la règle' : 'Groupe'}</legend>
-      <label>
-        Correspondance
-        <select value={group.operator} onChange={(event) => onChange({
-          ...group, operator: event.target.value === 'or' ? 'or' : 'and',
-        })}>
-          <option value="and">ET · Tous les critères</option>
-          <option value="or">OU · Au moins un critère</option>
-        </select>
-      </label>
-      {group.children.map((child, index) => 'children' in child ? (
-        <RuleGroup key={child.id} group={child} sources={sources} onChange={update}
-          onRemove={group.children.length > 1 ? () => remove(child.id) : undefined} />
-      ) : (
-        <fieldset className="fq-rule-criterion" key={child.id}>
-          <legend>Critère {index + 1}</legend>
-          <div className="fq-rule-comparison">
-            <ConditionFields draft={child} sources={sources} onChange={(next) => update({ id: child.id, ...next })} />
-          </div>
-          {group.children.length > 1 && (
-            <button className="fq-editor-button fq-editor-danger" type="button" onClick={() => remove(child.id)}>
-              Retirer le critère
-            </button>
-          )}
-        </fieldset>
-      ))}
-      <div className="fq-editor-actions">
-        <button className="fq-editor-button" type="button" onClick={() => add(false)}>Ajouter un critère</button>
-        <button className="fq-editor-button" type="button" onClick={() => add(true)}>Ajouter un groupe</button>
-        {onRemove && (
-          <button className="fq-editor-button fq-editor-danger" type="button" onClick={onRemove}>Retirer le groupe</button>
-        )}
-      </div>
-    </fieldset>
   );
 }

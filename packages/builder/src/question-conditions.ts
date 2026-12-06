@@ -51,6 +51,11 @@ export interface QuestionCondition {
 export type ConditionsByProperty = Partial<Record<QuestionConditionProperty, QuestionCondition>>;
 export type QuestionConditions = ReadonlyMap<SurveyObject, ConditionsByProperty>;
 
+export interface ConditionScope {
+  byName: ReadonlyMap<string, SurveyElement>;
+  knownReferences: ReadonlySet<string>;
+}
+
 export function getConditionOperators(question: Question): readonly ConditionOperator[] {
   if (question.type === 'checkbox') return ['contains', 'notcontains'];
   if (isRangeQuestion(question)) {
@@ -160,7 +165,7 @@ export function getExpressionReferences(expression: string, operand: Operand | n
   return [...new Set(references.map((reference) => reference.toLowerCase()))];
 }
 
-function getReferencedQuestion(name: string, byName: ReadonlyMap<string, SurveyElement>) {
+export function getReferencedQuestion(name: string, byName: ConditionScope['byName']) {
   while (name) {
     const source = byName.get(name);
     if (source) return source;
@@ -171,37 +176,41 @@ function getReferencedQuestion(name: string, byName: ReadonlyMap<string, SurveyE
   }
 }
 
+export function inspectConditionExpression(
+  expression: unknown, { byName, knownReferences }: ConditionScope, editable = false, target?: SurveyObject,
+): QuestionCondition {
+  const operand = typeof expression === 'string' ? new ConditionsParser().parseExpression(expression) : undefined;
+  const references = typeof expression === 'string' ? getExpressionReferences(expression, operand ?? null) : [];
+  const sources = new Set<SurveyElement>();
+  const missingReferences: string[] = [];
+
+  for (const reference of references) {
+    const source = getReferencedQuestion(reference, byName);
+    if (source) sources.add(source);
+    else if (!knownReferences.has(reference)) missingReferences.push(reference);
+  }
+
+  const referencedQuestions = [...sources];
+  return {
+    expression,
+    references,
+    sources: referencedQuestions,
+    missingReferences: operand ? missingReferences : [],
+    invalidSyntax: !operand,
+    editable: editable && operand && !referencedQuestions.some((source) => source === target)
+      ? readEditableCondition(operand, byName) : undefined,
+  };
+}
+
 export function inspectConditions(
   target: SurveyObject, byName: ReadonlyMap<string, SurveyElement>,
   { editable, knownReferences }: { editable: boolean; knownReferences: ReadonlySet<string> },
 ): ConditionsByProperty {
   const conditions: ConditionsByProperty = {};
-  const parser = new ConditionsParser();
-
   for (const property of questionConditionProperties) {
     const expression = target[property];
     if (expression === undefined || expression === '') continue;
-
-    const operand = typeof expression === 'string' ? parser.parseExpression(expression) : undefined;
-    const references = typeof expression === 'string' ? getExpressionReferences(expression, operand ?? null) : [];
-    const sources = new Set<SurveyElement>();
-    const missingReferences: string[] = [];
-
-    for (const reference of references) {
-      const source = getReferencedQuestion(reference, byName);
-      if (source) sources.add(source);
-      else if (!knownReferences.has(reference)) missingReferences.push(reference);
-    }
-    const referencedQuestions = [...sources];
-    conditions[property] = {
-      expression,
-      references,
-      sources: referencedQuestions,
-      missingReferences: operand ? missingReferences : [],
-      invalidSyntax: !operand,
-      editable: editable && operand && !referencedQuestions.some((source) => source === target)
-        ? readEditableCondition(operand, byName) : undefined,
-    };
+    conditions[property] = inspectConditionExpression(expression, { byName, knownReferences }, editable, target);
   }
   return conditions;
 }

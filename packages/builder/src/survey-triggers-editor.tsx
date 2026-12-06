@@ -1,0 +1,290 @@
+import { useRef, useState } from 'react';
+import type { ConditionSource } from './condition-settings.js';
+import { createRuleExpression, inspectConditionExpression } from './question-conditions.js';
+import type { ConditionScope } from './question-conditions.js';
+import { isSurveyObject } from './question-types.js';
+import type { SurveyObject } from './question-types.js';
+import { RuleCriteria, useRuleCriteria } from './rule-criteria.js';
+import { getTriggerType, triggerActions } from './survey-triggers.js';
+import type { SurveyTrigger, TriggerReference, TriggerType, getTriggerQuestions } from './survey-triggers.js';
+
+interface TriggerOption {
+  name: string;
+  label: string;
+}
+
+export function SurveyTriggersEditor({ triggers, invalidList, questions, sources, scope, version, onChange, onOpenJson }: {
+  triggers: SurveyTrigger[];
+  invalidList: boolean;
+  questions: ReturnType<typeof getTriggerQuestions>;
+  sources: ConditionSource[];
+  scope: ConditionScope;
+  version: number;
+  onChange: (index: number | undefined, definition?: SurveyObject) => void;
+  onOpenJson: () => void;
+}) {
+  const [selection, setSelection] = useState<number | 'new'>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const selected = typeof selection === 'number' ? triggers[selection] : undefined;
+  const editing = selected || selection === 'new';
+
+  function select(next?: typeof selection) {
+    setSelection(next);
+    heading.current?.focus();
+  }
+
+  function save(definition: SurveyObject) {
+    onChange(selected?.index, definition);
+    select(selected?.index ?? triggers.length);
+  }
+
+  function remove() {
+    onChange(selected?.index);
+    select();
+  }
+
+  return (
+    <div className="fq-rules-layout">
+      <section className="fq-editor-panel">
+        <div className="fq-trigger-list-heading">
+          <h2>Déclencheurs du formulaire</h2>
+          <button className="fq-editor-button" type="button" disabled={invalidList} onClick={() => select('new')}>
+            Nouveau déclencheur
+          </button>
+        </div>
+        {triggers.length === 0 && !invalidList && <p className="fq-editor-hint">Aucun déclencheur.</p>}
+        {invalidList && <p className="fq-field-error">La propriété « triggers » doit contenir une liste.</p>}
+        {triggers.length > 0 && (
+          <ul className="fq-rules-list">
+            {triggers.map((trigger) => (
+              <li key={trigger.index}>
+                <button className="fq-rule-selection" type="button" aria-pressed={selected === trigger} onClick={() => select(trigger.index)}>
+                  <strong>{trigger.label}</strong>
+                  {trigger.destination?.question?.path && <span>{trigger.destination.question.path}</span>}
+                  {typeof trigger.condition?.expression === 'string' && <code>{trigger.condition.expression}</code>}
+                </button>
+                <TriggerReferenceSummary reference={trigger.destination} />
+                <TriggerReferenceSummary reference={trigger.source} />
+                {trigger.condition?.invalidSyntax && <p className="fq-field-error">Condition SurveyJS invalide.</p>}
+                {trigger.result?.invalidSyntax && <p className="fq-field-error">Expression à exécuter invalide.</p>}
+                {[...new Set([...(trigger.condition?.missingReferences ?? []), ...(trigger.result?.missingReferences ?? [])])].map((name) => (
+                  <p className="fq-field-error" key={name}>Référence introuvable dans le formulaire « {name} ».</p>
+                ))}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="fq-editor-panel">
+        <h2 ref={heading} tabIndex={-1}>{selected ? 'Édition du déclencheur' : 'Nouveau déclencheur'}</h2>
+        {!invalidList && !editing && <p className="fq-editor-hint">Sélectionnez ou ajoutez un déclencheur.</p>}
+        {(invalidList || (selected && !selected.editable)) && (
+          <div className="fq-editor-actions">
+            <button className="fq-editor-button" type="button" onClick={onOpenJson}>Modifier dans JSON</button>
+            {selected?.type && <button className="fq-editor-button fq-editor-danger" type="button" onClick={remove}>Retirer le déclencheur</button>}
+          </div>
+        )}
+        {!invalidList && editing && (!selected || selected.editable) && (
+          <TriggerForm
+            key={JSON.stringify([selection, version, selected?.definition])}
+            trigger={selected} questions={questions} sources={sources} scope={scope} onSave={save} onRemove={remove}
+          />
+        )}
+      </section>
+    </div>
+  );
+}
+
+function TriggerReferenceSummary({ reference }: { reference?: TriggerReference }) {
+  if (!reference) return null;
+  if (reference.problem) return <p className="fq-field-error">{reference.problem}</p>;
+  return (
+    <p className="fq-rule-references">
+      {reference.property === 'fromName' ? 'Source ' : 'Destination '}
+      {reference.property === 'fromName' && reference.question && `${reference.question.title} `}
+      <code>{reference.name}</code>
+    </p>
+  );
+}
+
+interface TriggerFields {
+  type: TriggerType;
+  destination: string;
+  source: string;
+  value: string;
+  format: 'text' | 'json';
+  runExpression: string;
+}
+
+function initialFields(trigger?: SurveyTrigger): TriggerFields {
+  const definition = isSurveyObject(trigger?.definition) ? trigger.definition : undefined;
+  const value = definition?.setValue;
+  return {
+    type: trigger?.type ?? 'skip',
+    destination: trigger?.destination?.name ?? '',
+    source: trigger?.source?.name ?? '',
+    value: typeof value === 'string' ? value : value === undefined ? '' : JSON.stringify(value, null, 2),
+    format: value === undefined || typeof value === 'string' ? 'text' : 'json',
+    runExpression: typeof definition?.runExpression === 'string' ? definition.runExpression : '',
+  };
+}
+
+function readValue({ value, format }: TriggerFields): unknown {
+  if (format === 'text') return value;
+  try {
+    return JSON.parse(value, (_, item: unknown) => {
+      if (typeof item === 'number' && !Number.isFinite(item)) throw new RangeError();
+      return item;
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+function getTriggerDefinition(fields: TriggerFields, previous: SurveyObject | undefined, expression: string, value: unknown) {
+  const sameType = getTriggerType(previous) === fields.type;
+  const definition: SurveyObject = { ...previous, type: sameType ? previous?.type : fields.type, expression };
+  if (previous && !sameType) {
+    for (const property of ['gotoName', 'setToName', 'fromName', 'setValue', 'runExpression', 'isVariable', 'copyDisplayValue']) {
+      delete definition[property];
+    }
+  }
+
+  switch (fields.type) {
+    case 'skip':
+      definition.gotoName = fields.destination;
+      break;
+    case 'setvalue':
+      definition.setToName = fields.destination;
+      if (value !== '' || !sameType || Object.hasOwn(definition, 'setValue')) definition.setValue = value;
+      break;
+    case 'copyvalue':
+      definition.fromName = fields.source;
+      definition.setToName = fields.destination;
+      break;
+    case 'runexpression':
+      definition.runExpression = fields.runExpression;
+      if (fields.destination) definition.setToName = fields.destination;
+      else if (definition.setToName !== '') delete definition.setToName;
+      break;
+  }
+  return definition;
+}
+
+function TriggerForm({ trigger, questions, sources, scope, onSave, onRemove }: {
+  trigger?: SurveyTrigger;
+  questions: ReturnType<typeof getTriggerQuestions>;
+  sources: ConditionSource[];
+  scope: ConditionScope;
+  onSave: (definition: SurveyObject) => void;
+  onRemove: () => void;
+}) {
+  const [fields, setFields] = useState(() => initialFields(trigger));
+  const { group, setGroup, expression } = useRuleCriteria(trigger?.condition?.editable, sources);
+  const previous = isSurveyObject(trigger?.definition) ? trigger.definition : undefined;
+  const saved = trigger?.condition?.editable && createRuleExpression(trigger.condition.editable);
+  const destinationOptions = new Map<string, TriggerOption>();
+  const sourceOptions = new Map<string, TriggerOption>();
+
+  for (const { definition, name, valueName, title, path } of questions) {
+    const key = fields.type === 'skip' ? name : valueName;
+    const label = `${title}${path ? ' · ' + path : ''} (${key})`;
+    const normalized = key.toLowerCase();
+    const option = { name: key, label };
+    const hasAnswer = definition.type !== 'html' && definition.type !== 'image';
+    if (hasAnswer && !sourceOptions.has(normalized)) sourceOptions.set(normalized, option);
+    if ((fields.type === 'skip' || hasAnswer && definition.type !== 'expression') && !destinationOptions.has(normalized)) {
+      destinationOptions.set(normalized, option);
+    }
+  }
+  const setValue = fields.type === 'setvalue' ? readValue(fields) : undefined;
+  const run = fields.type === 'runexpression' && fields.runExpression.trim()
+    ? inspectConditionExpression(fields.runExpression, scope) : undefined;
+  const validDestination = fields.type === 'complete' || (fields.type === 'runexpression' && !fields.destination)
+    || destinationOptions.has(fields.destination.toLowerCase());
+  const valid = validDestination && (fields.type !== 'copyvalue' || sourceOptions.has(fields.source.toLowerCase()))
+    && (fields.type !== 'setvalue' || setValue !== undefined) && (fields.type !== 'runexpression' || (run && !run.invalidSyntax));
+  const definition = valid && expression && getTriggerDefinition(fields, previous,
+    expression === saved && typeof previous?.expression === 'string' ? previous.expression : expression, setValue);
+  const destinationLabel = fields.type === 'skip' ? 'Question de destination'
+    : fields.type === 'runexpression' ? 'Réponse pour le résultat' : 'Réponse à modifier';
+
+  return (
+    <div className="fq-editor-fields">
+      <div className="fq-rule-controls">
+        <label>
+          Action
+          <select value={fields.type} onChange={(event) => setFields({ ...initialFields(), type: event.target.value as TriggerType })}>
+            {Object.entries(triggerActions).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+          </select>
+        </label>
+        {fields.type !== 'complete' && (
+          <TriggerSelect label={destinationLabel} value={fields.destination} options={destinationOptions}
+            placeholder={fields.type === 'runexpression' ? 'Aucune réponse' : 'Choisir une question'}
+            onChange={(destination) => setFields({ ...fields, destination })} />
+        )}
+      </div>
+      {fields.type === 'complete' && <p className="fq-editor-hint">Le formulaire se termine à la validation de la page lorsque la condition est vraie.</p>}
+      {fields.type === 'copyvalue' && (
+        <TriggerSelect label="Réponse à copier" value={fields.source} options={sourceOptions} placeholder="Choisir une question"
+          onChange={(source) => setFields({ ...fields, source })} />
+      )}
+      {fields.type === 'setvalue' && (
+        <>
+          <label>
+            Format de la valeur
+            <select value={fields.format} onChange={(event) => setFields({ ...fields, format: event.target.value === 'json' ? 'json' : 'text' })}>
+              <option value="text">Texte</option>
+              <option value="json">JSON</option>
+            </select>
+          </label>
+          <label>
+            Valeur à attribuer
+            <textarea rows={2} value={fields.value} aria-invalid={setValue === undefined || undefined}
+              placeholder={fields.format === 'json' ? 'Ex. 3, true, ["matin"]' : undefined}
+              onChange={(event) => setFields({ ...fields, value: event.target.value })} />
+          </label>
+          {setValue === undefined && fields.value !== '' && <p className="fq-field-error">Valeur JSON invalide.</p>}
+        </>
+      )}
+      {fields.type === 'runexpression' && (
+        <>
+          <label>
+            Expression à exécuter
+            <textarea rows={2} value={fields.runExpression} aria-invalid={run?.invalidSyntax || undefined} placeholder="Ex. {quantite} * 2"
+              onChange={(event) => setFields({ ...fields, runExpression: event.target.value })} />
+          </label>
+          {run?.invalidSyntax && <p className="fq-field-error">Expression à exécuter invalide.</p>}
+        </>
+      )}
+      <RuleCriteria group={group} sources={sources} onChange={setGroup} expression={expression} />
+      <div className="fq-editor-actions">
+        <button className="fq-editor-button fq-editor-primary" type="button"
+          disabled={!definition || JSON.stringify(definition) === JSON.stringify(previous)} onClick={() => definition && onSave(definition)}>
+          Appliquer le déclencheur
+        </button>
+        {trigger && <button className="fq-editor-button fq-editor-danger" type="button" onClick={onRemove}>Retirer le déclencheur</button>}
+      </div>
+    </div>
+  );
+}
+
+function TriggerSelect({ label, value, options, placeholder, onChange }: {
+  label: string;
+  value: string;
+  options: ReadonlyMap<string, TriggerOption>;
+  placeholder: string;
+  onChange: (name: string) => void;
+}) {
+  const option = options.get(value.toLowerCase());
+  return (
+    <label>
+      {label}
+      <select value={option?.name ?? value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{placeholder}</option>
+        {value && !option && <option value={value} disabled>{value} (introuvable)</option>}
+        {[...options.values()].map(({ name, label: title }) => <option value={name} key={name}>{title}</option>)}
+      </select>
+    </label>
+  );
+}

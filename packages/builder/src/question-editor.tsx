@@ -32,6 +32,9 @@ import { SurveyRulesEditor } from './survey-rules-editor.js';
 import type { RuleSelection } from './survey-rules-editor.js';
 import { canMoveInto, getContainerId, getContainerPath, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
+import { getAffectedTriggers, getTriggerQuestions, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from './survey-triggers.js';
+import type { SurveyTrigger } from './survey-triggers.js';
+import { SurveyTriggersEditor } from './survey-triggers-editor.js';
 import { ValidationSettings } from './validation-settings.js';
 
 type AffectedConditions = ReturnType<typeof getAffectedConditions>;
@@ -61,6 +64,7 @@ export interface QuestionEditorProps {
 interface DraftChange {
   selection?: EditorSelection;
   fromInput?: boolean;
+  properties?: SurveyObject;
 }
 
 interface PendingChange {
@@ -68,6 +72,7 @@ interface PendingChange {
   description?: string;
   affected: AffectedConditions;
   preserved?: string[];
+  triggers?: SurveyTrigger[];
   label: string;
   destructive?: boolean;
   confirm: () => void;
@@ -160,6 +165,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const [fieldsVersion, setFieldsVersion] = useState(0);
   const [announcement, setAnnouncement] = useState('');
   const [activeTab, setActiveTab] = useState<EditorTab>('designer');
+  const [ruleView, setRuleView] = useState<'conditions' | 'triggers'>('conditions');
   const [ruleSelection, setRuleSelection] = useState<RuleSelection>();
   const [pendingChange, setPendingChange] = useState<PendingChange>();
   const [openPanel, setOpenPanel] = useState<SidePanelName>();
@@ -188,7 +194,10 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const selectedTemplate = selected?.parent.templates.at(-1);
   const insertInto = selectedPanel ?? selected?.parent.container ?? page;
   const editableQuestion = selectedDefinition && isEditableQuestion(selectedDefinition) ? selectedDefinition : undefined;
-  const { conditions, targets: ruleTargets } = useMemo(() => inspectSurveyConditions(draft, elements), [draft, elements]);
+  const { conditions, targets: ruleTargets, globalScope } = useMemo(() => inspectSurveyConditions(draft, elements), [draft, elements]);
+  const triggerList = draft.properties.triggers;
+  const triggerQuestions = useMemo(() => getTriggerQuestions(ruleTargets), [ruleTargets]);
+  const triggers = useMemo(() => inspectSurveyTriggers(triggerList, triggerQuestions, globalScope), [triggerList, triggerQuestions, globalScope]);
   const previewQuestions = useMemo(() => editableQuestion && !selectedTemplate && getConditionQuestions(editableQuestion, conditions),
     [editableQuestion, selectedTemplate, conditions]);
   const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions, elements), [draft, conditions, elements]);
@@ -352,9 +361,30 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     setJsonFeedback({ message: 'Le fichier formulaire.json est prêt à être téléchargé.' });
   }
 
-  function setPages(next: Page[], { selection, fromInput }: DraftChange = {}) {
+  function setPages(next: Page[], { selection, fromInput, properties }: DraftChange = {}) {
     const group = fromInput ? inputGroup.current : undefined;
-    setHistory((previous) => recordDraftChange(previous, { ...previous.current.draft, pages: next }, selection, group));
+    setHistory((previous) => recordDraftChange(previous, {
+      ...previous.current.draft, properties: properties ?? previous.current.draft.properties, pages: next,
+    }, selection, group));
+  }
+
+  function changeTrigger(index: number | undefined, definition?: SurveyObject) {
+    setHistory((previous) => {
+      const { draft: current } = previous.current;
+      const list = current.properties.triggers;
+      if (list !== undefined && !Array.isArray(list)) return previous;
+      const next: unknown[] = [...(list ?? [])];
+      if (index === undefined) {
+        if (!definition) return previous;
+        next.push(definition);
+      } else if (definition) {
+        next[index] = definition;
+      } else {
+        next.splice(index, 1);
+      }
+      return recordDraftChange(previous, { ...current, properties: { ...current.properties, triggers: next } });
+    });
+    setAnnouncement(definition ? 'Déclencheur appliqué.' : 'Déclencheur retiré.');
   }
 
   function select(selection: EditorSelection) {
@@ -399,11 +429,18 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     removedPage?: Page;
     choiceValue?: string;
   }) {
+    const skipManagedTriggers = options?.choiceValue === undefined;
+    const involved = skipManagedTriggers ? getAffectedTriggers(triggers, sources) : [];
+    const blocked = options?.removingQuestions ? [] : involved.filter((trigger) => (
+      sources.some((source) => hasUneditableTriggerReference(trigger, source))
+    ));
     return {
       affected: getAffectedConditions(conditions, sources, options).flatMap(({ target, property, editable }) => (
         editable && target !== options?.removedPage?.properties ? [{ target, property, editable }] : []
       )),
-      preserved: getAffectedPreservedExpressions(preservedExpressions, sources, options),
+      preserved: [...getAffectedPreservedExpressions(preservedExpressions, sources, { ...options, skipManagedTriggers }),
+        ...blocked.map(({ label }) => label)],
+      triggers: involved.filter((trigger) => !blocked.includes(trigger)),
     };
   }
 
@@ -509,7 +546,17 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           }
           rules.push({ target, property, expression });
         }
-        setPages(applySurveyChanges(pages, rules, new Map([[definition, renamed]])));
+        let properties: SurveyObject | undefined;
+        if (selectedDependents.triggers.length) {
+          const updated = renameTriggerQuestions(triggers, selectedDependents.triggers, definition, renamed);
+          if (!updated) {
+            setAnnouncement('Ce nom technique ne peut pas être utilisé dans les déclencheurs concernés.');
+            onFinish(false);
+            return;
+          }
+          properties = { ...draft.properties, triggers: updated };
+        }
+        setPages(applySurveyChanges(pages, rules, new Map([[definition, renamed]])), { properties });
         onFinish(true);
       },
     });
@@ -623,7 +670,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
       });
     };
 
-    if (!descendants.length && !rules.affected.length && !rules.preserved.length) {
+    if (!descendants.length && !rules.affected.length && !rules.preserved.length && !rules.triggers.length) {
       confirm();
       return;
     }
@@ -678,13 +725,13 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     }
   }
 
-  function getConditionSources(target: SurveyObject, template?: PanelEntry, includeGlobal = false): ConditionSource[] {
+  function getConditionSources(target?: SurveyObject, template?: PanelEntry, includeGlobal = false): ConditionSource[] {
     return elements.flatMap(({ entry: { definition }, parent }) => {
       const sourceTemplate = parent.templates.at(-1);
       if (sourceTemplate !== template && !(includeGlobal && !sourceTemplate)) return [];
       if (!isEditableQuestion(definition) || definition === target || !getConditionOperators(definition).length) return [];
       let unavailable: string | undefined;
-      if (getConditionQuestions(definition, conditions).some((question) => question === target)) {
+      if (target && getConditionQuestions(definition, conditions).some((question) => question === target)) {
         unavailable = 'créerait un cycle';
       } else if (!canReferenceName(definition.name)) {
         unavailable = 'nom technique incompatible';
@@ -700,6 +747,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   }
 
   function openRule(elementId: number, property: QuestionConditionProperty) {
+    setRuleView('conditions');
     setRuleSelection({ targetId: 'element-' + elementId, property });
     focusTab('rules');
   }
@@ -897,7 +945,9 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                   key={`${selected.entry.id}-${fieldsVersion}`}
                   question={editableQuestion}
                   isNameUsed={(name) => isNameUsed(name, selected)}
-                  requiresRenameConfirmation={Boolean(selectedDependents.affected.length || selectedDependents.preserved.length)}
+                  requiresRenameConfirmation={Boolean(
+                    selectedDependents.affected.length || selectedDependents.preserved.length || selectedDependents.triggers.length,
+                  )}
                   onChange={updateElement}
                   onRename={renameQuestion}
                   onAddChoice={addChoice}
@@ -1006,20 +1056,33 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
         </SidePanel>
       </div>
       <div id={headingId + '-rules'} role="tabpanel" aria-labelledby={headingId + '-rules-tab'} tabIndex={0} hidden={activeTab !== 'rules'}>
-        <SurveyRulesEditor
-          targets={ruleTargets}
-          conditions={conditions}
-          selection={ruleSelection}
-          version={fieldsVersion}
-          getSources={({ definition, template }) => getConditionSources(definition, template, true)}
-          onSelect={setRuleSelection}
-          onChange={({ definition }, property, expression) => {
-            setPages(applySurveyChanges(pages, [{ target: definition, property, expression }]));
-            setFieldsVersion((previous) => previous + 1);
-            setAnnouncement(expression === undefined ? 'Règle retirée.' : 'Règle appliquée.');
-          }}
-          onOpenJson={() => focusTab('json')}
-        />
+        <div className="fq-editor-actions fq-rule-views" role="group" aria-label="Types de règles">
+          <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'conditions'} onClick={() => setRuleView('conditions')}>Conditions</button>
+          <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'triggers'} onClick={() => setRuleView('triggers')}>Déclencheurs</button>
+        </div>
+        <div hidden={ruleView !== 'conditions'}>
+          <SurveyRulesEditor
+            targets={ruleTargets}
+            conditions={conditions}
+            selection={ruleSelection}
+            version={fieldsVersion}
+            getSources={({ definition, template }) => getConditionSources(definition, template, true)}
+            onSelect={setRuleSelection}
+            onChange={({ definition }, property, expression) => {
+              setPages(applySurveyChanges(pages, [{ target: definition, property, expression }]));
+              setFieldsVersion((previous) => previous + 1);
+              setAnnouncement(expression === undefined ? 'Règle retirée.' : 'Règle appliquée.');
+            }}
+            onOpenJson={() => focusTab('json')}
+          />
+        </div>
+        <div hidden={ruleView !== 'triggers'}>
+          <SurveyTriggersEditor
+            triggers={triggers} invalidList={triggerList !== undefined && !Array.isArray(triggerList)}
+            questions={triggerQuestions} sources={getConditionSources()} scope={globalScope} version={fieldsVersion}
+            onChange={changeTrigger} onOpenJson={() => focusTab('json')}
+          />
+        </div>
       </div>
       <div id={`${headingId}-json`} role="tabpanel" aria-labelledby={`${headingId}-json-tab`} tabIndex={0} hidden={activeTab !== 'json'}>
         <SurveyJsonEditor document={currentDocument} onApply={applyJson} />
@@ -1062,6 +1125,14 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                       <li key={`${label}-${index}`}>{label} · lecture seule</li>
                     ))}
                   </ul>
+                </>
+              )}
+              {!hasComplexConditions && !!pendingChange.triggers?.length && (
+                <>
+                  <p>{pendingChange.destructive
+                    ? 'Les déclencheurs suivants seront conservés. Vérifiez leurs références dans Règles.'
+                    : 'Les déclencheurs suivants utilisent cette question.'}</p>
+                  <ul>{pendingChange.triggers.map(({ index, label }) => <li key={index}>{label}</li>)}</ul>
                 </>
               )}
             </div>
