@@ -81,8 +81,8 @@ test('keeps template references in their scope and preserves older opaque defini
   const { elements, containers } = getSurveyLayout(draft.pages);
   const [rootName, contacts, , contactName, detail, , , other, otherName] = elements;
   const conditions = inspectSurveyConditions(elements);
-  assert.equal(conditions.get(detail.entry.definition).editable.source, contactName.entry.definition);
-  assert.equal(conditions.get(detail.entry.definition).editable.localToPanel, true);
+  assert.equal(conditions.get(detail.entry.definition).visibleIf.editable.source, contactName.entry.definition);
+  assert.equal(conditions.get(detail.entry.definition).visibleIf.editable.localToPanel, true);
   const expressions = inspectPreservedExpressions(draft, conditions);
   assert.deepEqual(getAffectedPreservedExpressions(expressions, [contactName.entry.definition]), [
     'contacts (templateTitle)', 'contacts › adresses › nom (enableIf)', 'suivi (requiredIf)',
@@ -355,13 +355,15 @@ test('reports references in expressions that the editor cannot update', () => {
     ],
   };
   const draft = parseSurveyDocument(JSON.stringify(json));
-  const [status, name, activity] = draft.pages.flatMap(({ elements }) => elements.map(({ definition }) => definition));
-  const conditions = inspectQuestionConditions([status, name, activity]);
-  assert.equal(conditions.get(activity).editable.value, '1');
+  const { elements } = getSurveyLayout(draft.pages);
+  const [status, name, activity, , detail] = elements.map(({ entry }) => entry.definition);
+  const conditions = inspectSurveyConditions(elements);
+  assert.equal(conditions.get(activity).visibleIf.editable.value, '1');
+  assert.equal(conditions.get(detail).enableIf.editable.value, '1');
 
   const expressions = inspectPreservedExpressions(draft, conditions);
   assert.deepEqual(getAffectedPreservedExpressions(expressions, [status]), [
-    'Formulaire (calculatedValues[1].expression)', 'Projet (visibleIf)', 'details › detail (enableIf)',
+    'Formulaire (calculatedValues[1].expression)', 'Projet (visibleIf)',
   ]);
   assert.deepEqual(getAffectedPreservedExpressions(expressions, [name]), ['statut (choices[1].visibleIf)']);
 });

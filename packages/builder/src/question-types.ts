@@ -249,6 +249,14 @@ export function isRangeQuestion(question: Question): question is RangeQuestion {
   return question.type === 'text' && (question.inputType === 'number' || question.inputType === 'date');
 }
 
+export function supportsTextValidators(question: Question) {
+  return question.type === 'comment' || question.type === 'text' && !isRangeQuestion(question);
+}
+
+export function hasRequiredCondition(question: SurveyElement) {
+  return typeof question.requiredIf === 'string' && Boolean(question.requiredIf.trim());
+}
+
 export function canEditRatingScale(question: RatingQuestion) {
   return question.rateCount === undefined && question.autoGenerate !== false
     && (question.rateValues === undefined || Array.isArray(question.rateValues) && question.rateValues.length === 0)
@@ -329,7 +337,7 @@ export function isEditableQuestion(element: SurveyElement): element is Question 
 }
 
 export function getPreservedQuestionProperties(question: Question) {
-  const editable = ['type', 'name', 'isRequired', 'visibleIf'];
+  const editable = ['type', 'name', 'isRequired', 'visibleIf', 'requiredIf', 'enableIf', 'requiredErrorText'];
   if (question.startWithNewLine === undefined || typeof question.startWithNewLine === 'boolean') editable.push('startWithNewLine');
   if (isEditableText(question.title)) editable.push('title');
   if (isEditableText(question.description)) editable.push('description');
@@ -357,6 +365,8 @@ export function getPreservedQuestionProperties(question: Question) {
   if (question.type === 'comment') editable.push('rows', 'maxLength');
   if (question.type === 'text') editable.push('inputType');
   if (isRangeQuestion(question)) editable.push('min', 'max');
+  if (isRangeQuestion(question) && question.inputType === 'number') editable.push('minErrorText', 'maxErrorText');
+  if (supportsTextValidators(question)) editable.push('validators');
   return Object.keys(question).filter((key) => !editable.includes(key) && question[key] !== undefined);
 }
 

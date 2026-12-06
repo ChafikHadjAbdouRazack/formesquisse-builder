@@ -154,36 +154,37 @@ export function RangeSettings({ question, onChange }: {
       setError({ bound: invalidBound, message: isDate ? 'Saisissez une date valide.' : 'Saisissez un nombre valide.' });
       return;
     }
-    if (min.valueAsNumber > max.valueAsNumber) {
+    if (!min.readOnly && !max.readOnly && min.valueAsNumber > max.valueAsNumber) {
       setError({ bound, message: 'Le minimum doit être inférieur ou égal au maximum.' });
       return;
     }
 
     setError(undefined);
-    const input = bound === 'min' ? min : max;
-    const errorProperty = bound === 'min' ? 'minErrorText' : 'maxErrorText';
-    const dateError = (value: number) => {
-      if (!isDate || !Number.isFinite(value)) return;
-      const day = formatDate.format(value);
-      return bound === 'min' ? `Choisissez une date à partir du ${day}.` : `Choisissez une date jusqu’au ${day}.`;
-    };
-    const previousMessage = question[errorProperty];
-    const defaultMessage = dateError(Date.parse(String(question[bound])));
-    onChange({
-      ...question,
-      [bound]: input.value || undefined,
-      [errorProperty]: previousMessage === undefined || previousMessage === defaultMessage
-        ? dateError(input.valueAsNumber)
-        : previousMessage,
-    });
+    const next = { ...question };
+    for (const [key, input] of [['min', min], ['max', max]] as const) {
+      if (input.readOnly || input.value === String(question[key] ?? '')) continue;
+      next[key] = input.value || undefined;
+      if (!isDate) continue;
+
+      const messageKey = key === 'min' ? 'minErrorText' : 'maxErrorText';
+      const dateError = (value: number) => {
+        if (!Number.isFinite(value)) return;
+        const day = formatDate.format(value);
+        return key === 'min' ? `Choisissez une date à partir du ${day}.` : `Choisissez une date jusqu’au ${day}.`;
+      };
+      if (question[messageKey] === undefined || question[messageKey] === dateError(Date.parse(String(question[key])))) {
+        next[messageKey] = dateError(input.valueAsNumber);
+      }
+    }
+    onChange(next);
   }
 
   return (
     <>
       {([
-        { bound: 'min', label: isDate ? 'Date minimale' : 'Minimum', ref: minRef },
-        { bound: 'max', label: isDate ? 'Date maximale' : 'Maximum', ref: maxRef },
-      ] as const).map(({ bound, label, ref }) => {
+        { bound: 'min', label: isDate ? 'Date minimale' : 'Minimum', ref: minRef, expression: question.minValueExpression },
+        { bound: 'max', label: isDate ? 'Date maximale' : 'Maximum', ref: maxRef, expression: question.maxValueExpression },
+      ] as const).map(({ bound, label, ref, expression }) => {
         const fieldError = error?.bound === bound ? error.message : undefined;
 
         return (
@@ -195,6 +196,8 @@ export function RangeSettings({ question, onChange }: {
                 type={question.inputType}
                 step={isDate ? undefined : 'any'}
                 defaultValue={question[bound]}
+                readOnly={Boolean(expression)}
+                placeholder={expression ? 'Borne calculée dans le JSON' : undefined}
                 aria-invalid={Boolean(fieldError) || undefined}
                 aria-describedby={fieldError ? errorId : undefined}
                 onChange={() => updateBounds(bound)}

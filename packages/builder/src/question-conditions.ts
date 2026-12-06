@@ -16,6 +16,15 @@ export const conditionOperators = {
 
 export type ConditionOperator = keyof typeof conditionOperators;
 
+export const questionConditionLabels = {
+  visibleIf: 'Condition d’affichage',
+  requiredIf: 'Condition d’obligation',
+  enableIf: 'Condition de modification',
+} as const;
+
+export type QuestionConditionProperty = keyof typeof questionConditionLabels;
+const questionConditionProperties = Object.keys(questionConditionLabels) as QuestionConditionProperty[];
+
 export interface EditableCondition {
   source: Question;
   operator: ConditionOperator;
@@ -28,7 +37,8 @@ export interface QuestionCondition {
   editable?: EditableCondition;
 }
 
-export type QuestionConditions = ReadonlyMap<SurveyElement, QuestionCondition>;
+export type ConditionsByProperty = Partial<Record<QuestionConditionProperty, QuestionCondition>>;
+export type QuestionConditions = ReadonlyMap<SurveyElement, ConditionsByProperty>;
 
 export function getConditionOperators(question: Question): readonly ConditionOperator[] {
   if (question.type === 'checkbox') return ['contains', 'notcontains'];
@@ -54,7 +64,7 @@ export function canReferenceName(name: string) {
   return operand instanceof Variable && operand.variable === name && operand.toString() === reference;
 }
 
-export function createVisibilityExpression({ source, operator, value, localToPanel }: EditableCondition) {
+export function createConditionExpression({ source, operator, value, localToPanel }: EditableCondition) {
   if (!canReferenceName(source.name) || !getConditionOperators(source).includes(operator) || !value.trim()) return;
   const choice = isChoiceQuestion(source) ? source.choices?.find((item) => String(getChoiceValue(item)) === value) : undefined;
   if (isChoiceQuestion(source) && choice === undefined) return;
@@ -100,7 +110,7 @@ function readEditableCondition(operand: Operand | undefined, byName: ReadonlyMap
 
   const condition: EditableCondition = { source, operator: operand.operator as ConditionOperator, value: String(value) };
   if (localToPanel) condition.localToPanel = true;
-  if (createVisibilityExpression(condition)) return condition;
+  if (createConditionExpression(condition)) return condition;
 }
 
 export function getExpressionReferences(expression: string, operand = new ConditionsParser().parseExpression(expression)) {
@@ -110,35 +120,43 @@ export function getExpressionReferences(expression: string, operand = new Condit
   return references.map((reference) => reference.toLowerCase());
 }
 
+function getReferencedQuestions(references: string[], byName: ReadonlyMap<string, SurveyElement>) {
+  const sources = new Set<SurveyElement>();
+  for (let name of references) {
+    // A reference can point at a whole answer or at a member of it.
+    while (name) {
+      const source = byName.get(name);
+      if (source) {
+        sources.add(source);
+        break;
+      }
+      const memberIndex = Math.max(name.lastIndexOf('.'), name.lastIndexOf('['));
+      if (memberIndex < 0) break;
+      name = name.slice(0, memberIndex);
+    }
+  }
+  return [...sources];
+}
+
 export function inspectQuestionConditions(questions: SurveyElement[], localToPanel = false): QuestionConditions {
   const byName = new Map<string, SurveyElement>();
   const prefix = localToPanel ? 'panel.' : '';
   for (const question of questions) if (question.name) byName.set(`${prefix}${question.name.toLowerCase()}`, question);
-  const conditions = new Map<SurveyElement, QuestionCondition>();
+  const conditions = new Map<SurveyElement, ConditionsByProperty>();
   const parser = new ConditionsParser();
 
   for (const question of questions) {
-    const expression = question.visibleIf;
-    if (typeof expression !== 'string' || !expression) continue;
+    const byProperty: ConditionsByProperty = {};
+    for (const property of questionConditionProperties) {
+      const expression = question[property];
+      if (typeof expression !== 'string' || !expression) continue;
 
-    const operand = parser.parseExpression(expression);
-    const sources = new Set<SurveyElement>();
-    for (let name of getExpressionReferences(expression, operand)) {
-      // A reference can point at a whole answer or at a member of it.
-      while (name) {
-        const source = byName.get(name);
-        if (source) {
-          sources.add(source);
-          break;
-        }
-        const memberIndex = Math.max(name.lastIndexOf('.'), name.lastIndexOf('['));
-        if (memberIndex < 0) break;
-        name = name.slice(0, memberIndex);
-      }
+      const operand = parser.parseExpression(expression);
+      const sources = getReferencedQuestions(getExpressionReferences(expression, operand), byName);
+      const editable = isEditableQuestion(question) ? readEditableCondition(operand, byName, localToPanel) : undefined;
+      byProperty[property] = { sources, editable: editable?.source === question ? undefined : editable };
     }
-
-    const editable = isEditableQuestion(question) ? readEditableCondition(operand, byName, localToPanel) : undefined;
-    conditions.set(question, { sources: [...sources], editable });
+    if (Object.keys(byProperty).length) conditions.set(question, byProperty);
   }
 
   return conditions;
@@ -151,7 +169,7 @@ export function getConditionQuestions(question: SurveyElement, conditions: Quest
   function visit(current: SurveyElement) {
     if (seen.has(current)) return;
     seen.add(current);
-    conditions.get(current)?.sources.forEach(visit);
+    for (const condition of Object.values(conditions.get(current) ?? {})) condition.sources.forEach(visit);
     questions.push(current);
   }
 
@@ -166,9 +184,14 @@ export function getAffectedConditions(
 ) {
   const changed = new Set(sources);
 
-  return [...conditions].filter(([target, condition]) => {
-    if (removingQuestions && changed.has(target)) return false;
-    if (!condition.sources.some((source) => changed.has(source))) return false;
-    return choiceValue === undefined || !condition.editable || condition.editable.value === choiceValue;
+  return [...conditions].flatMap(([target, byProperty]) => {
+    if (removingQuestions && changed.has(target)) return [];
+    return questionConditionProperties.flatMap((property) => {
+      const condition = byProperty[property];
+      if (!condition?.sources.some((source) => changed.has(source))) return [];
+      const { editable } = condition;
+      if (choiceValue !== undefined && editable && editable.value !== choiceValue) return [];
+      return [{ target, property, editable }];
+    });
   });
 }

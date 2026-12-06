@@ -11,7 +11,8 @@ import { ElementActions, ElementLayout, PanelProperties } from './element-settin
 import { FormPreview } from './form-preview.js';
 import { MatrixSettings } from './matrix-settings.js';
 import {
-  canReferenceName, createVisibilityExpression, getAffectedConditions, getConditionOperators, getConditionQuestions,
+  canReferenceName, createConditionExpression, getAffectedConditions, getConditionOperators, getConditionQuestions,
+  questionConditionLabels,
 } from './question-conditions.js';
 import { PreservedProperties, QuestionProperties } from './question-fields.js';
 import {
@@ -28,6 +29,7 @@ import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSu
 import { SurveyJsonEditor } from './survey-json-editor.js';
 import { canMoveInto, getContainerId, getContainerPath, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
+import { ValidationSettings } from './validation-settings.js';
 
 type AffectedConditions = ReturnType<typeof getAffectedConditions>;
 type SidePanelName = 'palette' | 'properties';
@@ -79,9 +81,11 @@ function applyElementChanges(pages: Page[], changes: ReadonlyMap<SurveyElement, 
 }
 
 function clearAffectedConditions(affected: AffectedConditions) {
-  return new Map<SurveyElement, SurveyElement | undefined>(
-    affected.map(([question]) => [question, { ...question, visibleIf: undefined }]),
-  );
+  const changes = new Map<SurveyElement, SurveyElement | undefined>();
+  for (const { target, property } of affected) {
+    changes.set(target, { ...(changes.get(target) ?? target), [property]: undefined });
+  }
+  return changes;
 }
 
 function createEditorSource(document: SurveyObject | undefined, version = 0) {
@@ -159,6 +163,8 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     [editableQuestion, selectedTemplate, conditions]);
   const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions, elements), [draft, conditions, elements]);
   const selectedDependents = editableQuestion && getAffectedRules([editableQuestion]);
+  const selectedConditions = editableQuestion ? conditions.get(editableQuestion) : undefined;
+  const conditionSources = editableQuestion ? getConditionSources(editableQuestion) : [];
   const hasComplexConditions = Boolean(pendingChange?.preserved?.length);
   const formTitle = getSurveyText(draft.properties.title);
   const pageDescription = getSurveyText(page.properties.description);
@@ -356,7 +362,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     choiceValue?: string;
   }) {
     return {
-      affected: getAffectedConditions(conditions, sources, options).filter(([, condition]) => condition.editable),
+      affected: getAffectedConditions(conditions, sources, options).filter(({ editable }) => editable),
       preserved: getAffectedPreservedExpressions(preservedExpressions, sources, options),
     };
   }
@@ -454,10 +460,10 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
       cancel: () => onFinish(false),
       confirm: () => {
         const changes = new Map<SurveyElement, SurveyElement>([[definition, renamed]]);
-        for (const [target, { editable }] of selectedDependents.affected) {
-          const visibleIf = editable && createVisibilityExpression({ ...editable, source: renamed });
-          if (!visibleIf) return;
-          changes.set(target, { ...(changes.get(target) ?? target), visibleIf });
+        for (const { target, property, editable } of selectedDependents.affected) {
+          const expression = editable && createConditionExpression({ ...editable, source: renamed });
+          if (!expression) return;
+          changes.set(target, { ...(changes.get(target) ?? target), [property]: expression });
         }
         setPages(applyElementChanges(pages, changes));
         onFinish(true);
@@ -509,8 +515,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     const confirm = () => {
       const changes = clearAffectedConditions(rules.affected);
       changes.set(definition, {
-        ...definition,
-        visibleIf: changes.has(definition) ? undefined : definition.visibleIf,
+        ...(changes.get(definition) ?? definition),
         choices: definition.choices?.filter((current) => current !== choice),
       });
       setPages(applyElementChanges(pages, changes));
@@ -870,14 +875,34 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                 })} />
               )}
               {editableQuestion && (
-                <ConditionSettings
-                  key={`condition-${selected.entry.id}-${fieldsVersion}`}
-                  question={editableQuestion}
-                  condition={conditions.get(editableQuestion)?.editable}
-                  sources={getConditionSources(editableQuestion)}
-                  localToPanel={Boolean(selectedTemplate)}
-                  onChange={(visibleIf) => updateElement({ ...editableQuestion, visibleIf })}
-                />
+                <>
+                  <details className="fq-advanced-validations" key={selected.entry.id}>
+                    <summary>Validations avancées</summary>
+                    <div className="fq-editor-fields" key={fieldsVersion}>
+                      <ValidationSettings question={editableQuestion} onChange={updateElement} />
+                      {(['requiredIf', 'enableIf'] as const).map((property) => (
+                        <ConditionSettings
+                          key={property}
+                          question={editableQuestion}
+                          property={property}
+                          condition={selectedConditions?.[property]?.editable}
+                          sources={conditionSources}
+                          localToPanel={Boolean(selectedTemplate)}
+                          onChange={(expression) => updateElement({ ...editableQuestion, [property]: expression })}
+                        />
+                      ))}
+                    </div>
+                  </details>
+                  <ConditionSettings
+                    key={`condition-${selected.entry.id}-${fieldsVersion}`}
+                    question={editableQuestion}
+                    property="visibleIf"
+                    condition={selectedConditions?.visibleIf?.editable}
+                    sources={conditionSources}
+                    localToPanel={Boolean(selectedTemplate)}
+                    onChange={(visibleIf) => updateElement({ ...editableQuestion, visibleIf })}
+                  />
+                </>
               )}
               <ElementActions
                 key={`${getContainerId(selected.parent.container)}-${selected.entry.id}-${fieldsVersion}`}
@@ -954,13 +979,13 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                   <p>{hasComplexConditions
                     ? 'Les références en lecture seule signalées ci-dessous empêchent cette modification.'
                     : pendingChange.destructive
-                      ? 'Les conditions d’affichage des questions suivantes seront retirées.'
+                      ? 'Les conditions suivantes seront retirées.'
                       : 'Le nouveau nom technique sera reporté dans les conditions des questions suivantes.'}
                   </p>
                   <ul>
-                    {pendingChange.affected.map(([target]) => (
-                      <li key={target.name}>
-                        {getQuestionTitle(target)}
+                    {pendingChange.affected.map(({ target, property }) => (
+                      <li key={`${target.name}-${property}`}>
+                        {getQuestionTitle(target)}{property !== 'visibleIf' && ` · ${questionConditionLabels[property]}`}
                       </li>
                     ))}
                     {pendingChange.preserved?.map((label, index) => (

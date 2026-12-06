@@ -91,6 +91,15 @@ La disposition est enregistrée dans `startWithNewLine` sur la question ou le pa
 
 Un champ du modèle se réorganise au sein de son panneau répétable. Les conditions simples entre les champs de la même occurrence utilisent `{panel.nom_du_champ}`. Les expressions entre occurrences et le nombre calculé d’occurrences se règlent dans l’onglet **JSON**. [Panneaux répétables SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/dynamic-panel-model) · [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
 
+## Vérifier les validations avancées
+
+1. Importez le formulaire **Inscription à une session** et choisissez **Remplacer le brouillon**. Sélectionnez **Nombre de places** et ouvrez **Propriétés → Validations avancées**. Sous **Plage numérique**, retrouvez le minimum `1` et le maximum `5`. Remplacez le **Message au-dessus du maximum** par « Choisissez cinq places au maximum. ». Vérifiez **Annuler**, puis **Rétablir**. [Fichier JSON](docs/exemples/validations-avancees.json)
+2. Dans **Aperçu**, choisissez **Individuelle**, saisissez `6` places et cliquez sur **Terminer**. Le nouveau message apparaît. Corrigez la valeur à `5`. Le nom de l’organisation peut rester vide et **Besoins du groupe** est en lecture seule. **Terminer** affiche la fin du formulaire.
+3. Cliquez sur **Réinitialiser les réponses**, choisissez **En groupe**, puis cliquez sur **Terminer**. Le message « Indiquez le nom de votre organisation. » apparaît et **Besoins du groupe** devient modifiable. Saisissez « AB » pour vérifier la longueur, puis « TEST » pour vérifier le validateur importé. Saisissez « Atelier du Bénin », puis `12` dans **Code de réservation** pour vérifier le format. Corrigez avec `AB123` et terminez le formulaire.
+4. De retour dans l’éditeur, sélectionnez **Nom de l’organisation**. Dans **Validations avancées → Longueur et format**, modifiez la **Longueur du texte** et cliquez sur **Appliquer la validation**. Vérifiez que la règle `expression` est toujours indiquée comme **Conservée dans le JSON**. Exportez puis réimportez le fichier et rejouez le parcours de groupe.
+
+Dans **Validations avancées**, **Condition d’obligation** rend une réponse obligatoire lorsque la règle est vraie. **Condition de modification** autorise la saisie lorsque la règle est vraie. Pour un texte ou un texte long, **Ajouter une validation** propose une longueur, un format d’adresse électronique ou une expression régulière. [Validations SurveyJS](https://surveyjs.io/form-library/documentation/data-validation) · [Conditions SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic)
+
 ## Vérifier une condition d’affichage
 
 1. Sur **Page 1**, ajoutez un **Choix unique** et donnez-lui le libellé « Statut ». Renommez les options « Particulier » et « Entreprise ».
@@ -230,7 +239,7 @@ export function Apercu() {
 ### Compatibilité
 
 - Le paquet ESM déclare `react` et `react-dom` en `peerDependencies` avec la plage `^19.0.0`. Le projet d’exemple est compilé avec Node.js 24, TypeScript et Vite. Les tests en navigateur utilisent Chromium. Dans une application avec rendu serveur, montez le composant côté client.
-- L’éditeur prend en charge le texte court, le texte long, le nombre, la date, le choix unique, le choix multiple, la liste déroulante, la notation, le classement, la sélection d’images et le groupe de zones de texte. Les autres types et certains réglages importés sont conservés en lecture seule. Le réglage visuel crée des conditions d’affichage simples. Le document d’échange reste le JSON SurveyJS.
+- L’éditeur prend en charge le texte court, le texte long, le nombre, la date, le choix unique, le choix multiple, la liste déroulante, la notation, le classement, la sélection d’images et le groupe de zones de texte. Les autres types et certains réglages importés sont conservés en lecture seule. Le réglage visuel crée des conditions simples d’affichage, d’obligation et de modification. Le document d’échange reste le JSON SurveyJS.
 - La grille de compatibilité détaille les réglages éditables, la conservation du JSON et le rendu en aperçu. Elle fournit les fichiers d’exemple et les parcours de validation. [Compatibilité JSON](docs/compatibilite-json.md)
 - La démo conserve le brouillon dans le navigateur. Dans votre application, reliez `onChange` à votre propre stockage. Les modifications en attente peuvent rester dans l’état React pendant que l’application affiche `saving` ou propose `onRetry`.
 
