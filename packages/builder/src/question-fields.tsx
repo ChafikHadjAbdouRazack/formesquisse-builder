@@ -4,7 +4,7 @@ import { ImagePickerSettings, MultipleTextSettings, RankingSettings, RatingSetti
 import { canReferenceName } from './question-conditions.js';
 import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
 import {
-  getPreservedQuestionProperties, getSurveyText, isChoiceQuestion, isEditableText, isRangeQuestion,
+  getPreservedQuestionProperties, getSurveyText, hasRequiredCondition, isChoiceQuestion, isEditableText, isRangeQuestion,
 } from './question-types.js';
 import type { Choice, Question, TextItem } from './question-types.js';
 
@@ -23,10 +23,12 @@ export function QuestionProperties({
   children?: ReactNode;
 }) {
   const nameErrorId = useId();
+  const requiredHintId = useId();
   const nameField = useRef<HTMLInputElement>(null);
   const [nameInput, setNameInput] = useState(question.name);
   const nameError = getNameError(nameInput);
   const renamePending = requiresRenameConfirmation && nameInput.trim() !== question.name;
+  const conditionalRequirement = hasRequiredCondition(question);
 
   function updateInput(question: Question) {
     onChange(question, true);
@@ -38,7 +40,7 @@ export function QuestionProperties({
     if (!name) return 'Saisissez un nom technique.';
     if (isNameUsed(name)) return 'Ce nom technique est déjà utilisé.';
     if (requiresRenameConfirmation && name !== question.name && !canReferenceName(name)) {
-      return 'Ce nom technique est incompatible avec les conditions d’affichage.';
+      return 'Ce nom technique est incompatible avec les conditions SurveyJS.';
     }
   }
 
@@ -109,13 +111,18 @@ export function QuestionProperties({
       <label className="fq-required-checkbox">
         <input
           type="checkbox"
-          checked={question.isRequired ?? false}
+          checked={!conditionalRequirement && Boolean(question.isRequired)}
+          disabled={conditionalRequirement}
+          aria-describedby={conditionalRequirement ? requiredHintId : undefined}
           onChange={(event) => onChange({ ...question, isRequired: event.target.checked })}
         />
         Réponse obligatoire
       </label>
+      {conditionalRequirement && (
+        <small id={requiredHintId} className="fq-editor-hint">L’obligation dépend de la condition dans « Validations avancées ».</small>
+      )}
       {question.type === 'comment' && <CommentSettings question={question} onChange={updateInput} />}
-      {isRangeQuestion(question) && <RangeSettings question={question} onChange={updateInput} />}
+      {isRangeQuestion(question) && question.inputType === 'date' && <RangeSettings question={question} onChange={updateInput} />}
       {question.type === 'rating' && <RatingSettings question={question} onChange={onChange} />}
       {question.type === 'ranking' && <RankingSettings question={question} onChange={onChange} />}
       {question.type === 'imagepicker' && <ImagePickerSettings question={question} onChange={onChange} />}

@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
-import { conditionOperators, createVisibilityExpression, getConditionOperators } from './question-conditions.js';
-import type { ConditionOperator, EditableCondition } from './question-conditions.js';
+import { conditionOperators, createConditionExpression, getConditionOperators, questionConditionLabels } from './question-conditions.js';
+import type { ConditionOperator, EditableCondition, QuestionConditionProperty } from './question-conditions.js';
 import { getChoiceText, getChoiceValue, getQuestionTitle, isChoiceQuestion } from './question-types.js';
 import type { Question } from './question-types.js';
 
@@ -11,9 +11,23 @@ export interface ConditionSource {
 }
 
 const emptyDraft = { sourceName: '', operator: 'equal' as ConditionOperator, value: '' };
+const conditionControls = {
+  visibleIf: { source: 'Question source', apply: 'Appliquer la condition', remove: 'Retirer la condition' },
+  requiredIf: {
+    source: 'Question qui rend la réponse obligatoire',
+    apply: 'Appliquer la condition d’obligation',
+    remove: 'Retirer la condition d’obligation',
+  },
+  enableIf: {
+    source: 'Question qui autorise la saisie',
+    apply: 'Appliquer la condition de modification',
+    remove: 'Retirer la condition de modification',
+  },
+};
 
-export function ConditionSettings({ question, condition, sources, localToPanel, onChange }: {
+export function ConditionSettings({ question, property, condition, sources, localToPanel, onChange }: {
   question: Question;
+  property: QuestionConditionProperty;
   condition?: EditableCondition;
   sources: ConditionSource[];
   localToPanel?: boolean;
@@ -25,10 +39,13 @@ export function ConditionSettings({ question, condition, sources, localToPanel, 
     : emptyDraft);
   const sourceOption = sources.find(({ question: source }) => source.name === draft.sourceName);
   const source = sourceOption?.question;
+  const controls = conditionControls[property];
+  const currentExpression = question[property];
+  const hasCondition = currentExpression !== undefined && currentExpression !== '';
   const expression = source && !sourceOption.unavailable
-    ? createVisibilityExpression({ source, operator: draft.operator, value: draft.value, localToPanel })
+    ? createConditionExpression({ source, operator: draft.operator, value: draft.value, localToPanel })
     : undefined;
-  const savedExpression = condition && createVisibilityExpression(condition);
+  const savedExpression = condition && createConditionExpression(condition);
   const hasInvalidValue = Boolean(draft.value.trim() && !expression && !sourceOption?.unavailable);
 
   function selectSource(name: string) {
@@ -40,18 +57,20 @@ export function ConditionSettings({ question, condition, sources, localToPanel, 
 
   return (
     <fieldset className="fq-condition-properties fq-editor-fields">
-      <legend>Condition d’affichage</legend>
-      {question.visibleIf && !condition ? (
+      <legend>{questionConditionLabels[property]}</legend>
+      {hasCondition && !condition ? (
         <>
           <p className="fq-editor-hint">Cette expression SurveyJS est en lecture seule.</p>
-          <code className="fq-condition-expression">{question.visibleIf}</code>
+          <code className="fq-condition-expression">
+            {typeof currentExpression === 'string' ? currentExpression : JSON.stringify(currentExpression)}
+          </code>
         </>
       ) : sources.length === 0 ? (
         <p className="fq-editor-hint">Ajoutez une question source compatible pour créer une condition.</p>
       ) : (
         <>
           <label>
-            Question source
+            {controls.source}
             <select value={draft.sourceName} onChange={(event) => selectSource(event.target.value)}>
               <option value="" disabled>Choisir une question</option>
               {sources.map(({ question: candidate, pageTitle, unavailable }) => {
@@ -100,9 +119,9 @@ export function ConditionSettings({ question, condition, sources, localToPanel, 
                   disabled={!expression || expression === savedExpression}
                   onClick={() => expression && onChange(expression)}
                 >
-                  Appliquer la condition
+                  {controls.apply}
                 </button>
-                {question.visibleIf && (
+                {hasCondition && (
                   <button
                     className="fq-editor-button fq-editor-danger"
                     type="button"
@@ -111,7 +130,7 @@ export function ConditionSettings({ question, condition, sources, localToPanel, 
                       onChange();
                     }}
                   >
-                    Retirer la condition
+                    {controls.remove}
                   </button>
                 )}
               </div>

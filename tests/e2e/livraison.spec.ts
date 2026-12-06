@@ -470,6 +470,136 @@ test('conserve les références d’un modèle répétable en modifiant et réim
   }
 });
 
+test('applique les validations avancées et conserve leurs règles après export et réimport', async ({ page, browser }, testInfo) => {
+  const fixture = 'docs/exemples/validations-avancees.json';
+  const expected = JSON.parse(await readFile(fixture, 'utf8'));
+  const rangeError = 'Choisissez cinq places au maximum.';
+  await page.goto(demo);
+  await confirmImport(page, fixture);
+
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  const advanced = properties.getByText('Validations avancées', { exact: true });
+  const history = page.getByRole('group', { name: 'Historique' });
+  const undo = history.getByRole('button', { name: 'Annuler' });
+  const redo = history.getByRole('button', { name: 'Rétablir' });
+
+  await page.getByRole('button', { name: 'Nombre de places', exact: true }).click();
+  await advanced.click();
+  const minimum = properties.getByLabel('Minimum', { exact: true });
+  const maximum = properties.getByLabel('Maximum', { exact: true });
+  await minimum.fill('8');
+  await expect(minimum).toHaveAttribute('aria-invalid', 'true');
+  await maximum.fill('9');
+  await expect(minimum).not.toHaveAttribute('aria-invalid', 'true');
+  await undo.click();
+  await expect(minimum).toHaveValue('1');
+  await expect(maximum).toHaveValue('5');
+
+  const maxMessage = properties.getByLabel('Message au-dessus du maximum');
+  await maxMessage.fill(rangeError);
+  await undo.click();
+  await expect(maxMessage).toHaveValue(expected.elements[1].maxErrorText);
+  await redo.click();
+  await expect(maxMessage).toHaveValue(rangeError);
+  expected.elements[1].maxErrorText = rangeError;
+
+  await page.getByRole('button', { name: /Nom de l’organisation/ }).click();
+  await advanced.click();
+  const requirement = properties.getByRole('group', { name: 'Condition d’obligation' });
+  await requirement.getByRole('button', { name: 'Retirer la condition d’obligation' }).click();
+  await expect(properties.getByRole('checkbox', { name: 'Réponse obligatoire' })).toBeEnabled();
+  await requirement.getByLabel('Question qui rend la réponse obligatoire').selectOption('inscription');
+  await requirement.getByLabel('Valeur').selectOption('groupe');
+  await requirement.getByRole('button', { name: 'Appliquer la condition d’obligation' }).click();
+  await expect(properties.getByRole('checkbox', { name: 'Réponse obligatoire' })).toBeDisabled();
+
+  const validators = properties.getByRole('group', { name: 'Longueur et format' });
+  await expect(validators.getByText('Conservée dans le JSON')).toBeVisible();
+  await expect(validators.getByRole('button', { name: /Modifier la validation/ })).toHaveCount(1);
+  await validators.getByRole('button', { name: /Modifier la validation 1/ }).click();
+  await validators.getByLabel('Longueur minimale').fill('4');
+  await validators.getByLabel('Message si la réponse est invalide').fill('Saisissez entre 4 et 60 caractères.');
+  await validators.getByRole('button', { name: 'Appliquer la validation' }).click();
+  expected.elements[2].validators[0].minLength = 4;
+  expected.elements[2].validators[0].text = 'Saisissez entre 4 et 60 caractères.';
+
+  await page.getByRole('button', { name: 'Code de réservation', exact: true }).click();
+  await advanced.click();
+  await validators.getByRole('button', { name: /Modifier la validation 1/ }).click();
+  await validators.getByRole('button', { name: 'Retirer la validation' }).click();
+  await validators.getByLabel('Ajouter une validation').selectOption('regex');
+  await validators.getByLabel('Expression régulière', { exact: true }).fill('[');
+  await expect(validators.getByText('Cette expression régulière est invalide.')).toBeVisible();
+  await expect(validators.getByRole('button', { name: 'Appliquer la validation' })).toBeDisabled();
+  await validators.getByLabel('Expression régulière', { exact: true }).fill(expected.elements[3].validators[0].regex);
+  await validators.getByLabel('Message si la réponse est invalide').fill(expected.elements[3].validators[0].text);
+  await validators.getByRole('button', { name: 'Appliquer la validation' }).click();
+
+  await page.getByRole('button', { name: 'Besoins du groupe', exact: true }).click();
+  await advanced.click();
+  const enablement = properties.getByRole('group', { name: 'Condition de modification' });
+  await enablement.getByRole('button', { name: 'Retirer la condition de modification' }).click();
+  await enablement.getByLabel('Question qui autorise la saisie').selectOption('inscription');
+  await enablement.getByLabel('Valeur').selectOption('groupe');
+  await enablement.getByRole('button', { name: 'Appliquer la condition de modification' }).click();
+
+  await page.getByRole('button', { name: 'Type d’inscription', exact: true }).click();
+  await properties.getByLabel('Nom technique').fill('type_inscription');
+  await properties.getByRole('button', { name: 'Vérifier le renommage' }).click();
+  const rename = page.getByRole('dialog', { name: 'Renommer « Type d’inscription » ?' });
+  await expect(rename.getByText('Nom de l’organisation · Condition d’obligation')).toBeVisible();
+  await expect(rename.getByText('Besoins du groupe · Condition de modification')).toBeVisible();
+  await rename.getByRole('button', { name: 'Renommer la question' }).click();
+  expected.elements[0].name = 'type_inscription';
+  expected.elements[2].requiredIf = "{type_inscription} = 'groupe'";
+  expected.elements[4].enableIf = "{type_inscription} = 'groupe'";
+
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition).toEqual(expected);
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await confirmImport(imported, path);
+    await imported.getByRole('button', { name: 'Aperçu', exact: true }).click();
+    const preview = imported.getByRole('dialog', { name: 'Aperçu du formulaire' });
+    await preview.getByRole('button', { name: 'Mobile' }).click();
+    const finish = preview.getByRole('button', { name: 'Terminer' });
+    const places = preview.getByRole('spinbutton', { name: 'Nombre de places' });
+    const needs = preview.getByRole('textbox', { name: 'Besoins du groupe' });
+    await preview.getByText('Individuelle', { exact: true }).click();
+    await expect(needs).not.toBeEditable();
+    await places.fill('6');
+    await finish.click();
+    await expect(preview.getByText(rangeError)).toBeVisible();
+    await places.fill('5');
+    await finish.click();
+    await expect(finish).toBeHidden();
+
+    await preview.getByRole('button', { name: 'Réinitialiser les réponses' }).click();
+    await preview.getByText('En groupe', { exact: true }).click();
+    await expect(needs).toBeEditable();
+    const organization = preview.getByRole('textbox', { name: /Nom de l’organisation/ });
+    const code = preview.getByRole('textbox', { name: 'Code de réservation' });
+    await finish.click();
+    await expect(preview.getByText('Indiquez le nom de votre organisation.')).toBeVisible();
+    await organization.fill('ABC');
+    await finish.click();
+    await expect(preview.getByText('Saisissez entre 4 et 60 caractères.')).toBeVisible();
+    await organization.fill('TEST');
+    await finish.click();
+    await expect(preview.getByText('Saisissez le nom réel de l’organisation.')).toBeVisible();
+    await organization.fill('Atelier du Bénin');
+    await code.fill('12');
+    await finish.click();
+    await expect(preview.getByText('Utilisez deux lettres majuscules et trois chiffres.')).toBeVisible();
+    await code.fill('AB123');
+    await finish.click();
+    await expect(finish).toBeHidden();
+  } finally {
+    await imported.close();
+  }
+});
+
 test('valide le JSON avant de l’appliquer et restaure le brouillon en une annulation', async ({ page, browser }, testInfo) => {
   await page.goto(demo);
   const designer = page.getByRole('tab', { name: 'Concepteur' });

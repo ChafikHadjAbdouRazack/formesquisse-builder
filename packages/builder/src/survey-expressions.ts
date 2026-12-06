@@ -1,5 +1,5 @@
 import { getExpressionReferences, inspectQuestionConditions } from './question-conditions.js';
-import type { QuestionCondition, QuestionConditions } from './question-conditions.js';
+import type { ConditionsByProperty, QuestionConditionProperty, QuestionConditions } from './question-conditions.js';
 import { getQuestionTitle, isSurveyObject } from './question-types.js';
 import type { SurveyElement } from './question-types.js';
 import { getElementNames, getPageTitle, isDynamicPanel } from './survey-document.js';
@@ -20,7 +20,7 @@ interface PreservedExpression extends ExpressionContext {
 
 export function inspectSurveyConditions(elements: ElementLocation[]) {
   const scopes = new Map<PanelEntry | undefined, SurveyElement[]>();
-  const conditions = new Map<SurveyElement, QuestionCondition>();
+  const conditions = new Map<SurveyElement, ConditionsByProperty>();
   for (const { entry, parent } of elements) {
     const template = parent.templates.at(-1);
     const questions = scopes.get(template) ?? [];
@@ -50,7 +50,7 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
     } else if (isSurveyObject(value)) {
       for (const [key, child] of Object.entries(value)) {
         const property = path ? `${path}.${key}` : key;
-        if (property === 'visibleIf' && context.element && conditions.get(context.element)?.editable) continue;
+        if (!path && context.element && conditions.get(context.element)?.[key as QuestionConditionProperty]?.editable) continue;
         if (typeof child === 'string' && (key === 'expression' || /(?:If|Expression)$/.test(key))) {
           add(label, property, getExpressionReferences(child), context);
         } else {

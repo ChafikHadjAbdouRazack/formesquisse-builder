@@ -1,6 +1,6 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { Ref } from 'react';
-import { getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isEditableQuestion } from './question-types.js';
+import { getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, hasRequiredCondition, isEditableQuestion } from './question-types.js';
 import type { Question, SurveyElement } from './question-types.js';
 import { isDynamicPanel, isPanel } from './survey-document.js';
 import type { Container, ElementEntry, PanelEntry } from './survey-document.js';
@@ -47,11 +47,13 @@ function ElementCard({ entry, index, parentId, selection }: {
   const panel = isPanel(entry);
   const panelLabel = isDynamicPanel(entry) ? 'Panneau répétable' : 'Panneau';
   const editable = isEditableQuestion(definition);
-  const required = definition.isRequired === true;
+  const conditionalRequirement = hasRequiredCondition(definition);
+  const required = definition.isRequired === true && !conditionalRequirement;
   const selected = id === selection.selectedId;
   let label = title;
   if (panel) label = `${title}, ${panelLabel.toLowerCase()}`;
   else if (!editable) label = `${title}, élément en lecture seule`;
+  else if (conditionalRequirement) label = `${title}, obligatoire sous condition`;
   else if (required) label = `${title}, obligatoire`;
 
   return (

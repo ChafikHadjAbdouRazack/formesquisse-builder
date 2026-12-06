@@ -1,0 +1,51 @@
+{
+  "title": "Inscription à une session",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "elements": [
+    {
+      "type": "radiogroup",
+      "name": "inscription",
+      "title": "Type d’inscription",
+      "choices": [
+        { "value": "individuelle", "text": "Individuelle" },
+        { "value": "groupe", "text": "En groupe" }
+      ]
+    },
+    {
+      "type": "text",
+      "name": "places",
+      "title": "Nombre de places",
+      "inputType": "number",
+      "min": 1,
+      "max": 5,
+      "minErrorText": "Réservez au moins une place.",
+      "maxErrorText": "Réservez cinq places au maximum."
+    },
+    {
+      "type": "text",
+      "name": "organisation",
+      "title": "Nom de l’organisation",
+      "requiredIf": "{inscription} = 'groupe'",
+      "requiredErrorText": "Indiquez le nom de votre organisation.",
+      "validators": [
+        { "type": "text", "minLength": 3, "maxLength": 60, "text": "Saisissez entre 3 et 60 caractères." },
+        { "type": "expression", "expression": "{organisation} != 'TEST'", "text": "Saisissez le nom réel de l’organisation." }
+      ]
+    },
+    {
+      "type": "text",
+      "name": "reference",
+      "title": "Code de réservation",
+      "validators": [
+        { "type": "regex", "regex": "^[A-Z]{2}[0-9]{3}$", "text": "Utilisez deux lettres majuscules et trois chiffres." }
+      ]
+    },
+    {
+      "type": "comment",
+      "name": "besoins",
+      "title": "Besoins du groupe",
+      "enableIf": "{inscription} = 'groupe'"
+    }
+  ]
+}
