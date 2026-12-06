@@ -83,6 +83,18 @@ export const questionTypes = {
     title: 'Nouvelle matrice à lignes dynamiques',
     icon: '⊕',
   },
+  file: {
+    label: 'Fichier',
+    description: 'Une ou plusieurs pièces jointes',
+    title: 'Nouvelle pièce jointe',
+    icon: '⇧',
+  },
+  signaturepad: {
+    label: 'Signature',
+    description: 'Une signature à tracer',
+    title: 'Nouvelle signature',
+    icon: '✎',
+  },
 } as const;
 
 export type QuestionType = keyof typeof questionTypes;
@@ -202,8 +214,36 @@ export interface RangeQuestion extends BaseQuestion {
   maxErrorText?: string;
 }
 
+interface AttachmentQuestion extends BaseQuestion {
+  storeDataAsText?: boolean;
+  waitForUpload?: boolean;
+}
+
+export interface FileQuestion extends AttachmentQuestion {
+  type: 'file';
+  acceptedTypes?: string | string[];
+  allowMultiple?: boolean;
+  maxFiles?: number;
+  maxSize?: number;
+  showPreview?: boolean;
+}
+
+export const signatureFormats = { png: 'PNG', jpeg: 'JPEG', svg: 'SVG' } as const;
+
+export interface SignatureQuestion extends AttachmentQuestion {
+  type: 'signaturepad';
+  signatureWidth?: number;
+  signatureHeight?: number;
+  signatureAutoScaleEnabled?: boolean;
+  dataFormat?: keyof typeof signatureFormats;
+  penColor?: string;
+  backgroundColor?: string;
+  allowClear?: boolean;
+}
+
 export type Question = BaseQuestion & { type: 'text'; inputType?: 'text' }
-  | CommentQuestion | RangeQuestion | ChoiceQuestion | RatingQuestion | MultipleTextQuestion | MatrixQuestion;
+  | CommentQuestion | RangeQuestion | ChoiceQuestion | RatingQuestion | MultipleTextQuestion | MatrixQuestion
+  | FileQuestion | SignatureQuestion;
 
 export function isSurveyObject(value: unknown): value is SurveyObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -331,6 +371,18 @@ export function isEditableQuestion(element: SurveyElement): element is Question 
       return isEditableText(element.cellType) && isEditableChoiceList(element.rows) && hasEditableMatrixColumns(element.columns);
     case 'matrixdynamic':
       return isEditableText(element.cellType) && hasEditableMatrixColumns(element.columns);
+    case 'file':
+      return [element.allowMultiple, element.showPreview, element.storeDataAsText, element.waitForUpload].every(isOptionalBoolean)
+        && (isEditableText(element.acceptedTypes) || Array.isArray(element.acceptedTypes)
+          && element.acceptedTypes.every((type: unknown) => typeof type === 'string'))
+        && [element.maxSize, element.maxFiles].every((limit) => limit === undefined || typeof limit === 'number'
+          && Number.isSafeInteger(limit) && limit >= 0);
+    case 'signaturepad':
+      return [element.signatureAutoScaleEnabled, element.allowClear, element.storeDataAsText, element.waitForUpload].every(isOptionalBoolean)
+        && [element.penColor, element.backgroundColor].every(isEditableText)
+        && [element.signatureWidth, element.signatureHeight].every((size) => size === undefined || typeof size === 'number'
+          && Number.isSafeInteger(size) && size > 0)
+        && (element.dataFormat === undefined || typeof element.dataFormat === 'string' && Object.hasOwn(signatureFormats, element.dataFormat));
     default:
       return false;
   }
@@ -367,6 +419,11 @@ export function getPreservedQuestionProperties(question: Question) {
   if (isRangeQuestion(question)) editable.push('min', 'max');
   if (isRangeQuestion(question) && question.inputType === 'number') editable.push('minErrorText', 'maxErrorText');
   if (supportsTextValidators(question)) editable.push('validators');
+  if (question.type === 'file' || question.type === 'signaturepad') editable.push('storeDataAsText', 'waitForUpload');
+  if (question.type === 'file') editable.push('acceptedTypes', 'allowMultiple', 'maxFiles', 'maxSize', 'showPreview');
+  if (question.type === 'signaturepad') {
+    editable.push('signatureWidth', 'signatureHeight', 'signatureAutoScaleEnabled', 'dataFormat', 'penColor', 'backgroundColor', 'allowClear');
+  }
   return Object.keys(question).filter((key) => !editable.includes(key) && question[key] !== undefined);
 }
 
@@ -421,12 +478,16 @@ export function createQuestion(type: QuestionType, name: string): Question {
         ...properties, type, cellType: 'text', rowCount: 1,
         columns: [createMatrixColumn(1), { ...createMatrixColumn(2), inputType: 'number' }],
       };
+    case 'signaturepad':
+      return { ...properties, type, signatureAutoScaleEnabled: true };
+    case 'file':
+      return { ...properties, type };
     case 'comment':
-      return { ...properties, type: 'comment' };
+      return { ...properties, type };
     case 'rating':
-      return { ...properties, type: 'rating' };
+      return { ...properties, type };
     case 'text':
-      return { ...properties, type: 'text' };
+      return { ...properties, type };
   }
 }
 

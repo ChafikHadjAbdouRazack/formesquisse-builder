@@ -140,6 +140,8 @@ function QuestionSummary({ question }: { question: Question }) {
     matrix: 'Choisir une réponse par ligne',
     matrixdropdown: 'Renseigner les cellules des lignes fixes',
     matrixdynamic: 'Renseigner et ajouter des lignes',
+    file: 'Choisir un fichier',
+    signaturepad: 'Tracer une signature',
   };
 
   return <span className="fq-question-input" data-type={type} aria-hidden="true">{placeholders[type]}</span>;

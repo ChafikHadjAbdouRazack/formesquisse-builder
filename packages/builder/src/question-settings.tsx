@@ -104,10 +104,11 @@ export function CommentSettings({ question, onChange }: {
   );
 }
 
-function IntegerSetting({ label, value, placeholder, onChange }: {
+export function IntegerSetting({ label, value, placeholder, min = 1, onChange }: {
   label: string;
   value?: number;
   placeholder: string;
+  min?: number;
   onChange: (value?: number) => void;
 }) {
   const errorId = useId();
@@ -119,7 +120,7 @@ function IntegerSetting({ label, value, placeholder, onChange }: {
         {label}
         <input
           type="number"
-          min={1}
+          min={min}
           defaultValue={value}
           placeholder={placeholder}
           aria-invalid={invalid || undefined}
@@ -131,7 +132,7 @@ function IntegerSetting({ label, value, placeholder, onChange }: {
           }}
         />
       </label>
-      {invalid && <p className="fq-field-error" id={errorId} role="status">Saisissez un entier supérieur ou égal à 1.</p>}
+      {invalid && <p className="fq-field-error" id={errorId} role="status">Saisissez un entier supérieur ou égal à {min}.</p>}
     </div>
   );
 }

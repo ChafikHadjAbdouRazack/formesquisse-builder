@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify';
 import { useMemo, useState } from 'react';
 import { Model, surveyLocalization } from 'survey-core';
+import type { ClearFilesEvent, DownloadFileEvent, ISurveyOptions, UploadFilesEvent } from 'survey-core';
 import 'survey-core/survey.i18n';
 import { Survey } from 'survey-react-ui';
 import type { SurveyElement, SurveyObject } from './question-types.js';
@@ -21,16 +22,50 @@ class FormSurveyModel extends Model {
   }
 }
 
-export function createSurveyModel(schema: object, theme?: FormesquisseTheme) {
+export interface FormesquisseAttachmentHandlers {
+  onUploadFiles?: (model: Model, event: UploadFilesEvent) => void;
+  onDownloadFile?: (model: Model, event: DownloadFileEvent) => void;
+  onClearFiles?: (model: Model, event: ClearFilesEvent) => void;
+}
+
+export function createSurveyModel(schema: object, theme?: FormesquisseTheme, options?: ISurveyOptions) {
   const { [surveyThemeKey]: documentTheme, [surveyLocalesKey]: _languages, ...definition } = schema as SurveyObject;
-  const model = new FormSurveyModel(definition);
+  const model = new FormSurveyModel(definition, options);
   const appearance = getRenderableTheme(theme ?? documentTheme);
   if (appearance) model.applyTheme(appearance);
   return model;
 }
 
-export function SurveyView({ schema, theme }: { schema: object; theme?: FormesquisseTheme }) {
-  const model = useMemo(() => createSurveyModel(schema, theme), [schema, theme]);
+function readPreviewFile(file: File) {
+  return new Promise<{ file: File; content: string }>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({ file, content: reader.result as string });
+    reader.onerror = reader.onabort = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+export function createPreviewSurveyModel(schema: object) {
+  return createSurveyModel(schema, undefined, { events: {
+    onUploadFiles: (_, { files, callback }) => {
+      void Promise.all(files.map(readPreviewFile)).then(
+        (attachments) => callback(attachments),
+        () => callback('error', 'La pièce jointe de test n’a pas pu être lue.'),
+      );
+    },
+  } });
+}
+
+export function SurveyView({ schema, theme, attachmentHandlers, preview = false }: {
+  schema: object;
+  theme?: FormesquisseTheme;
+  attachmentHandlers?: FormesquisseAttachmentHandlers;
+  preview?: boolean;
+}) {
+  const { onUploadFiles, onDownloadFile, onClearFiles } = attachmentHandlers ?? {};
+  const model = useMemo(() => preview ? createPreviewSurveyModel(schema) : createSurveyModel(schema, theme, {
+    events: { onUploadFiles, onDownloadFile, onClearFiles },
+  }), [schema, theme, preview, onUploadFiles, onDownloadFile, onClearFiles]);
 
   return <Survey model={model} />;
 }
@@ -49,7 +84,7 @@ export function QuestionPreview({ questions }: { questions: SurveyElement[] }) {
   return (
     <details className="fq-question-preview" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{questions.length > 1 ? 'Tester la condition' : 'Tester cette question'}</summary>
-      {open && <SurveyView schema={schema} />}
+      {open && <SurveyView schema={schema} preview />}
     </details>
   );
 }

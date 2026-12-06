@@ -26,6 +26,94 @@ async function confirmImport(page: Page, path: string) {
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
 }
 
+test('règle les pièces jointes, refuse les fichiers hors limite et efface une signature', async ({ page, browser }, testInfo) => {
+  const fixture = 'docs/exemples/fichiers-signature.json';
+  const expected = JSON.parse(await readFile(fixture, 'utf8'));
+  await page.goto('exemple-react/');
+  await addQuestion(page, 'Fichier', 'Nouvelle pièce');
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  await expect(properties.getByRole('group', { name: 'Téléversement' })).toBeVisible();
+  await addQuestion(page, 'Signature', 'Nouvel accord');
+  await expect(properties.getByLabel('Adapter l’affichage à la largeur disponible')).toBeChecked();
+
+  await confirmImport(page, fixture);
+  await page.getByRole('button', { name: 'Justificatifs, obligatoire' }).click();
+  const maxSize = properties.getByLabel('Taille maximale par fichier (octets)');
+  await expect(maxSize).toHaveValue('1024');
+  await maxSize.fill('2048');
+  const history = page.getByRole('group', { name: 'Historique' });
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(maxSize).toHaveValue('1024');
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(maxSize).toHaveValue('2048');
+  await expect(properties.getByLabel('Stockage')).toHaveValue('host');
+
+  await page.getByRole('button', { name: 'Signature du demandeur, obligatoire' }).click();
+  await properties.getByLabel('Largeur de la signature (px)').fill('440');
+  await expect(properties.getByLabel('Format de la signature')).toHaveValue('jpeg');
+  const exported = await exportForm(page, testInfo);
+  expected.pages[0].elements[0].maxSize = 2048;
+  expected.pages[0].elements[1].signatureWidth = 440;
+  expect(exported.definition).toEqual(expected);
+
+  const demoPage = await browser.newPage();
+  try {
+    await demoPage.goto(demo);
+    await confirmImport(demoPage, exported.path);
+    await demoPage.getByRole('button', { name: 'Aperçu', exact: true }).click();
+    const preview = demoPage.getByRole('dialog', { name: 'Aperçu du formulaire' });
+    const fileField = preview.locator('[data-name="justificatifs"]');
+    await expect(fileField.locator('input[type="file"]')).toHaveAttribute('accept', '.txt,text/plain');
+    const file = { name: 'justificatif.txt', mimeType: 'text/plain', buffer: Buffer.from('Pièce de test') };
+
+    async function upload(files: typeof file[]) {
+      const chooser = demoPage.waitForEvent('filechooser');
+      await fileField.locator('label[for]').click();
+      await (await chooser).setFiles(files);
+    }
+
+    await upload([{ ...file, name: 'trop-lourd.txt', buffer: Buffer.alloc(2049, 'a') }]);
+    await expect(fileField.getByText(/La taille du fichier ne doit pas excéder/)).toBeVisible();
+    await upload([file]);
+    await expect(fileField.getByRole('link', { name: file.name })).toBeVisible();
+    await upload([{ ...file, name: 'second.txt' }, { ...file, name: 'troisieme.txt' }]);
+    await expect(fileField.getByText(/Le nombre maximal de fichiers.*est 2/)).toBeVisible();
+
+    await preview.getByRole('button', { name: 'Réponses de test' }).click();
+    const answers = preview.getByRole('region', { name: 'Réponses de test' });
+    await expect(answers).toContainText(file.name);
+    await expect(answers).not.toContainText('trop-lourd.txt');
+    await expect(answers).not.toContainText('troisieme.txt');
+    await preview.getByRole('button', { name: 'Mobile' }).click();
+    const signatureField = preview.locator('[data-name="signature"]');
+    const canvas = signatureField.locator('canvas');
+    await canvas.scrollIntoViewIfNeeded();
+    await expect(canvas).toHaveAttribute('width', '440');
+    await expect(canvas).toHaveAttribute('height', '150');
+    const bounds = (await canvas.boundingBox())!;
+    expect(bounds.width).toBeLessThan(390);
+    await demoPage.mouse.move(bounds.x + 20, bounds.y + 20);
+    await demoPage.mouse.down();
+    await demoPage.mouse.move(bounds.x + 100, bounds.y + 40, { steps: 8 });
+    await demoPage.mouse.move(bounds.x + 130, bounds.y + 12, { steps: 5 });
+    await demoPage.mouse.up();
+    await expect(canvas).toBeFocused();
+    await preview.getByRole('button', { name: 'Réponses de test' }).focus();
+    await expect(answers).toContainText('"signature": "data:image/jpeg;base64,');
+    await signatureField.getByRole('button', { name: 'Vider' }).click();
+    await expect(answers).not.toContainText('"signature"');
+    await preview.getByRole('button', { name: 'Terminer' }).click();
+    await expect(signatureField.getByText('La réponse à cette question est obligatoire.')).toBeVisible();
+
+    await preview.getByRole('button', { name: 'Réinitialiser les réponses' }).click();
+    await expect(answers.getByText('Aucune réponse de test.')).toBeVisible();
+    await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+    expect((await exportForm(demoPage, testInfo)).definition).toEqual(expected);
+  } finally {
+    await demoPage.close();
+  }
+});
+
 test('inspecte un parcours traduit sur plusieurs écrans et réinitialise les réponses', async ({ page, browser }, testInfo) => {
   const fixture = 'docs/exemples/apercu-avance-atelier.json';
   const original = JSON.parse(await readFile(fixture, 'utf8'));

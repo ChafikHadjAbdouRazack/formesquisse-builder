@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { Survey } from 'survey-react-ui';
 import type { SurveyObject } from './question-types.js';
 import { getOpeningLocale, localeLabel } from './survey-translations.js';
-import { createSurveyModel } from './survey-view.js';
+import { createPreviewSurveyModel } from './survey-view.js';
 
 const profiles = [
   { label: 'Bureau', shortSide: 800, longSide: 1280, orientation: 'landscape' },
@@ -25,7 +25,7 @@ export function FormPreview({ schema, locales, onClose }: { schema: SurveyObject
   const [orientation, setOrientation] = useState<(typeof orientations)[number]['value']>();
   const [inspecting, setInspecting] = useState(false);
   const [model, setModel] = useState(() => {
-    const initialModel = createSurveyModel(schema);
+    const initialModel = createPreviewSurveyModel(schema);
     initialModel.locale = getOpeningLocale(schema);
     return initialModel;
   });
@@ -66,7 +66,7 @@ export function FormPreview({ schema, locales, onClose }: { schema: SurveyObject
   const answers = inspecting ? JSON.stringify(model.data, null, 2) : '';
 
   function resetAnswers() {
-    const nextModel = createSurveyModel(schema);
+    const nextModel = createPreviewSurveyModel(schema);
     nextModel.locale = locale;
     setModel(nextModel);
   }

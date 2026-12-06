@@ -1,0 +1,43 @@
+{
+  "title": "Dossier d’inscription",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "pages": [
+    {
+      "name": "dossier",
+      "elements": [
+        {
+          "type": "file",
+          "name": "justificatifs",
+          "title": "Justificatifs",
+          "description": "Joignez vos justificatifs au format texte.",
+          "isRequired": true,
+          "allowMultiple": true,
+          "maxFiles": 2,
+          "maxSize": 1024,
+          "acceptedTypes": ".txt,text/plain",
+          "showPreview": true,
+          "storeDataAsText": false,
+          "waitForUpload": true,
+          "confirmDelete": false,
+          "referenceExterne": "PIECE-01"
+        },
+        {
+          "type": "signaturepad",
+          "name": "signature",
+          "title": "Signature du demandeur",
+          "isRequired": true,
+          "signatureWidth": 420,
+          "signatureHeight": 150,
+          "signatureAutoScaleEnabled": true,
+          "dataFormat": "jpeg",
+          "penColor": "#135467",
+          "backgroundColor": "#f4f9f8",
+          "allowClear": true,
+          "storeDataAsText": false,
+          "waitForUpload": true
+        }
+      ]
+    }
+  ]
+}
