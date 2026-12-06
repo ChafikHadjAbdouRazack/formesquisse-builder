@@ -197,6 +197,19 @@ Chaque saisie dans un même champ forme une étape d’historique jusqu’à la 
 
 **Exporter le JSON** inclut le thème appliqué dans la propriété de racine `formesquisseTheme`. Cette propriété accompagne le document reçu par `onChange` et enregistré dans le navigateur par la démo. **Réinitialiser le thème** retire cette propriété et rétablit l’apparence standard de SurveyJS. Choisir un préréglage remplace les réglages du thème courant. **Annuler** permet de les récupérer.
 
+## Vérifier les traductions
+
+1. Importez **Inscription à l’atelier** avec **Importer le JSON → Remplacer le brouillon**. Dans **Traductions**, vérifiez que **Langue d’ouverture** indique **Français (fr)**. Choisissez **Anglais (en)** dans **Ajouter une langue**, puis cliquez sur **Ajouter la langue**. [Formulaire à importer](docs/exemples/traductions-atelier.json)
+2. Dans **Contenu à traduire**, sélectionnez « Quel est votre profil ? (profil) ». En anglais, saisissez `What is your profile?` dans **Libellé de la question** et `Organization` dans **Option · organisation**. Laissez **Texte d’aide** vide. En **Aperçu**, passez du français à l’anglais avec **Langue de l’aperçu**. Le libellé et le choix traduits changent. L’aide reste « Choisissez votre profil pour continuer. » dans les deux langues. Sélectionnez **Organization** et rebasculez en français pour retrouver ce choix coché.
+3. Dans **Traductions**, cliquez sur **Exporter le CSV**. Dans `traductions.csv`, remplacez `What is your profile?` par `Which profile fits you?`, puis cliquez sur **Importer le CSV**. Vérifiez le nouveau libellé en anglais. **Annuler** restaure la traduction précédente en une action et **Rétablir** réapplique l’import.
+4. Exportez le JSON, puis réimportez-le dans une session neuve. Vérifiez les deux langues et le texte de repli. Le choix **Organisation** ouvre toujours la page « Votre organisation ».
+
+### Formats JSON et CSV
+
+La **Langue d’ouverture** correspond à `locale` dans le JSON SurveyJS. Les textes traduits utilisent des objets tels que `{"default":"Nom complet","en":"Full name"}`. Le texte `default` sert de repli pour les langues dont la traduction est vide. Les langues ajoutées par l’éditeur sont mémorisées dans `formesquisseLocales`, y compris avant la première traduction. Cette propriété et les textes localisés suivent le brouillon transmis à `onChange` et exporté en JSON. **Retirer cette langue** retire ses traductions des champs exposés dans l’onglet et peut être annulé. [Localisation SurveyJS](https://surveyjs.io/form-library/documentation/survey-localization)
+
+Le CSV est encodé en UTF-8. L’éditeur exporte avec des virgules et accepte aussi les points-virgules à l’import. Conservez la colonne `champ`, qui identifie chaque texte à partir des noms techniques et valeurs d’option du formulaire. Les pages sans nom unique et les validateurs sont repérés par leur position. Modifiez `default` ou une colonne de langue comme `fr` ou `en`. Une cellule vidée retire la traduction de cette langue. Les champs et langues dont la ligne ou la colonne est omise gardent leur valeur. Les guillemets et retours à la ligne sont pris en charge. Le fichier complet est vérifié avant son application au brouillon.
+
 ## Tester l’exemple SurveyJS
 
 Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l’exemple sur **Vos coordonnées**.
@@ -279,6 +292,8 @@ export function Apercu() {
 ```
 
 En mode `schema`, le composant lit `formesquisseTheme` dans un document exporté. Pour afficher un thème fourni à part, passez `theme={parseFormesquisseTheme(texte)}`. Ce thème prend la priorité sur celui du document et s’applique à cette instance du formulaire. Le type `FormesquisseTheme` correspond à `ITheme`. Dans une intégration SurveyJS directe, passez le fichier de thème à `model.applyTheme(theme)`. [Thèmes SurveyJS](https://surveyjs.io/documentation/themes-and-custom-styles)
+
+Le rendu `schema` suit la propriété `locale` du document et les traductions qu’il contient. Le sélecteur de langue de l’aperçu intégré permet de tester les autres langues tout en conservant les réponses de test. [Formats JSON et CSV](#formats-json-et-csv)
 
 ### Compatibilité
 

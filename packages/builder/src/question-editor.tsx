@@ -38,6 +38,8 @@ import type { RuleSelection } from './survey-rules-editor.js';
 import { surveyThemeKey } from './survey-theme.js';
 import type { FormesquisseTheme } from './survey-theme.js';
 import { SurveyThemeEditor } from './survey-theme-editor.js';
+import { getSurveyLocales, getTranslationGroups, localeLabel } from './survey-translations.js';
+import { SurveyTranslationsEditor } from './survey-translations-editor.js';
 import { canMoveInto, getContainerId, getContainerPath, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
 import { getAffectedTriggers, getTriggerQuestions, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from './survey-triggers.js';
@@ -51,6 +53,7 @@ const editorTabs = [
   { name: 'designer', label: 'Concepteur' },
   { name: 'rules', label: 'Règles' },
   { name: 'theme', label: 'Thème' },
+  { name: 'translations', label: 'Traductions' },
   { name: 'json', label: 'JSON' },
 ] as const;
 type EditorTab = (typeof editorTabs)[number]['name'];
@@ -178,7 +181,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const [ruleSelection, setRuleSelection] = useState<RuleSelection>();
   const [pendingChange, setPendingChange] = useState<PendingChange>();
   const [openPanel, setOpenPanel] = useState<SidePanelName>();
-  const [previewSchema, setPreviewSchema] = useState<object>();
+  const [preview, setPreview] = useState<{ schema: SurveyObject; locales: string[] }>();
   const [jsonFeedback, setJsonFeedback] = useState<{ message: string; error?: boolean }>();
   const nextPageNumber = useRef(initialDraft.pages.length + 1);
   const nextElementNumber = useRef(elements.length + 1);
@@ -213,6 +216,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const previewQuestions = useMemo(() => editableQuestion && !selectedTemplate && getConditionQuestions(editableQuestion, conditions),
     [editableQuestion, selectedTemplate, conditions]);
   const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions, elements), [draft, conditions, elements]);
+  const translationGroups = useMemo(() => getTranslationGroups(draft, elements), [draft, elements]);
   const selectedDependents = editableQuestion && getAffectedRules([editableQuestion]);
   const selectedConditions = editableQuestion ? conditions.get(editableQuestion) : undefined;
   const conditionSources = editableQuestion ? getConditionSources(editableQuestion, selectedTemplate) : [];
@@ -266,12 +270,13 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     for (const key of ['cookieName', 'surveyId', 'surveyPostId', 'navigateToUrl', 'navigateToUrlOnCondition']) {
       delete schema[key];
     }
-    setPreviewSchema(schema);
+    const locales = getSurveyLocales(draft, translationGroups.flatMap((group) => group.fields));
+    setPreview({ schema, locales });
   }
 
   function closePreview() {
     pendingFocus.current = activeTab === 'designer' && selected ? 'element' : 'preview';
-    setPreviewSchema(undefined);
+    setPreview(undefined);
   }
 
   function focusTab(tab: EditorTab) {
@@ -381,6 +386,17 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
       if (theme === undefined) delete properties[surveyThemeKey];
       else properties[surveyThemeKey] = theme;
       return recordDraftChange(previous, { ...current, properties });
+    });
+  }
+
+  function removeTranslationLocale(locale: string, next: SurveyDraft) {
+    setPendingChange({
+      title: `Retirer la langue « ${localeLabel(locale)} » ?`,
+      description: 'Les traductions de cette langue dans les champs éditables seront retirées du formulaire.',
+      affected: [],
+      label: 'Retirer la langue',
+      destructive: true,
+      confirm: () => setPages(next.pages, { properties: next.properties }),
     });
   }
 
@@ -1126,6 +1142,11 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
       <div id={`${headingId}-theme`} role="tabpanel" aria-labelledby={`${headingId}-theme-tab`} tabIndex={0} hidden={activeTab !== 'theme'}>
         <SurveyThemeEditor value={draft.properties[surveyThemeKey]} onChange={changeTheme} />
       </div>
+      <div id={`${headingId}-translations`} role="tabpanel" aria-labelledby={`${headingId}-translations-tab`}
+        tabIndex={0} hidden={activeTab !== 'translations'}>
+        <SurveyTranslationsEditor draft={draft} groups={translationGroups} onRemoveLocale={removeTranslationLocale}
+          onChange={(next, fromInput) => setPages(next.pages, { properties: next.properties, fromInput })} />
+      </div>
       <div id={`${headingId}-json`} role="tabpanel" aria-labelledby={`${headingId}-json-tab`} tabIndex={0} hidden={activeTab !== 'json'}>
         <SurveyJsonEditor document={currentDocument} onApply={applyJson} />
       </div>
@@ -1195,7 +1216,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           </>
         )}
       </dialog>
-      {previewSchema && <FormPreview schema={previewSchema} onClose={closePreview} />}
+      {preview && <FormPreview {...preview} onClose={closePreview} />}
     </section>
   );
 }

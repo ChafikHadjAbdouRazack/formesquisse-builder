@@ -717,6 +717,27 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
 }
 
+.fq-translation-selectors {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+.fq-translation-field {
+  display: grid;
+  gap: 0.375rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--fq-line);
+  overflow-wrap: anywhere;
+}
+
+.fq-translation-field small {
+  white-space: pre-wrap;
+}
+
+.fq-translation-csv {
+  padding-block-start: 0.875rem;
+  border-block-start: 1px solid var(--fq-line);
+}
+
 .fq-rules-layout {
   display: grid;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.65fr);
@@ -940,6 +961,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
+}
+
+.fq-preview-language {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .fq-preview-modes [aria-pressed='true'],
