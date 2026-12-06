@@ -1,13 +1,19 @@
 import DOMPurify from 'dompurify';
-import { useMemo, useState } from 'react';
-import { Model } from 'survey-core';
-import 'survey-core/i18n/french';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { Model, surveyLocalization } from 'survey-core';
+import 'survey-core/survey.i18n';
 import { Survey } from 'survey-react-ui';
 import type { SurveyElement, SurveyObject } from './question-types.js';
 import { getRenderableTheme, surveyThemeKey } from './survey-theme.js';
 import type { FormesquisseTheme } from './survey-theme.js';
+import { surveyLocalesKey } from './survey-translations.js';
 
 class FormSurveyModel extends Model {
+  override getLocale() {
+    // SurveyJS represents its default locale as an empty string. Resolve the explicit language before the JSON fallback.
+    return super.getLocale() || surveyLocalization.defaultLocale;
+  }
+
   override processHtml(html: string, reason?: string) {
     // SurveyJS expands answer placeholders inside processHtml.
     const processed = super.processHtml(html, reason);
@@ -15,14 +21,18 @@ class FormSurveyModel extends Model {
   }
 }
 
-export function SurveyView({ schema, theme }: { schema: object; theme?: FormesquisseTheme }) {
+export function SurveyView({ schema, theme, locale }: { schema: object; theme?: FormesquisseTheme; locale?: string }) {
   const model = useMemo(() => {
-    const { [surveyThemeKey]: documentTheme, ...definition } = schema as SurveyObject;
+    const { [surveyThemeKey]: documentTheme, [surveyLocalesKey]: _languages, ...definition } = schema as SurveyObject;
     const model = new FormSurveyModel(definition);
     const appearance = getRenderableTheme(theme ?? documentTheme);
     if (appearance) model.applyTheme(appearance);
     return model;
   }, [schema, theme]);
+
+  useLayoutEffect(() => {
+    if (locale !== undefined) model.locale = locale;
+  }, [model, locale]);
 
   return <Survey model={model} />;
 }

@@ -1,0 +1,46 @@
+{
+  "locale": "fr",
+  "title": "Inscription à l’atelier",
+  "description": "Préparez votre inscription et choisissez votre profil.",
+  "showQuestionNumbers": "off",
+  "referenceExterne": { "campagne": "atelier-decouverte" },
+  "pages": [
+    {
+      "name": "coordonnees",
+      "title": "Vos coordonnées",
+      "elements": [
+        {
+          "type": "radiogroup",
+          "name": "profil",
+          "title": "Quel est votre profil ?",
+          "description": "Choisissez votre profil pour continuer.",
+          "isRequired": true,
+          "requiredErrorText": "Choisissez un profil.",
+          "choices": [
+            { "value": "particulier", "text": "Particulier" },
+            { "value": "organisation", "text": "Organisation" }
+          ]
+        },
+        {
+          "type": "text",
+          "name": "nom",
+          "title": "Nom complet",
+          "isRequired": true
+        }
+      ]
+    },
+    {
+      "name": "organisation",
+      "title": "Votre organisation",
+      "visibleIf": "{profil} = 'organisation'",
+      "elements": [
+        {
+          "type": "text",
+          "name": "nom_organisation",
+          "title": "Nom de l’organisation",
+          "validators": [{ "type": "text", "minLength": 2, "text": "Saisissez au moins deux caractères." }]
+        }
+      ]
+    }
+  ]
+}

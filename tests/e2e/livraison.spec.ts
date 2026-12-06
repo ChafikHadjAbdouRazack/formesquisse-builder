@@ -26,6 +26,105 @@ async function confirmImport(page: Page, path: string) {
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
 }
 
+test('échange les traductions en CSV et garde les réponses lors du changement de langue', async ({ page, browser }, testInfo) => {
+  const fixture = 'docs/exemples/traductions-atelier.json';
+  const original = JSON.parse(await readFile(fixture, 'utf8'));
+  await page.goto('exemple-react/');
+  await confirmImport(page, fixture);
+
+  const tab = page.getByRole('tab', { name: 'Traductions' });
+  const panel = page.getByRole('tabpanel', { name: 'Traductions' });
+  const opening = panel.getByRole('combobox', { name: 'Langue d’ouverture' });
+  const language = panel.getByRole('combobox', { name: 'Langue à modifier' });
+  const title = panel.getByRole('textbox', { name: 'Libellé de la question' });
+  const history = page.getByRole('group', { name: 'Historique' });
+  await tab.click();
+  await expect(opening).toHaveValue('fr');
+  await panel.getByRole('combobox', { name: 'Ajouter une langue' }).selectOption('en');
+  await panel.getByRole('button', { name: 'Ajouter la langue' }).click();
+  await expect(language).toHaveValue('en');
+  await panel.getByRole('combobox', { name: 'Contenu à traduire' }).selectOption('/elements/nom/profil');
+  await title.fill('What is your profile?');
+  await panel.getByRole('textbox', { name: 'Option · organisation' }).fill('Organization');
+  await panel.getByRole('textbox', { name: 'Message pour une réponse manquante' }).fill('Choose a profile.');
+  await expect(panel.getByRole('textbox', { name: 'Texte d’aide' })).toBeEmpty();
+
+  const downloading = page.waitForEvent('download');
+  await panel.getByRole('button', { name: 'Exporter le CSV' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('traductions.csv');
+  const csv = await readFile((await download.path())!, 'utf8');
+  expect(csv).toContain('champ,default,fr,en');
+  const file = panel.locator('input[type="file"]');
+  await file.setInputFiles({ name: 'invalide.csv', mimeType: 'text/csv', buffer: Buffer.from(csv + '/absent,,,invalide\n') });
+  await expect(panel.getByRole('alert')).toContainText('est introuvable dans le formulaire');
+  await expect(title).toHaveValue('What is your profile?');
+
+  const edited = csv.replace('What is your profile?', 'Which profile fits you?').replace('Choose a profile.', 'Please choose a profile.');
+  await file.setInputFiles({ name: 'traductions.csv', mimeType: 'text/csv', buffer: Buffer.from(edited) });
+  await expect(panel.getByRole('status')).toHaveText('Traductions importées depuis « traductions.csv ».');
+  await expect(title).toHaveValue('Which profile fits you?');
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(title).toHaveValue('What is your profile?');
+  await expect(panel.getByRole('textbox', { name: 'Message pour une réponse manquante' })).toHaveValue('Choose a profile.');
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(title).toHaveValue('Which profile fits you?');
+  await opening.selectOption('en');
+
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const previewLanguage = preview.getByRole('combobox', { name: 'Langue de l’aperçu' });
+  await expect(previewLanguage).toHaveValue('en');
+  await preview.getByRole('button', { name: 'Mobile' }).click();
+  await expect(preview.getByText('Which profile fits you?', { exact: true })).toBeVisible();
+  await expect(preview.getByText('Choisissez votre profil pour continuer.', { exact: true })).toBeVisible();
+  await preview.getByRole('button', { name: /^(Next|Complete)$/ }).click();
+  await expect(preview.getByText('Please choose a profile.', { exact: true })).toBeVisible();
+  await preview.getByText('Organization', { exact: true }).click();
+  await preview.getByRole('textbox', { name: 'Nom complet' }).fill('Amina Dossou');
+  await previewLanguage.selectOption('fr');
+  await expect(preview.getByText('Quel est votre profil ?', { exact: true })).toBeVisible();
+  await expect(preview.getByRole('radio', { name: 'Organisation' })).toBeChecked();
+  await previewLanguage.selectOption('en');
+  await expect(preview.getByRole('textbox', { name: 'Nom complet' })).toHaveValue('Amina Dossou');
+  await preview.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(preview.getByText('Nom de l’organisation', { exact: true })).toBeVisible();
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+
+  const exported = await exportForm(page, testInfo);
+  original.locale = 'en';
+  original.formesquisseLocales = ['en', 'fr'];
+  const profile = original.pages[0].elements[0];
+  profile.title = { default: 'Quel est votre profil ?', en: 'Which profile fits you?' };
+  profile.requiredErrorText = { default: 'Choisissez un profil.', en: 'Please choose a profile.' };
+  profile.choices[1].text = { default: 'Organisation', en: 'Organization' };
+  expect(exported.definition).toEqual(original);
+
+  await page.reload();
+  await tab.click();
+  await expect(opening).toHaveValue('en');
+  await opening.selectOption('fr');
+  await language.selectOption('en');
+  await panel.getByRole('button', { name: 'Retirer cette langue' }).click();
+  await page.getByRole('dialog', { name: /Retirer la langue/ }).getByRole('button', { name: 'Retirer la langue' }).click();
+  await expect(language.locator('option[value="en"]')).toHaveCount(0);
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(language.locator('option[value="en"]')).toHaveCount(1);
+
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(new URL(`/${demo}`, page.url()).href);
+    await confirmImport(imported, exported.path);
+    await imported.getByRole('button', { name: 'Aperçu', exact: true }).click();
+    await expect(imported.getByRole('dialog').getByText('Which profile fits you?', { exact: true })).toBeVisible();
+    await expect(imported.getByRole('dialog').getByText('Choisissez votre profil pour continuer.', { exact: true })).toBeVisible();
+  } finally {
+    await imported.close();
+  }
+});
+
 test('retrouve le rendu après réimport du thème et isole les styles de l’application hôte', async ({ page, browser }, testInfo) => {
   const fixture = 'docs/exemples/formulaire-simple.json';
   const form = JSON.parse(await readFile(fixture, 'utf8'));
@@ -1031,6 +1130,7 @@ test('valide le JSON avant de l’appliquer et restaure le brouillon en une annu
   const designer = page.getByRole('tab', { name: 'Concepteur' });
   const rules = page.getByRole('tab', { name: 'Règles', exact: true });
   const theme = page.getByRole('tab', { name: 'Thème', exact: true });
+  const translations = page.getByRole('tab', { name: 'Traductions', exact: true });
   const json = page.getByRole('tab', { name: 'JSON', exact: true });
   const panel = page.getByRole('tabpanel', { name: 'JSON', exact: true });
   const source = panel.getByRole('textbox', { name: 'Document SurveyJS' });
@@ -1043,6 +1143,8 @@ test('valide le JSON avant de l’appliquer et restaure le brouillon en une annu
   await rules.press('ArrowRight');
   await expect(theme).toBeFocused();
   await theme.press('ArrowRight');
+  await expect(translations).toBeFocused();
+  await translations.press('ArrowRight');
   await expect(json).toBeFocused();
   await expect(json).toHaveAttribute('aria-selected', 'true');
   const initial = JSON.parse(await source.inputValue());
