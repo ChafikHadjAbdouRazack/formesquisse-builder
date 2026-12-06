@@ -1,0 +1,46 @@
+{
+  "locale": "fr",
+  "title": "Demande de rappel",
+  "showQuestionNumbers": "off",
+  "referenceExterne": "RAPPEL-025",
+  "pages": [
+    {
+      "name": "coordonnees",
+      "title": "Coordonnées",
+      "elements": [
+        {
+          "name": "precisions",
+          "type": "comment",
+          "title": "Précisions",
+          "description": "Indiquez les horaires auxquels vous êtes disponible.",
+          "rows": 3
+        }
+      ]
+    },
+    {
+      "name": "contact",
+      "title": "Contact",
+      "elements": [
+        {
+          "name": "moyen_de_contact",
+          "type": "dropdown",
+          "title": "Moyen de contact",
+          "description": "Choisissez votre moyen de contact préféré.",
+          "isRequired": true,
+          "choices": [
+            { "value": "courriel", "text": "Courriel" },
+            { "value": "telephone", "text": "Téléphone" }
+          ]
+        },
+        {
+          "name": "accord_de_rappel",
+          "type": "boolean",
+          "title": "Acceptez-vous d’être rappelé ?",
+          "displayMode": "radio",
+          "labelTrue": "Oui, rappelez-moi",
+          "labelFalse": "Non, merci"
+        }
+      ]
+    }
+  ]
+}

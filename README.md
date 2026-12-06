@@ -313,6 +313,63 @@ En mode `schema`, le composant lit `formesquisseTheme` dans un document exporté
 
 Le rendu `schema` suit la propriété `locale` du document et les traductions qu’il contient. Le sélecteur de langue de l’aperçu intégré permet de tester les autres langues tout en conservant les réponses de test. [Formats JSON et CSV](#formats-json-et-csv)
 
+### Configuration de l’intégrateur
+
+Passez `configuration` à chaque instance de l’éditeur. Le choix de l’application hôte reste dans ses props. Le document SurveyJS contient les champs ajoutés à partir des modèles et leurs réglages.
+
+```tsx
+import { FormesquisseBuilder } from 'formesquisse-builder';
+import type { FormesquisseEditorConfiguration } from 'formesquisse-builder';
+import 'formesquisse-builder/editor.css';
+
+const configuration: FormesquisseEditorConfiguration = {
+  tabs: ['designer', 'theme', 'translations'],
+  paletteTypes: ['text', 'boolean'],
+  designerProperties: ['title', 'isRequired'],
+  fieldTemplates: [{
+    id: 'accord-de-rappel',
+    label: 'Accord de rappel',
+    definition: {
+      type: 'boolean',
+      title: 'Acceptez-vous d’être rappelé ?',
+      displayMode: 'radio',
+      labelTrue: 'Oui, rappelez-moi',
+      labelFalse: 'Non, merci',
+    },
+  }],
+};
+
+export function Editeur({ readOnly }: { readOnly: boolean }) {
+  return <FormesquisseBuilder configuration={{ ...configuration, readOnly }} />;
+}
+```
+
+| Option | Effet dans l’éditeur |
+| --- | --- |
+| `tabs` | Liste des onglets autorisés parmi `designer`, `rules`, `theme`, `translations` et `json`. Une liste vide masque les onglets. Si l’onglet actif disparaît, le premier disponible prend le relais. |
+| `paletteTypes` | Liste des types proposés pour l’ajout et la duplication dans le concepteur. Identifiez les nombres et les dates par `number` et `date`, et les panneaux par `panel` et `paneldynamic`. Les éléments déjà présents restent accessibles selon leur compatibilité. |
+| `designerProperties` | Champs visibles dans le concepteur. `title`, `description`, `name` et `isRequired` règlent les champs généraux. `typeSettings` couvre les options propres au type et les occurrences des panneaux. `startWithNewLine` règle la disposition. `validators`, `visibleIf`, `enableIf` et `requiredIf` régissent les validations et conditions. |
+| `fieldTemplates` | Entrées supplémentaires de la palette. Chaque modèle a un `id` unique, un `label`, une `description` facultative pour la palette et une `definition` SurveyJS. |
+| `readOnly` | Désactive les modifications, le glisser-déposer, les imports, l’historique et la relance de sauvegarde. Les onglets autorisés, la navigation entre pages, l’aperçu interactif et les exports restent accessibles. |
+
+Omettez une liste pour exposer les options habituelles. Une liste vide de types ou de propriétés retire les commandes correspondantes. Les listes configurent le concepteur et les onglets. Si vous voulez retirer l’édition directe du document, excluez **JSON** de `tabs`. L’import du JSON reste une commande de l’éditeur en mode modifiable.
+
+Chaque insertion copie la définition du modèle, génère un nom technique et utilise le libellé du modèle si le titre est absent. Préparez les modèles avec des valeurs JSON. Le nom `name` et l’identifiant de réponse `valueName` du modèle cèdent la place au nom généré. Un modèle est visible lorsque son type est autorisé dans la palette et instanciable par la Form Library. Pour un type ajouté par l’application, enregistrez son modèle et son rendu dans les mêmes instances de SurveyJS avant de monter l’éditeur ou le formulaire public. Un champ sans panneau de réglages Formesquisse, comme `boolean`, utilise les réglages de la définition pour le rendu et les conserve dans le document. [Types spécialisés SurveyJS](https://surveyjs.io/form-library/documentation/customize-question-types/create-specialized-question-types) · [Champ Oui/Non SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/boolean-question-model)
+
+#### Vérifier l’exemple React
+
+```sh
+npm ci
+npm run build
+npm run test:package
+npm run preview -- --outDir ../../dist/verification --host 127.0.0.1 --port 4175 --strictPort
+```
+
+1. Dans l’application React compilée, ouvrez **JSON**, puis cochez **Limiter l’éditeur**. L’éditeur revient au **Concepteur**. La palette propose **Texte**, **Liste déroulante**, **Moyen de contact** et **Accord de rappel**. [Ouvrir l’exemple local](http://127.0.0.1:4175/exemple-react/)
+2. Ajoutez **Moyen de contact**. Vérifiez que le champ est obligatoire et propose **Courriel** et **Téléphone**. Le **Nom technique** et le **Texte d’aide** sont masqués dans les propriétés. Ajoutez le modèle une deuxième fois pour vérifier que les deux questions peuvent être modifiées séparément.
+3. Ajoutez **Accord de rappel**. Dans **Aperçu**, choisissez **Oui, rappelez-moi**, puis ouvrez **Réponses de test**. La réponse porte la valeur booléenne `true`. Revenez au concepteur, exportez le JSON, réimportez-le et vérifiez les libellés en aperçu. [Formulaire de référence](docs/exemples/configuration-integrateur.json)
+4. Cochez **Lecture seule**. Contrôlez que l’ajout, la modification, la suppression, l’annulation et l’import sont désactivés. Ouvrez **Aperçu** et **Exporter le JSON**, puis décochez **Lecture seule** pour retrouver les commandes d’édition.
+
 ### Fichiers et signatures dans l’application hôte
 
 **Contenu dans les réponses** correspond à `storeDataAsText: true`, la valeur par défaut de SurveyJS. Un champ fichier produit un tableau d’objets `{ name, type, content }` avec le contenu encodé dans `content`. Une signature produit une URL `data:` dans le format choisi. **Application hôte** correspond à `storeDataAsText: false`. Le champ fichier conserve le même tableau, avec les identifiants ou liens fournis par l’hôte dans `content`. La signature contient uniquement l’identifiant ou le lien. Pour une signature stockée par l’hôte, SurveyJS déclenche le dépôt lorsque le répondant quitte le pavé. [API fichier](https://surveyjs.io/form-library/documentation/api-reference/file-model) · [API signature](https://surveyjs.io/form-library/documentation/api-reference/signature-pad-model)

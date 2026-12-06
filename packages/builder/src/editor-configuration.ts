@@ -1,0 +1,48 @@
+import { Serializer } from 'survey-core';
+import type { SurveyElement } from './question-types.js';
+
+export const editorTabs = [
+  { name: 'designer', label: 'Concepteur' },
+  { name: 'rules', label: 'Règles' },
+  { name: 'theme', label: 'Thème' },
+  { name: 'translations', label: 'Traductions' },
+  { name: 'json', label: 'JSON' },
+] as const;
+
+export type FormesquisseEditorTab = (typeof editorTabs)[number]['name'];
+
+export type FormesquisseEditorProperty =
+  | 'title' | 'description' | 'name' | 'isRequired' | 'typeSettings' | 'startWithNewLine'
+  | 'validators' | 'visibleIf' | 'enableIf' | 'requiredIf';
+
+export interface FormesquisseFieldTemplate {
+  id: string;
+  label: string;
+  description?: string;
+  definition: SurveyElement;
+}
+
+export interface FormesquisseEditorConfiguration {
+  tabs?: readonly FormesquisseEditorTab[];
+  paletteTypes?: readonly string[];
+  designerProperties?: readonly FormesquisseEditorProperty[];
+  fieldTemplates?: readonly FormesquisseFieldTemplate[];
+  readOnly?: boolean;
+}
+
+export function getPaletteType({ type, inputType }: SurveyElement) {
+  return type === 'text' && (inputType === 'number' || inputType === 'date') ? inputType : type;
+}
+
+export function getFieldTemplates({ paletteTypes, fieldTemplates }: FormesquisseEditorConfiguration) {
+  const templates = new Map<string, FormesquisseFieldTemplate>();
+  for (const template of fieldTemplates ?? []) {
+    const { id, label, definition } = template;
+    const type = definition.type;
+    if (!id.trim() || !label.trim() || templates.has(id) || type === 'paneldynamic') continue;
+    if (paletteTypes && !paletteTypes.includes(getPaletteType(definition))) continue;
+    if (!Serializer.isDescendantOf(type, 'question') || !Serializer.isCreatableClass(type)) continue;
+    templates.set(id, template);
+  }
+  return [...templates.values()];
+}

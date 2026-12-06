@@ -10,11 +10,12 @@ import {
 } from './survey-translations.js';
 import type { TranslationField, TranslationGroup } from './survey-translations.js';
 
-export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLocale }: {
+export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLocale, readOnly }: {
   draft: SurveyDraft;
   groups: TranslationGroup[];
   onChange: (next: SurveyDraft, fromInput?: boolean) => void;
   onRemoveLocale: (locale: string, next: SurveyDraft) => void;
+  readOnly: boolean;
 }) {
   const heading = useId();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -35,6 +36,10 @@ export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLoca
   useLayoutEffect(() => {
     latestDraft.current = draft;
   }, [draft]);
+
+  useLayoutEffect(() => {
+    if (readOnly) importAttempt.current += 1;
+  }, [readOnly]);
 
   function addLocale() {
     if (!otherLocales.some(({ code }) => code === candidate)) return;
@@ -68,7 +73,7 @@ export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLoca
   async function importCsv(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file) return;
+    if (!file || readOnly) return;
 
     const attempt = ++importAttempt.current;
     setFeedback(undefined);
@@ -93,21 +98,21 @@ export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLoca
         <div className="fq-editor-fields">
           <label>
             Langue d’ouverture
-            <select value={opening} onChange={(event) => changeOpening(event.currentTarget.value)}>
+            <select value={opening} disabled={readOnly} onChange={(event) => changeOpening(event.currentTarget.value)}>
               {locales.map((code) => <option key={code} value={code}>{localeLabel(code)}</option>)}
             </select>
           </label>
           <label>
             Ajouter une langue
-            <select value={candidate} onChange={(event) => setCandidate(event.currentTarget.value)}>
+            <select value={candidate} disabled={readOnly} onChange={(event) => setCandidate(event.currentTarget.value)}>
               <option value="">Choisir une langue</option>
               {otherLocales.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
             </select>
           </label>
-          <button type="button" className="fq-editor-button" disabled={!candidate} onClick={addLocale}>Ajouter la langue</button>
-          <input ref={fileInput} type="file" accept=".csv,text/csv" hidden onChange={importCsv} />
+          <button type="button" className="fq-editor-button" disabled={readOnly || !candidate} onClick={addLocale}>Ajouter la langue</button>
+          <input ref={fileInput} type="file" accept=".csv,text/csv" hidden disabled={readOnly} onChange={importCsv} />
           <div className="fq-editor-actions fq-translation-csv" role="group" aria-label="Échange CSV">
-            <button type="button" className="fq-editor-button" onClick={() => fileInput.current?.click()}>Importer le CSV</button>
+            <button type="button" className="fq-editor-button" disabled={readOnly} onClick={() => fileInput.current?.click()}>Importer le CSV</button>
             <button type="button" className="fq-editor-button" disabled={!fields.length} onClick={() => {
               downloadText('traductions.csv', exportTranslationCsv(fields, locales), 'text/csv;charset=utf-8');
               setFeedback({ message: 'Le fichier traductions.csv est prêt à être téléchargé.' });
@@ -123,14 +128,14 @@ export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLoca
         <div className="fq-editor-fields">
           <div className="fq-editor-fields fq-translation-selectors">
             <label>
-              Langue à modifier
+              {readOnly ? 'Langue à consulter' : 'Langue à modifier'}
               <select value={activeLocale} onChange={(event) => setLocale(event.currentTarget.value)}>
                 <option value={fallbackLocale}>Texte par défaut</option>
                 {locales.map((code) => <option key={code} value={code}>{localeLabel(code)}</option>)}
               </select>
             </label>
             <label>
-              Contenu à traduire
+              {readOnly ? 'Contenu à consulter' : 'Contenu à traduire'}
               <select value={activeGroup?.id ?? ''} disabled={!activeGroup} onChange={(event) => setGroupId(event.currentTarget.value)}>
                 {groups.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
               </select>
@@ -147,7 +152,7 @@ export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLoca
               <div className="fq-translation-field" key={field.id}>
                 <label htmlFor={id}>{field.label}</label>
                 {description && <small className="fq-editor-hint" id={`${id}-fallback`}>Par défaut · {fallback}</small>}
-                <textarea id={id} rows={2} dir="auto" value={text} readOnly={!editable}
+                <textarea id={id} rows={2} dir="auto" value={text} readOnly={readOnly || !editable}
                   aria-describedby={description ? `${id}-fallback` : undefined}
                   placeholder={activeLocale === fallbackLocale ? field.implicit : undefined}
                   onChange={(event) => changeText(field, event.currentTarget.value)} />
@@ -156,7 +161,7 @@ export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLoca
             );
           })}
           {activeLocale !== fallbackLocale && activeLocale !== opening && (
-            <button type="button" className="fq-editor-button fq-editor-danger" onClick={removeLocale}>Retirer cette langue</button>
+            <button type="button" className="fq-editor-button fq-editor-danger" disabled={readOnly} onClick={removeLocale}>Retirer cette langue</button>
           )}
         </div>
       </section>

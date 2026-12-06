@@ -21,7 +21,7 @@ export function SurveyTriggersEditor({ triggers, invalidList, questions, sources
   scope: ConditionScope;
   version: number;
   onChange: (index: number | undefined, definition?: SurveyObject) => void;
-  onOpenJson: () => void;
+  onOpenJson?: () => void;
 }) {
   const [selection, setSelection] = useState<number | 'new'>();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -80,7 +80,7 @@ export function SurveyTriggersEditor({ triggers, invalidList, questions, sources
         {!invalidList && !editing && <p className="fq-editor-hint">Sélectionnez ou ajoutez un déclencheur.</p>}
         {(invalidList || (selected && !selected.editable)) && (
           <div className="fq-editor-actions">
-            <button className="fq-editor-button" type="button" onClick={onOpenJson}>Modifier dans JSON</button>
+            {onOpenJson && <button className="fq-editor-button" type="button" onClick={onOpenJson}>Modifier dans JSON</button>}
             {selected?.type && <button className="fq-editor-button fq-editor-danger" type="button" onClick={remove}>Retirer le déclencheur</button>}
           </div>
         )}

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import themes from 'survey-core/themes';
 import { downloadJson } from './json-download.js';
@@ -33,7 +33,11 @@ const fonts = [
 ] as const;
 const spacings = [['6px', 'Compact'], ['8px', 'Standard'], ['10px', 'Aéré'], ['12px', 'Très aéré']] as const;
 
-export function SurveyThemeEditor({ value, onChange }: { value: unknown; onChange: (theme?: FormesquisseTheme) => void }) {
+export function SurveyThemeEditor({ value, onChange, readOnly }: {
+  value: unknown;
+  onChange: (theme?: FormesquisseTheme) => void;
+  readOnly: boolean;
+}) {
   const headingId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const importAttempt = useRef(0);
@@ -42,13 +46,18 @@ export function SurveyThemeEditor({ value, onChange }: { value: unknown; onChang
   const [feedback, setFeedback] = useState<{ source: unknown; error?: boolean; message: string }>();
   if (edit.source !== value) setEdit({ source: value, values: {} });
 
+  useLayoutEffect(() => {
+    if (readOnly) importAttempt.current += 1;
+  }, [readOnly]);
+
   const preset = theme && presets.find(({ theme: candidate }) => candidate.themeName === (theme.themeName ?? 'default')
     && candidate.colorPalette === (theme.colorPalette ?? 'light')
     && ('isPanelless' in candidate && candidate.isPanelless === true) === Boolean(theme.isPanelless));
   const variables = theme?.cssVariables ?? {};
-  const changes = Object.entries(edit.values).filter(([key, text]) => text.trim() !== (variables[key] ?? ''));
+  const edits = readOnly ? {} : edit.values;
+  const changes = Object.entries(edits).filter(([key, text]) => text.trim() !== (variables[key] ?? ''));
   const invalidColors = colors.filter(({ key }) => {
-    const text = edit.values[key]?.trim();
+    const text = edits[key]?.trim();
     return text && text !== variables[key] && !globalThis.CSS?.supports('color', text);
   });
 
@@ -78,7 +87,7 @@ export function SurveyThemeEditor({ value, onChange }: { value: unknown; onChang
   async function importTheme(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file) return;
+    if (!file || readOnly) return;
 
     const attempt = ++importAttempt.current;
     setFeedback(undefined);
@@ -102,7 +111,8 @@ export function SurveyThemeEditor({ value, onChange }: { value: unknown; onChang
         <h2 id={headingId}>Thème du formulaire</h2>
         <label>
           Thème prédéfini
-          <select value={preset?.id ?? (value === undefined ? 'DefaultLight' : '')} onChange={(event) => selectPreset(event.currentTarget.value)}>
+          <select value={preset?.id ?? (value === undefined ? 'DefaultLight' : '')} disabled={readOnly}
+            onChange={(event) => selectPreset(event.currentTarget.value)}>
             {value !== undefined && !preset && <option value="" disabled>{theme ? 'Thème personnalisé' : 'Thème illisible'}</option>}
             {themeGroups.map(({ label, presets }) => (
               <optgroup key={label} label={label}>
@@ -117,14 +127,14 @@ export function SurveyThemeEditor({ value, onChange }: { value: unknown; onChang
             Le thème enregistré est invalide. Choisissez un thème prédéfini ou importez un autre fichier.
           </p>
         )}
-        <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={importTheme} />
+        <input ref={fileInput} type="file" accept=".json,application/json" hidden disabled={readOnly} onChange={importTheme} />
         <div className="fq-editor-actions">
-          <button className="fq-editor-button" type="button" onClick={() => fileInput.current?.click()}>Importer le thème</button>
+          <button className="fq-editor-button" type="button" disabled={readOnly} onClick={() => fileInput.current?.click()}>Importer le thème</button>
           <button className="fq-editor-button" type="button" disabled={value !== undefined && !theme} onClick={() => {
             downloadJson('theme.json', theme ?? themes.DefaultLight);
             setFeedback({ source: value, message: 'Le fichier theme.json est prêt à être téléchargé.' });
           }}>Exporter le thème</button>
-          <button className="fq-editor-button" type="button" disabled={value === undefined} onClick={() => {
+          <button className="fq-editor-button" type="button" disabled={readOnly || value === undefined} onClick={() => {
             changeTheme(undefined, 'Thème standard rétabli.');
           }}>Réinitialiser le thème</button>
         </div>
@@ -136,14 +146,14 @@ export function SurveyThemeEditor({ value, onChange }: { value: unknown; onChang
       </section>
       <section className="fq-editor-panel" aria-labelledby={`${headingId}-settings`}>
         <h2 id={`${headingId}-settings`}>Réglages d’apparence</h2>
-        <div className="fq-editor-fields fq-theme-fields">
+        <fieldset className="fq-editor-controls fq-editor-fields fq-theme-fields" disabled={readOnly}>
           {colors.map(({ key, label }) => {
             const invalid = invalidColors.some((field) => field.key === key);
             return (
               <label key={key}>
                 {label}
                 <input
-                  value={edit.values[key] ?? variables[key] ?? ''}
+                  value={edits[key] ?? variables[key] ?? ''}
                   placeholder="Valeur par défaut"
                   spellCheck={false}
                   aria-invalid={invalid || undefined}
@@ -154,10 +164,10 @@ export function SurveyThemeEditor({ value, onChange }: { value: unknown; onChang
             );
           })}
           <ThemeSelect label="Police" options={fonts} variable="--sjs2-typography-font-family-text"
-            variables={variables} edits={edit.values} onChange={updateVariable} />
+            variables={variables} edits={edits} onChange={updateVariable} />
           <ThemeSelect label="Espacement" options={spacings} variable="--sjs2-base-unit-spacing"
-            variables={variables} edits={edit.values} onChange={updateVariable} />
-        </div>
+            variables={variables} edits={edits} onChange={updateVariable} />
+        </fieldset>
         <p className="fq-editor-hint" id={`${headingId}-color-help`}>Saisissez une couleur CSS, par exemple <code>#7c3aed</code>.</p>
         {invalidColors.length > 0 && (
           <p className="fq-survey-json-diagnostic" data-error id={`${headingId}-color-error`} role="status">

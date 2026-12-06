@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { settings } from 'survey-core';
+import type { FormesquisseEditorProperty } from './editor-configuration.js';
 import { PreservedProperties } from './question-fields.js';
 import { getSurveyText, isEditableText, isSurveyObject } from './question-types.js';
 import type { SurveyElement } from './question-types.js';
@@ -10,9 +11,10 @@ import type { ContainerLocation, ElementLocation } from './survey-layout.js';
 import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
-export function PanelProperties({ panel, references, onChange }: {
+export function PanelProperties({ panel, references, showProperty, onChange }: {
   panel: PanelEntry;
   references: SurveyReferenceOptions;
+  showProperty: (property: FormesquisseEditorProperty) => boolean;
   onChange: (panel: SurveyElement, fromInput: boolean) => void;
 }) {
   const { definition } = panel;
@@ -32,15 +34,15 @@ export function PanelProperties({ panel, references, onChange }: {
 
   return (
     <div className="fq-editor-fields">
-      <SurveyReferenceField
+      {showProperty('title') && <SurveyReferenceField
         label="Titre du panneau" value={getSurveyText(definition.title)} readOnly={!isEditableText(definition.title)} references={references}
         onChange={(title, fromInput) => onChange({ ...definition, title }, fromInput)}
-      />
-      <SurveyReferenceField
+      />}
+      {showProperty('description') && <SurveyReferenceField
         label="Description du panneau" rows={2} value={getSurveyText(definition.description)} readOnly={!isEditableText(definition.description)}
         references={references} onChange={(description, fromInput) => onChange({ ...definition, description }, fromInput)}
-      />
-      {dynamic && (editableCounts ? <PanelCounts panel={definition} limit={limit} onChange={onChange} /> : (
+      />}
+      {showProperty('typeSettings') && dynamic && (editableCounts ? <PanelCounts panel={definition} limit={limit} onChange={onChange} /> : (
         <p className="fq-editor-hint">Les réglages d’occurrences importés sont conservés dans l’onglet JSON.</p>
       ))}
       <PreservedProperties names={Object.keys(definition).filter((key) => !editable.includes(key))} />
