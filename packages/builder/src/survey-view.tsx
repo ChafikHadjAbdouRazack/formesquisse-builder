@@ -3,7 +3,9 @@ import { useMemo, useState } from 'react';
 import { Model } from 'survey-core';
 import 'survey-core/i18n/french';
 import { Survey } from 'survey-react-ui';
-import type { SurveyElement } from './question-types.js';
+import type { SurveyElement, SurveyObject } from './question-types.js';
+import { getRenderableTheme, surveyThemeKey } from './survey-theme.js';
+import type { FormesquisseTheme } from './survey-theme.js';
 
 class FormSurveyModel extends Model {
   override processHtml(html: string, reason?: string) {
@@ -13,8 +15,14 @@ class FormSurveyModel extends Model {
   }
 }
 
-export function SurveyView({ schema }: { schema: object }) {
-  const model = useMemo(() => new FormSurveyModel(schema), [schema]);
+export function SurveyView({ schema, theme }: { schema: object; theme?: FormesquisseTheme }) {
+  const model = useMemo(() => {
+    const { [surveyThemeKey]: documentTheme, ...definition } = schema as SurveyObject;
+    const model = new FormSurveyModel(definition);
+    const appearance = getRenderableTheme(theme ?? documentTheme);
+    if (appearance) model.applyTheme(appearance);
+    return model;
+  }, [schema, theme]);
 
   return <Survey model={model} />;
 }

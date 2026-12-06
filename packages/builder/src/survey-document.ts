@@ -98,10 +98,9 @@ export function createElementEntry(id: number, definition: SurveyElement): Eleme
   return { id, definition, nextOptionNumber };
 }
 
-export function parseSurveyDocument(text: string): SurveyDraft {
-  let json: unknown;
+export function parseSurveyJson(text: string): unknown {
   try {
-    json = JSON.parse(text.replace(/^\uFEFF/, ''));
+    return JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch (error) {
     const location = error instanceof SyntaxError
       ? /\bline (\d+) column (\d+)(?:\)| of the JSON data)$/.exec(error.message)
@@ -111,7 +110,10 @@ export function parseSurveyDocument(text: string): SurveyDraft {
       : 'Vérifiez les guillemets, les virgules et la fermeture des objets ou des listes.';
     throw new SurveyImportError(`JSON invalide. ${detail}`, 'syntax');
   }
+}
 
+export function parseSurveyDocument(text: string): SurveyDraft {
+  const json = parseSurveyJson(text);
   if (!isSurveyObject(json)) throw new SurveyImportError('Le formulaire doit être un objet JSON SurveyJS.');
 
   const { pages, ...form } = json;

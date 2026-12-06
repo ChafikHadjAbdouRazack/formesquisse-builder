@@ -1,0 +1,12 @@
+{
+  "themeName": "atelier",
+  "colorPalette": "light",
+  "cssVariables": {
+    "--sjs2-color-project-brand-600": "#7c3aed",
+    "--sjs2-color-utility-surface-survey": "#f1edff",
+    "--sjs2-color-fg-basic-primary": "#221b37",
+    "--sjs2-typography-font-family-text": "Georgia, serif",
+    "--sjs2-base-unit-spacing": "10px",
+    "--sjs2-radius-component-formbox": "12px"
+  }
+}

@@ -26,6 +26,95 @@ async function confirmImport(page: Page, path: string) {
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
 }
 
+test('retrouve le rendu après réimport du thème et isole les styles de l’application hôte', async ({ page, browser }, testInfo) => {
+  const fixture = 'docs/exemples/formulaire-simple.json';
+  const form = JSON.parse(await readFile(fixture, 'utf8'));
+  const themeTab = page.getByRole('tab', { name: 'Thème' });
+  const panel = page.getByRole('tabpanel', { name: 'Thème' });
+  const primary = panel.getByRole('textbox', { name: 'Couleur principale' });
+  const apply = panel.getByRole('button', { name: 'Appliquer les réglages' });
+  const history = page.getByRole('group', { name: 'Historique' });
+  const host = page.locator('main');
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const openPreview = page.getByRole('button', { name: 'Aperçu', exact: true });
+  const closePreview = preview.getByRole('button', { name: 'Revenir à l’éditeur' });
+
+  async function expectThemedPreview() {
+    const survey = preview.locator('.sd-root-modern');
+    await expect(preview.getByRole('button', { name: 'Terminer' })).toHaveCSS('background-color', 'rgb(124, 58, 237)');
+    await expect(survey.locator('.sd-element__title').first()).toHaveCSS('font-family', /^Georgia, serif(?:,|$)/);
+    await expect(survey).toHaveCSS('--sjs2-base-unit-spacing', '10px');
+    expect(await survey.evaluate((node) => getComputedStyle(node, '::before').backgroundColor)).toBe('rgb(32, 32, 56)');
+  }
+
+  await page.goto('exemple-react/');
+  await confirmImport(page, fixture);
+  const hostFont = await host.evaluate((node) => getComputedStyle(node).fontFamily);
+  await themeTab.click();
+  await panel.getByRole('combobox', { name: 'Thème prédéfini' }).selectOption({ label: 'Contrasté sombre' });
+
+  await primary.fill('couleur-invalide');
+  await expect(primary).toHaveAttribute('aria-invalid', 'true');
+  await expect(apply).toBeDisabled();
+  await primary.fill('#7c3aed');
+  await panel.getByRole('textbox', { name: 'Couleur de fond' }).fill('#202038');
+  await panel.getByRole('combobox', { name: 'Police' }).selectOption({ label: 'Georgia' });
+  await panel.getByRole('combobox', { name: 'Espacement' }).selectOption({ label: 'Aéré' });
+  await apply.click();
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(primary).toHaveValue('#9c40ff');
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(primary).toHaveValue('#7c3aed');
+
+  await openPreview.click();
+  await expectThemedPreview();
+  await expect(host).toHaveCSS('font-family', hostFont);
+  await expect(host).toHaveCSS('--sjs2-color-project-brand-600', '');
+  await expect(closePreview).toHaveCSS('font-family', hostFont);
+  await closePreview.click();
+
+  const downloading = page.waitForEvent('download');
+  await panel.getByRole('button', { name: 'Exporter le thème' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('theme.json');
+  const themePath = testInfo.outputPath('theme.json');
+  await download.saveAs(themePath);
+  const theme = JSON.parse(await readFile(themePath, 'utf8'));
+  expect(theme).toMatchObject({ themeName: 'contrast', colorPalette: 'dark' });
+  const exported = await exportForm(page, testInfo);
+  expect(exported.definition).toEqual({ ...form, formesquisseTheme: theme });
+
+  await panel.getByRole('button', { name: 'Réinitialiser le thème' }).click();
+  await expect(primary).toHaveValue('');
+  const themeFile = panel.locator('input[type="file"]');
+  await themeFile.setInputFiles(fixture);
+  await expect(panel.getByRole('alert')).toContainText('Le fichier doit contenir un objet de thème SurveyJS.');
+  await expect(primary).toHaveValue('');
+  await themeFile.setInputFiles(themePath);
+  await expect(primary).toHaveValue('#7c3aed');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await page.reload();
+  await themeTab.click();
+  await expect(primary).toHaveValue('#7c3aed');
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await openPreview.click();
+  await preview.getByRole('button', { name: 'Mobile' }).click();
+  await expectThemedPreview();
+  await closePreview.click();
+
+  const demoPage = await browser.newPage();
+  try {
+    await demoPage.goto(new URL(`/${demo}`, page.url()).href);
+    await confirmImport(demoPage, exported.path);
+    await demoPage.getByRole('button', { name: 'Aperçu', exact: true }).click();
+    await expect(demoPage.getByRole('dialog').getByRole('button', { name: 'Terminer' }))
+      .toHaveCSS('background-color', 'rgb(124, 58, 237)');
+  } finally {
+    await demoPage.close();
+  }
+});
+
 async function verifyMobilePreview(page: Page) {
   await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
   const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
@@ -941,6 +1030,7 @@ test('valide le JSON avant de l’appliquer et restaure le brouillon en une annu
   await page.goto(demo);
   const designer = page.getByRole('tab', { name: 'Concepteur' });
   const rules = page.getByRole('tab', { name: 'Règles', exact: true });
+  const theme = page.getByRole('tab', { name: 'Thème', exact: true });
   const json = page.getByRole('tab', { name: 'JSON', exact: true });
   const panel = page.getByRole('tabpanel', { name: 'JSON', exact: true });
   const source = panel.getByRole('textbox', { name: 'Document SurveyJS' });
@@ -951,6 +1041,8 @@ test('valide le JSON avant de l’appliquer et restaure le brouillon en une annu
   await designer.press('ArrowRight');
   await expect(rules).toBeFocused();
   await rules.press('ArrowRight');
+  await expect(theme).toBeFocused();
+  await theme.press('ArrowRight');
   await expect(json).toBeFocused();
   await expect(json).toHaveAttribute('aria-selected', 'true');
   const initial = JSON.parse(await source.inputValue());
