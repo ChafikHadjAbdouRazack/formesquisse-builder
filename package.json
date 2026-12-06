@@ -13,9 +13,14 @@
     "dev": "npm run dev --workspace @formesquisse/demo --",
     "check": "npm run check --workspaces",
     "build": "npm run build --workspace formesquisse-builder && npm run build --workspace @formesquisse/demo",
-    "preview": "npm run preview --workspace @formesquisse/demo --"
+    "preview": "npm run preview --workspace @formesquisse/demo --",
+    "test": "vitest run packages/builder/test",
+    "test:package": "node scripts/verify-package.mjs",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "typescript": "^7.0.2"
+    "@playwright/test": "^1.65.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

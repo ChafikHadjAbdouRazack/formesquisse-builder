@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { createDraftHistory, recordDraftChange, restoreDraft } from '../dist/draft-history.js';
 import { emptyDraft, parseSurveyDocument } from '../dist/survey-document.js';
 

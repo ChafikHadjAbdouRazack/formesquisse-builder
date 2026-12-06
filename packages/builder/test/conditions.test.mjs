@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { Model } from 'survey-core';
 import {
   createVisibilityExpression, getAffectedConditions, getConditionQuestions, inspectQuestionConditions,

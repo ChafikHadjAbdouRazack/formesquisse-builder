@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 export default defineConfig(({ command, isPreview }) => ({
+  base: './',
   plugins: [react()],
   build: { license: { fileName: 'licenses.md' } },
   resolve: {
