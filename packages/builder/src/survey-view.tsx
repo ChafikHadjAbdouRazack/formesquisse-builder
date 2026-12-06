@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Model, surveyLocalization } from 'survey-core';
 import 'survey-core/survey.i18n';
 import { Survey } from 'survey-react-ui';
@@ -21,18 +21,16 @@ class FormSurveyModel extends Model {
   }
 }
 
-export function SurveyView({ schema, theme, locale }: { schema: object; theme?: FormesquisseTheme; locale?: string }) {
-  const model = useMemo(() => {
-    const { [surveyThemeKey]: documentTheme, [surveyLocalesKey]: _languages, ...definition } = schema as SurveyObject;
-    const model = new FormSurveyModel(definition);
-    const appearance = getRenderableTheme(theme ?? documentTheme);
-    if (appearance) model.applyTheme(appearance);
-    return model;
-  }, [schema, theme]);
+export function createSurveyModel(schema: object, theme?: FormesquisseTheme) {
+  const { [surveyThemeKey]: documentTheme, [surveyLocalesKey]: _languages, ...definition } = schema as SurveyObject;
+  const model = new FormSurveyModel(definition);
+  const appearance = getRenderableTheme(theme ?? documentTheme);
+  if (appearance) model.applyTheme(appearance);
+  return model;
+}
 
-  useLayoutEffect(() => {
-    if (locale !== undefined) model.locale = locale;
-  }, [model, locale]);
+export function SurveyView({ schema, theme }: { schema: object; theme?: FormesquisseTheme }) {
+  const model = useMemo(() => createSurveyModel(schema, theme), [schema, theme]);
 
   return <Survey model={model} />;
 }
