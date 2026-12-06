@@ -1,6 +1,6 @@
 # Formesquisse Builder
 
-Formesquisse Builder est un éditeur de formulaires open source pour React. La démo Vite permet de créer plusieurs pages, d’y ajouter des questions, de les déplacer et de régler leur affichage selon les réponses. Vous pouvez tester le formulaire en cours en largeur bureau ou mobile.
+Formesquisse Builder est un éditeur de formulaires open source pour React. La démo Vite permet de créer plusieurs pages, d’y ajouter des questions, de les déplacer et de régler leur affichage selon les réponses. Vous pouvez tester le formulaire sur plusieurs profils d’écran et dans les langues du document.
 
 ## Démarrage
 
@@ -209,6 +209,15 @@ Chaque saisie dans un même champ forme une étape d’historique jusqu’à la 
 La **Langue d’ouverture** correspond à `locale` dans le JSON SurveyJS. Les textes traduits utilisent des objets tels que `{"default":"Nom complet","en":"Full name"}`. Le texte `default` sert de repli pour les langues dont la traduction est vide. Les langues ajoutées par l’éditeur sont mémorisées dans `formesquisseLocales`, y compris avant la première traduction. Cette propriété et les textes localisés suivent le brouillon transmis à `onChange` et exporté en JSON. **Retirer cette langue** retire ses traductions des champs exposés dans l’onglet et peut être annulé. [Localisation SurveyJS](https://surveyjs.io/form-library/documentation/survey-localization)
 
 Le CSV est encodé en UTF-8. L’éditeur exporte avec des virgules et accepte aussi les points-virgules à l’import. Conservez la colonne `champ`, qui identifie chaque texte à partir des noms techniques et valeurs d’option du formulaire. Les pages sans nom unique et les validateurs sont repérés par leur position. Modifiez `default` ou une colonne de langue comme `fr` ou `en`. Une cellule vidée retire la traduction de cette langue. Les champs et langues dont la ligne ou la colonne est omise gardent leur valeur. Les guillemets et retours à la ligne sont pris en charge. Le fichier complet est vérifié avant son application au brouillon.
+
+## Vérifier l’aperçu avancé
+
+1. Importez **Inscription à l’atelier**, ouvrez **Aperçu**, puis choisissez **Mobile** et **Portrait**. Sur **Inscription**, sélectionnez **En groupe**. La page **Votre groupe** devient accessible dans **Page de l’aperçu**. [Formulaire à importer](docs/exemples/apercu-avance-atelier.json)
+2. Ouvrez cette page depuis le sélecteur et saisissez `Atelier Bénin`. Choisissez **Anglais (en)** dans **Langue de l’aperçu**, puis **Tablette** et **Paysage**. Vérifiez le libellé **Organization name**, l’aide en français et la valeur saisie. Ouvrez **Réponses de test** pour lire `profil` et `organisation` en JSON. Le bouton **Next** mène à **Contact details** et le sélecteur suit la navigation.
+3. Cliquez sur **Réinitialiser les réponses**. L’aperçu revient sur **Registration** avec les réglages d’écran et de langue choisis. Le panneau indique **Aucune réponse de test**. Sélectionnez **Individual** et vérifiez que le formulaire passe directement à **Contact details** et que **Your group** est absente du sélecteur.
+4. Saisissez le nom du contact et terminez le formulaire. Consultez les réponses après **Test completed**, puis réinitialisez à nouveau. Fermez l’aperçu, exportez le JSON et réimportez-le. L’aperçu s’ouvre en français sur **Inscription** avec un nouvel essai.
+
+Le sélecteur propose les pages visibles pour les réponses saisies. Pour tester les validations et les embranchements, utilisez la navigation du formulaire. Les dimensions du cadre s’adaptent à l’espace disponible. Les réponses suivent le résultat SurveyJS et restent dans l’aperçu. La réinitialisation recharge le formulaire avec ses éventuelles valeurs par défaut. [Modèle de formulaire SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/survey-data-model)
 
 ## Tester l’exemple SurveyJS
 

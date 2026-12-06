@@ -26,6 +26,104 @@ async function confirmImport(page: Page, path: string) {
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
 }
 
+test('inspecte un parcours traduit sur plusieurs écrans et réinitialise les réponses', async ({ page, browser }, testInfo) => {
+  const fixture = 'docs/exemples/apercu-avance-atelier.json';
+  const original = JSON.parse(await readFile(fixture, 'utf8'));
+  await page.goto('exemple-react/');
+  await confirmImport(page, fixture);
+
+  const previewButton = page.getByRole('button', { name: 'Aperçu', exact: true });
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const pages = preview.getByRole('combobox', { name: 'Page de l’aperçu' });
+  const activePage = pages.locator('option:checked');
+  const language = preview.getByRole('combobox', { name: 'Langue de l’aperçu' });
+  const mobile = preview.getByRole('button', { name: 'Mobile' });
+  const tablet = preview.getByRole('button', { name: 'Tablette' });
+  const landscape = preview.getByRole('button', { name: 'Paysage' });
+  const screen = preview.locator('.fq-preview-form');
+  const answers = preview.getByRole('region', { name: 'Réponses de test' });
+  const reset = preview.getByRole('button', { name: 'Réinitialiser les réponses' });
+  const history = page.getByRole('group', { name: 'Historique' });
+
+  await previewButton.click();
+  await expect(activePage).toHaveText('Inscription');
+  await expect(pages.getByRole('option', { name: 'Votre groupe' })).toHaveCount(0);
+  await mobile.click();
+  await expect(screen).toHaveCSS('max-width', '390px');
+  await expect(preview.getByRole('button', { name: 'Portrait' })).toHaveAttribute('aria-pressed', 'true');
+  await preview.getByRole('button', { name: 'Réponses de test', exact: true }).click();
+  await expect(answers).toHaveText(/Aucune réponse de test/);
+
+  await preview.getByText('En groupe', { exact: true }).click();
+  await pages.selectOption({ label: 'Votre groupe' });
+  await preview.getByRole('textbox', { name: 'Nom de l’organisation' }).fill('Atelier Bénin');
+  await language.selectOption('en');
+  await expect(activePage).toHaveText('Your group');
+  await expect(preview.getByRole('textbox', { name: 'Organization name' })).toHaveValue('Atelier Bénin');
+  await expect(preview.getByText('Indiquez le nom utilisé pour l’inscription.')).toBeVisible();
+  await expect(answers.locator('pre')).toContainText('"organisation": "Atelier Bénin"');
+  await expect(answers.locator('pre')).toContainText('"profil": "groupe"');
+
+  await landscape.click();
+  await expect(screen).toHaveCSS('max-width', '844px');
+  await expect(screen).toHaveCSS('height', '390px');
+  await tablet.click();
+  await expect(screen).toHaveCSS('max-width', '1024px');
+  await expect(activePage).toHaveText('Your group');
+  await expect(preview.getByRole('textbox', { name: 'Organization name' })).toHaveValue('Atelier Bénin');
+  await expect(screen.locator('.sd-root-modern')).toHaveCSS('--sjs2-color-project-brand-600', '#7c3aed');
+  await preview.getByRole('button', { name: 'Next' }).click();
+  await expect(activePage).toHaveText('Contact details');
+
+  await reset.click();
+  await expect(activePage).toHaveText('Registration');
+  await expect(tablet).toHaveAttribute('aria-pressed', 'true');
+  await expect(landscape).toHaveAttribute('aria-pressed', 'true');
+  await expect(language).toHaveValue('en');
+  await expect(answers).toHaveText(/Aucune réponse de test/);
+
+  await preview.getByText('Individual', { exact: true }).click();
+  await expect(activePage).toHaveText('Contact details');
+  await expect(pages.getByRole('option', { name: 'Your group' })).toHaveCount(0);
+  await preview.getByRole('textbox', { name: 'Contact name' }).fill('Amina Dossou');
+  await preview.getByRole('button', { name: 'Complete', exact: true }).click();
+  await expect(preview.getByText('Test completed')).toBeVisible();
+  await expect(pages).toBeDisabled();
+  await expect(answers.locator('pre')).toContainText('"contact": "Amina Dossou"');
+  await expect(answers.locator('pre')).toContainText('"profil": "individuel"');
+  await expect(answers.locator('pre')).not.toContainText('"organisation"');
+
+  await reset.click();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect.poll(() => preview.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(activePage).toHaveText('Registration');
+  await expect(answers).toHaveText(/Aucune réponse de test/);
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(page.getByRole('heading', { name: 'Inscription à l’atelier', exact: true })).toHaveCount(0);
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  const exported = await exportForm(page, testInfo);
+  expect(exported.definition).toEqual(original);
+
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(new URL(`/${demo}`, page.url()).href);
+    await confirmImport(imported, exported.path);
+    await imported.getByRole('button', { name: 'Aperçu', exact: true }).click();
+    const importedPreview = imported.getByRole('dialog', { name: 'Aperçu du formulaire' });
+    await expect(importedPreview.getByRole('combobox', { name: 'Langue de l’aperçu' })).toHaveValue('fr');
+    await importedPreview.getByText('En groupe', { exact: true }).click();
+    await importedPreview.getByRole('button', { name: 'Suivant', exact: true }).click();
+    await expect(importedPreview.getByRole('textbox', { name: 'Nom de l’organisation' })).toHaveValue('');
+    await importedPreview.getByRole('button', { name: 'Réinitialiser les réponses' }).click();
+    await importedPreview.getByText('Seul', { exact: true }).click();
+    await expect(importedPreview.getByRole('textbox', { name: 'Nom du contact' })).toHaveValue('');
+  } finally {
+    await imported.close();
+  }
+});
+
 test('échange les traductions en CSV et garde les réponses lors du changement de langue', async ({ page, browser }, testInfo) => {
   const fixture = 'docs/exemples/traductions-atelier.json';
   const original = JSON.parse(await readFile(fixture, 'utf8'));

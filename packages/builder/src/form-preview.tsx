@@ -1,15 +1,54 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { Survey } from 'survey-react-ui';
 import type { SurveyObject } from './question-types.js';
 import { getOpeningLocale, localeLabel } from './survey-translations.js';
-import { SurveyView } from './survey-view.js';
+import { createSurveyModel } from './survey-view.js';
+
+const profiles = [
+  { label: 'Bureau', shortSide: 800, longSide: 1280, orientation: 'landscape' },
+  { label: 'Tablette', shortSide: 768, longSide: 1024, orientation: 'portrait' },
+  { label: 'Mobile', shortSide: 390, longSide: 844, orientation: 'portrait' },
+] as const;
+
+const orientations = [
+  { value: 'portrait', label: 'Portrait' },
+  { value: 'landscape', label: 'Paysage' },
+] as const;
 
 export function FormPreview({ schema, locales, onClose }: { schema: SurveyObject; locales: string[]; onClose: () => void }) {
   const headingId = useId();
+  const answersId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const [mobile, setMobile] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [locale, setLocale] = useState(() => getOpeningLocale(schema));
+  const frame = useRef<HTMLDivElement>(null);
+  const [profile, setProfile] = useState<(typeof profiles)[number]>(profiles[0]);
+  const [orientation, setOrientation] = useState<(typeof orientations)[number]['value']>();
+  const [inspecting, setInspecting] = useState(false);
+  const [model, setModel] = useState(() => {
+    const initialModel = createSurveyModel(schema);
+    initialModel.locale = getOpeningLocale(schema);
+    return initialModel;
+  });
+  const [, refresh] = useReducer((version: number) => version + 1, 0);
+
+  useLayoutEffect(() => {
+    const properties = ['activePage', 'state'];
+    model.registerPropertyChangedHandlers(properties, refresh, 'formesquissePreview');
+    const events = [model.onPageVisibleChanged, model.onValueChanged, model.onVariableChanged, model.onComplete];
+    for (const event of events) event.add(refresh);
+    refresh();
+    return () => {
+      model.unregisterPropertyChangedHandlers(properties, 'formesquissePreview');
+      for (const event of events) event.remove(refresh);
+    };
+  }, [model]);
+
+  const activePage = model.activePage;
+  const state = model.state;
+
+  useLayoutEffect(() => {
+    frame.current?.scrollTo(0, 0);
+  }, [model, activePage, state]);
 
   useLayoutEffect(() => {
     if (dialog.current && !dialog.current.open) {
@@ -18,32 +57,30 @@ export function FormPreview({ schema, locales, onClose }: { schema: SurveyObject
     }
   }, []);
 
+  const pages = model.visiblePages;
+  const locale = model.getLocale();
+  const activeOrientation = orientation ?? profile.orientation;
+  const portrait = activeOrientation === 'portrait';
+  const width = portrait ? profile.shortSide : profile.longSide;
+  const height = portrait ? profile.longSide : profile.shortSide;
+  const answers = inspecting ? JSON.stringify(model.data, null, 2) : '';
+
+  function resetAnswers() {
+    const nextModel = createSurveyModel(schema);
+    nextModel.locale = locale;
+    setModel(nextModel);
+  }
+
   return (
     <dialog className="fq-preview-dialog" ref={dialog} aria-labelledby={headingId} onClose={onClose}>
       <header className="fq-preview-header">
         <h2 id={headingId} tabIndex={-1} ref={heading}>Aperçu du formulaire</h2>
         <div className="fq-editor-actions">
-          {locales.length > 1 && (
-            <div className="fq-editor-fields fq-preview-language">
-              <select aria-label="Langue de l’aperçu" value={locale} onChange={(event) => {
-                const select = event.currentTarget;
-                // Let SurveyJS commit the active answer before changing how its input is rendered.
-                select.focus({ preventScroll: true });
-                setLocale(select.value);
-              }}>
-                {locales.map((code) => <option key={code} value={code}>{localeLabel(code)}</option>)}
-              </select>
-            </div>
-          )}
-          <div className="fq-preview-modes" role="group" aria-label="Largeur de l’aperçu">
-            <button className="fq-editor-button" type="button" aria-pressed={!mobile} onClick={() => setMobile(false)}>
-              Bureau
-            </button>
-            <button className="fq-editor-button" type="button" aria-pressed={mobile} onClick={() => setMobile(true)}>
-              Mobile
-            </button>
-          </div>
-          <button className="fq-editor-button" type="button" onClick={() => setAttempt((current) => current + 1)}>
+          <button className="fq-editor-button" type="button" aria-expanded={inspecting} aria-controls={answersId}
+            onClick={() => setInspecting((open) => !open)}>
+            Réponses de test
+          </button>
+          <button className="fq-editor-button" type="button" onClick={resetAnswers}>
             Réinitialiser les réponses
           </button>
           <button className="fq-editor-button" type="button" onClick={() => dialog.current?.close()}>
@@ -51,9 +88,72 @@ export function FormPreview({ schema, locales, onClose }: { schema: SurveyObject
           </button>
         </div>
       </header>
-      <div className="fq-preview-stage">
-        <div className="fq-preview-form" data-mobile={mobile || undefined}>
-          <SurveyView key={attempt} schema={schema} locale={locale} />
+      <div className="fq-preview-toolbar">
+        <fieldset className="fq-preview-modes">
+          <legend>Profil d’écran</legend>
+          <div className="fq-editor-actions">
+            {profiles.map((option) => (
+              <button className="fq-editor-button" type="button" key={option.label}
+                aria-pressed={profile === option} onClick={() => setProfile(option)}>
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset className="fq-preview-modes">
+          <legend>Orientation</legend>
+          <div className="fq-editor-actions">
+            {orientations.map((option) => (
+              <button className="fq-editor-button" type="button" key={option.value}
+                aria-pressed={activeOrientation === option.value} onClick={() => setOrientation(option.value)}>
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <div className="fq-editor-fields">
+          <label>
+            Page de l’aperçu
+            <select value={activePage?.id ?? ''} disabled={state !== 'running' || pages.length < 2} onChange={(event) => {
+              const select = event.currentTarget;
+              select.focus({ preventScroll: true });
+              const page = model.visiblePages.find(({ id }) => id === select.value);
+              if (page && model.state === 'running') model.currentPage = page;
+            }}>
+              {!activePage && <option value="">Aucune page disponible</option>}
+              {activePage && !pages.includes(activePage) && (
+                <option value={activePage.id}>{activePage.title || activePage.name}</option>
+              )}
+              {pages.map((page) => <option key={page.id} value={page.id}>{page.title || page.name}</option>)}
+            </select>
+          </label>
+        </div>
+        {locales.length > 1 && (
+          <div className="fq-editor-fields">
+            <label>
+              Langue de l’aperçu
+              <select value={locale} onChange={(event) => {
+                const select = event.currentTarget;
+                // Commit the active answer before SurveyJS changes the localized input.
+                select.focus({ preventScroll: true });
+                model.locale = select.value;
+                refresh();
+              }}>
+                {locales.map((code) => <option key={code} value={code}>{localeLabel(code)}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+      </div>
+      <div className="fq-preview-content" data-inspecting={inspecting || undefined}>
+        <section className="fq-preview-answers" id={answersId} aria-label="Réponses de test" hidden={!inspecting}>
+          <h3>Réponses de test</h3>
+          {answers === '{}' ? <p>Aucune réponse de test.</p> : <pre tabIndex={0}>{answers}</pre>}
+        </section>
+        <div className="fq-preview-stage">
+          <div className="fq-preview-form" ref={frame} style={{ maxWidth: width, height }}>
+            <Survey model={model} />
+          </div>
         </div>
       </div>
     </dialog>

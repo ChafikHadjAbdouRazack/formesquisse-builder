@@ -1,0 +1,63 @@
+{
+  "locale": "fr",
+  "formesquisseLocales": ["fr", "en"],
+  "title": { "default": "Inscription à l’atelier", "en": "Workshop registration" },
+  "showQuestionNumbers": "off",
+  "completedHtml": { "default": "<h3>Essai terminé</h3>", "en": "<h3>Test completed</h3>" },
+  "referenceExterne": "atelier-decouverte",
+  "formesquisseTheme": {
+    "themeName": "default",
+    "colorPalette": "light",
+    "cssVariables": {
+      "--sjs2-color-project-brand-600": "#7c3aed",
+      "--sjs2-color-utility-surface-survey": "#f6f3ff"
+    }
+  },
+  "pages": [
+    {
+      "name": "inscription",
+      "title": { "default": "Inscription", "en": "Registration" },
+      "elements": [
+        {
+          "type": "radiogroup",
+          "name": "profil",
+          "title": { "default": "Comment participez-vous ?", "en": "How will you attend?" },
+          "isRequired": true,
+          "choices": [
+            { "value": "individuel", "text": { "default": "Seul", "en": "Individual" } },
+            { "value": "groupe", "text": { "default": "En groupe", "en": "As a group" } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "groupe",
+      "title": { "default": "Votre groupe", "en": "Your group" },
+      "visibleIf": "{profil} = 'groupe'",
+      "elements": [
+        {
+          "type": "text",
+          "name": "organisation",
+          "title": { "default": "Nom de l’organisation", "en": "Organization name" },
+          "description": "Indiquez le nom utilisé pour l’inscription.",
+          "isRequired": true
+        }
+      ]
+    },
+    {
+      "name": "coordonnees",
+      "title": { "default": "Coordonnées", "en": "Contact details" },
+      "elements": [
+        {
+          "type": "text",
+          "name": "contact",
+          "title": { "default": "Nom du contact", "en": "Contact name" },
+          "isRequired": true
+        }
+      ]
+    }
+  ],
+  "triggers": [
+    { "type": "skip", "expression": "{profil} = 'individuel'", "gotoName": "contact" }
+  ]
+}
