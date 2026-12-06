@@ -253,6 +253,8 @@ La compilation génère le JavaScript et les déclarations TypeScript dans `pack
 
 Le job **Installation, types et compilation** exécute ces contrôles à chaque PR vers `main`. Une exécution réussie fournit les artefacts `paquet-npm` et `sites-compiles`. Le second contient la démo et l’exemple React compilés, avec leurs fichiers `licenses.md`. Pour tester la démo locale seule, lancez `npm run preview` et ouvrez l’adresse affichée.
 
+Les parcours **Inscription à un atelier** et **Demande de devis** vérifient le paquet installé dans l’application React indépendante. [Valider l’archive de la CI](docs/validation-livraison.md) · [Notes de version](docs/notes-de-version.md)
+
 ## Structure
 
 - `packages/builder` exporte le composant React `FormesquisseBuilder`.

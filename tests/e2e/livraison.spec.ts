@@ -538,13 +538,13 @@ async function verifyMobilePreview(page: Page) {
 
   const next = preview.getByRole('button', { name: 'Suivant' });
   const name = preview.getByRole('textbox', { name: /Nom complet/ });
+  await preview.getByText('Particulier', { exact: true }).click();
   await next.click();
   await expect(preview.getByText('La réponse à cette question est obligatoire.')).toBeVisible();
   await name.fill('Amina Dossou');
 
   const activity = preview.getByRole('textbox', { name: /Précisez votre activité/ });
   const description = preview.getByRole('textbox', { name: /Décrivez votre projet/ });
-  await preview.getByText('Particulier', { exact: true }).click();
   await next.click();
   await expect(description).toBeVisible();
   await expect(activity).toBeHidden();
@@ -742,6 +742,37 @@ test('construit Demande de devis et rejoue le parcours après réimport', async 
   }
 });
 
+test('rejoue le formulaire du MVP avec le paquet installé et conserve la sauvegarde hôte', async ({ page, browser }, testInfo) => {
+  const fixture = 'docs/exemples/demande-de-devis.json';
+  const expected = JSON.parse(await readFile(fixture, 'utf8'));
+  await page.goto('exemple-react/');
+  await confirmImport(page, fixture);
+  await verifyMobilePreview(page);
+
+  const pages = page.getByRole('navigation', { name: 'Pages du formulaire' });
+  await pages.getByRole('button', { name: 'Projet', exact: true }).click();
+  await page.getByLabel('Titre de la page', { exact: true }).fill('Votre projet');
+  await expect(page.getByText('Brouillon enregistré', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(pages.getByRole('button', { name: 'Votre projet', exact: true })).toBeVisible();
+  await expect(page.getByText('Brouillon enregistré', { exact: true })).toBeVisible();
+
+  expected.pages[1].title = 'Votre projet';
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition).toEqual(expected);
+
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await confirmImport(imported, path);
+    await expect(imported.getByRole('button', { name: 'Votre projet', exact: true })).toBeVisible();
+    await verifyMobilePreview(imported);
+    expect((await exportForm(imported, testInfo)).definition).toEqual(expected);
+  } finally {
+    await imported.close();
+  }
+});
+
 test('conserve les réglages importés et le brouillon après un import invalide', async ({ page }, testInfo) => {
   await page.goto(demo);
   const fixture = 'docs/exemples/proprietes-supplementaires.json';
@@ -790,6 +821,137 @@ test('préserve le JSON avancé et son comportement après édition et réimport
     await imported.goto(page.url());
     await confirmImport(imported, path);
     await verifyWorkshopPreview(imported, 'Nom du responsable');
+    expect((await exportForm(imported, testInfo)).definition).toEqual(expected);
+  } finally {
+    await imported.close();
+  }
+});
+
+async function verifyAdvancedReleasePreview(page: Page) {
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const screen = preview.locator('.fq-preview-form');
+  const language = preview.getByRole('combobox', { name: 'Langue de l’aperçu' });
+  const contact = preview.getByRole('textbox', { name: 'Nom du contact' });
+  const preferences = preview.getByRole('radiogroup', { name: 'Workshop preferences', exact: true });
+  const participants = preview.getByRole('textbox', { name: 'Participant name' });
+
+  await expect(language).toHaveValue('fr');
+  await preview.getByRole('button', { name: 'Mobile' }).click();
+  await language.selectOption('en');
+  await expect(screen).toHaveCSS('max-width', '390px');
+  await contact.fill('Amina Dossou');
+  await preview.getByText('Individual', { exact: true }).click();
+  await expect(preview.getByText('Total amount €25', { exact: true })).toBeVisible();
+  const next = preview.getByRole('button', { name: 'Next', exact: true });
+  await next.click();
+  await expect(preferences).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Complete', exact: true })).toHaveCSS('background-color', 'rgb(15, 118, 110)');
+  await expect(participants).toHaveCount(0);
+
+  await preview.getByRole('button', { name: 'Previous', exact: true }).click();
+  await preview.getByText('As a group', { exact: true }).click();
+  const seats = preview.getByRole('spinbutton', { name: 'Number of seats' });
+  await seats.fill('2');
+  await seats.press('Tab');
+  await expect(preview.getByText('Total amount €50', { exact: true })).toBeVisible();
+  await next.click();
+  await preferences.getByRole('radio', { name: 'row Demonstration, column Interested' }).press('Space');
+  await expect(participants).toHaveCount(1);
+  await participants.first().fill('Mariam Dossou');
+  await preview.getByRole('button', { name: 'Add a participant' }).click();
+  await participants.nth(1).fill('Yann Dossou');
+
+  await preview.getByRole('button', { name: 'Réponses de test', exact: true }).click();
+  const answers = preview.getByRole('region', { name: 'Réponses de test' }).locator('pre');
+  await expect.poll(async () => JSON.parse(await answers.innerText())).toMatchObject({
+    format: 'groupe',
+    places: 2,
+    montant: 50,
+    choix_ateliers: { demo: 'oui' },
+    participants: [{ nom: 'Mariam Dossou' }, { nom: 'Yann Dossou' }],
+  });
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+}
+
+test('valide la livraison avancée du paquet installé avant et après réimport du formulaire et du thème', async ({ page, browser }, testInfo) => {
+  const fixture = 'docs/exemples/inscription-atelier-livraison.json';
+  const themeFixture = 'docs/exemples/theme-atelier.json';
+  const expected = JSON.parse(await readFile(fixture, 'utf8'));
+  const expectedTheme = JSON.parse(await readFile(themeFixture, 'utf8'));
+  const expression = "iif({format} = 'groupe', {places} * 25, 25)";
+  const help = 'Montant total de {montant} €';
+  const helpEnglish = 'Total amount €{montant}';
+  const color = '#0f766e';
+  await page.goto('exemple-react/');
+  await confirmImport(page, fixture);
+
+  await page.getByRole('tab', { name: 'Règles', exact: true }).click();
+  const rules = page.getByRole('tabpanel', { name: 'Règles', exact: true });
+  await rules.getByRole('button', { name: /Condition d’affichage.*Participants du groupe/ }).click();
+  const minimum = rules.getByRole('group', { name: 'Critère 2', exact: true }).getByLabel('Valeur', { exact: true });
+  await expect(minimum).toHaveValue('3');
+  await minimum.fill('2');
+  await rules.getByRole('button', { name: 'Appliquer la règle' }).click();
+  const history = page.getByRole('group', { name: 'Historique' });
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(minimum).toHaveValue('3');
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(minimum).toHaveValue('2');
+
+  await rules.getByRole('button', { name: 'Calculs', exact: true }).click();
+  await rules.getByRole('button', { name: 'Nouveau calcul' }).click();
+  await rules.getByRole('textbox', { name: 'Nom du calcul' }).fill('montant');
+  await rules.getByRole('textbox', { name: 'Expression SurveyJS' }).fill(expression);
+  await rules.getByRole('checkbox', { name: 'Inclure dans les réponses' }).check();
+  await rules.getByRole('button', { name: 'Appliquer le calcul' }).click();
+
+  await page.getByRole('tab', { name: 'Concepteur', exact: true }).click();
+  await page.getByRole('button', { name: 'Nombre de places', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Texte d’aide', exact: true }).fill(help);
+  await page.getByRole('tab', { name: 'Traductions', exact: true }).click();
+  const translations = page.getByRole('tabpanel', { name: 'Traductions', exact: true });
+  await translations.getByRole('combobox', { name: 'Langue à modifier' }).selectOption('en');
+  await translations.getByRole('combobox', { name: 'Contenu à traduire' }).selectOption('/elements/nom/places');
+  await translations.getByRole('textbox', { name: 'Texte d’aide', exact: true }).fill(helpEnglish);
+
+  await page.getByRole('tab', { name: 'Thème', exact: true }).click();
+  const theme = page.getByRole('tabpanel', { name: 'Thème', exact: true });
+  await theme.locator('input[type="file"]').setInputFiles(themeFixture);
+  const primary = theme.getByRole('textbox', { name: 'Couleur principale' });
+  await expect(primary).toHaveValue('#7c3aed');
+  await primary.fill(color);
+  await theme.getByRole('button', { name: 'Appliquer les réglages' }).click();
+  await expect(page.getByText('Brouillon enregistré', { exact: true })).toBeVisible();
+  await verifyAdvancedReleasePreview(page);
+
+  const downloading = page.waitForEvent('download');
+  await theme.getByRole('button', { name: 'Exporter le thème' }).click();
+  const themePath = testInfo.outputPath('theme.json');
+  await (await downloading).saveAs(themePath);
+  expectedTheme.cssVariables['--sjs2-color-project-brand-600'] = color;
+  expect(JSON.parse(await readFile(themePath, 'utf8'))).toEqual(expectedTheme);
+
+  expected.pages[1].elements[1].visibleIf = "{format} = 'groupe' and {places} >= 2";
+  expected.calculatedValues = [{ name: 'montant', expression, includeIntoResult: true }];
+  expected.pages[0].elements[2].description = { default: help, en: helpEnglish };
+  expected.formesquisseTheme = expectedTheme;
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition).toEqual(expected);
+
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await confirmImport(imported, path);
+    await imported.getByRole('tab', { name: 'Thème', exact: true }).click();
+    const importedTheme = imported.getByRole('tabpanel', { name: 'Thème', exact: true });
+    const importedPrimary = importedTheme.getByRole('textbox', { name: 'Couleur principale' });
+    await expect(importedPrimary).toHaveValue(color);
+    await importedTheme.getByRole('button', { name: 'Réinitialiser le thème' }).click();
+    await expect(importedPrimary).toBeEmpty();
+    await importedTheme.locator('input[type="file"]').setInputFiles(themePath);
+    await expect(importedPrimary).toHaveValue(color);
+    await verifyAdvancedReleasePreview(imported);
     expect((await exportForm(imported, testInfo)).definition).toEqual(expected);
   } finally {
     await imported.close();

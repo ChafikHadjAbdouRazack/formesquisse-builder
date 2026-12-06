@@ -9,8 +9,10 @@ La colonne **Préservé** décrit le contenu du JSON exporté après l’import 
 | Élément SurveyJS | Éditable | Préservé dans le JSON | Rendu dans l’aperçu |
 | --- | --- | --- | --- |
 | Structure `pages` ou `elements` à la racine et alias `questions` | Pages et éléments des pages ou des panneaux statiques. | La forme d’origine et l’ordre sont conservés lors d’une édition de libellé. Ajouter une page à un document avec liste à la racine le convertit en `pages`. | Navigation multipage ou page unique. |
+| Document SurveyJS dans l’onglet **JSON** | Modification directe avec diagnostics de syntaxe et de structure avant application au brouillon. L’application du JSON forme une action d’historique. | Les propriétés supplémentaires restent dans le document tant qu’elles figurent dans le JSON appliqué. | Après application, l’aperçu utilise le document courant et les types disponibles dans la Form Library. |
 | Texte, texte long, nombre et date | Nom, libellé simple, aide, obligation. Lignes et limite de saisie du texte long, bornes statiques du nombre et de la date. | Oui, y compris les réglages importés tels que `placeholder` et les bornes calculées. | Champs et réglages natifs de la Form Library. |
 | Choix unique, choix multiple et liste déroulante | Ajout, suppression et libellé simple des options statiques compatibles. Leur valeur technique sert aux réponses et aux conditions. | Les valeurs gardent leur type et les objets d’option gardent leurs propriétés supplémentaires. | Choix natifs de la Form Library. |
+| Champ Oui/Non `boolean` ou type ajouté par l’application | Insertion par un modèle de champ quand le type est autorisé et reconnu par le moteur. Les réglages propres à un type sans éditeur de propriétés s’effectuent dans le modèle ou l’onglet **JSON**. | Le champ inséré est enregistré avec sa définition et son nom technique généré. Le type et ses réglages importés restent dans le document. | Le Oui/Non renvoie une valeur booléenne. Un type externe nécessite son enregistrement SurveyJS dans l’application. [Configuration de l’intégrateur](../README.md#configuration-de-lintégrateur) |
 | Notation `rating` | Format, bornes et pas d’une échelle générée, libellés des extrémités. | Les échelles personnalisées et les propriétés historiques restent accessibles dans l’onglet JSON. | Valeur de la note sélectionnée. |
 | Classement `ranking` | Options statiques, classement complet ou partiel, disposition des listes du classement partiel. | Valeurs des options, traductions, limites et propriétés supplémentaires. | Tableau des valeurs dans l’ordre choisi. |
 | Sélection d’images `imagepicker` | Options statiques avec libellé et adresse, choix simple ou multiple, visibilité des libellés et ajustement des images. | Valeurs des options, adresses et libellés localisés, dimensions et propriétés supplémentaires. | Choix identifié par son libellé. La réponse est une valeur ou un tableau de valeurs. |
@@ -40,6 +42,8 @@ Les types de cellules proposés pour les colonnes sont les cases à cocher, les 
 
 Modifiez les textes déjà localisés dans **Traductions**. Les réponses d’essai restent dans l’aperçu. La soumission, les redirections et le cookie de fin de formulaire y sont désactivés. [Expressions et textes dynamiques SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic) · [Traductions SurveyJS](https://surveyjs.io/form-library/documentation/survey-localization)
 
+La langue, la page affichée, le profil d’écran et l’orientation de l’**Aperçu** sont des réglages de la session de test. Les options de l’application hôte, dont la palette, les modèles de champs et la lecture seule, sont fournies à l’éditeur via `configuration`. Elles restent dans l’application.
+
 ## Fichiers de référence
 
 | Fichier | Ce qu’il couvre |
@@ -49,6 +53,7 @@ Modifiez les textes déjà localisés dans **Traductions**. Les réponses d’es
 | [Réglages supplémentaires](exemples/proprietes-supplementaires.json) | Métadonnées, choix mixtes, HTML et expression composée sur un champ texte. |
 | [Préférences de contact](exemples/questions-a-la-racine.json) | Liste `questions` à la racine, choix localisés et type externe conservé dans l’export. |
 | [Inscription à un atelier](exemples/inscription-atelier.json) | Métadonnées, validateur, matrice, groupe répétable et montant calculé avec une règle composée. |
+| [Inscription à un atelier · Livraison avancée](exemples/inscription-atelier-livraison.json) | Formulaire bilingue avec matrice, panneau répétable et métadonnées. Sert à vérifier l’édition d’une règle, l’ajout d’un calcul, la traduction et l’échange du thème depuis l’archive React. |
 | [Coordonnées de livraison](exemples/coordonnees-en-panneaux.json) | Panneaux imbriqués, déplacement d’un champ, disposition côte à côte et condition préservée après réimport. |
 | [Préparer le prochain atelier](exemples/champs-enrichis.json) | Notation, classement, images intégrées au JSON, groupe de zones de texte et valeurs des réponses après validation. |
 | [Évaluer un atelier](exemples/matrices.json) | Grille de satisfaction, cases à cocher par ligne, liste de matériel répétable et récapitulatif des réponses d’essai. |
@@ -60,8 +65,13 @@ Modifiez les textes déjà localisés dans **Traductions**. Les réponses d’es
 | [Thème de l’atelier](exemples/theme-atelier.json) | Thème indépendant à importer dans **Thème**, avec des couleurs, une police et un espacement personnalisés. |
 | [Inscription à l’atelier](exemples/traductions-atelier.json) | Français d’ouverture, profil à traduire, message obligatoire et page conditionnelle pour vérifier le changement de langue et l’aller-retour CSV. |
 | [Dossier d’inscription](exemples/fichiers-signature.json) | Taille et nombre de fichiers limités, signature JPEG effaçable et réglages de stockage par l’application hôte. |
+| [Configuration de l’intégrateur](exemples/configuration-integrateur.json) | Modèles de champs, stockage du document par l’hôte et aperçu interactif en lecture seule. |
 
 ## Validation avant fusion
+
+Pour la validation de livraison, rejouez les deux parcours dans l’application React qui installe l’archive npm. [Guide de validation de l’archive](validation-livraison.md)
+
+### Contrôler la conservation du JSON
 
 1. Lancez la démo locale. Utilisez une fenêtre privée pour partir d’un brouillon vide. Cliquez sur **Importer le JSON**, choisissez `inscription-atelier.json`, puis **Remplacer le brouillon**. [Démarrer la démo](../README.md#démarrage) · [Fichier à importer](exemples/inscription-atelier.json)
 2. Ouvrez **Aperçu**. Sur **Inscription**, saisissez « A » dans **Nom du contact**, choisissez **Individuelle**, puis cliquez sur **Suivant**. Le message « Saisissez au moins deux caractères. » apparaît. Remplacez le nom par « Amina Dossou », puis cliquez de nouveau sur **Suivant**. Sur **Préférences**, la matrice affiche notamment « Démonstration » et « Intéressé ». Avec **Précédent**, rejouez les combinaisons suivantes.

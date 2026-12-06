@@ -1,0 +1,44 @@
+# Valider l’archive React avant fusion
+
+Téléchargez **paquet-npm** depuis l’exécution réussie de la CI de la PR et extrayez le fichier `formesquisse-builder-0.1.0.tgz`. Utilisez l’archive de ce même commit pour les deux parcours.
+
+Depuis la racine du dépôt, sur la branche de la PR, préparez une application React propre avec Node.js 24. Remplacez le chemin de l’archive par son chemin absolu.
+
+```sh
+archive="/chemin/vers/formesquisse-builder-0.1.0.tgz"
+application="$(mktemp -d)"
+cp -R examples/react/src "$application/"
+cp examples/react/index.html examples/react/package.json examples/react/tsconfig.json examples/react/vite.config.ts "$application/"
+cd "$application"
+npm install "$archive"
+npm run build
+npm exec -- vite preview
+```
+
+Ouvrez l’adresse affichée par Vite dans une fenêtre privée. Laissez **Limiter l’éditeur** et **Lecture seule** décochés.
+
+## Inscription à un atelier
+
+1. Dans l’exemple React, choisissez **Importer le JSON**, puis **Remplacer le brouillon**. [Formulaire avancé](exemples/inscription-atelier-livraison.json)
+2. Dans **Règles**, sélectionnez la condition d’affichage de **Participants du groupe**. Remplacez la valeur du deuxième critère `3` par `2`, puis cliquez sur **Appliquer la règle**. **Annuler** doit ramener le seuil à `3`. **Rétablir** doit le remettre à `2`.
+3. Ouvrez **Règles → Calculs → Nouveau calcul**. Nommez le calcul `montant`, saisissez `iif({format} = 'groupe', {places} * 25, 25)`, cochez **Inclure dans les réponses**, puis cliquez sur **Appliquer le calcul**. Dans **Concepteur → Inscription → Nombre de places**, renseignez **Texte d’aide** avec `Montant total de {montant} €`. Dans **Traductions**, choisissez **Anglais (en)** et **Inscription › Nombre de places (places)**. Renseignez le texte d’aide anglais avec `Total amount €{montant}`.
+4. Dans **Thème**, importez le thème de l’atelier, remplacez **Couleur principale** par `#0f766e`, puis cliquez sur **Appliquer les réglages**. [Thème de départ](exemples/theme-atelier.json)
+5. Ouvrez **Aperçu → Mobile**, puis choisissez **Anglais (en)**. Remplissez **Nom du contact**, qui utilise son libellé de repli. Après avoir modifié le nombre de places, quittez le champ pour mettre à jour le montant. Vérifiez le montant, puis cliquez sur **Next**. Sur **Preferences**, le fond du bouton **Complete** prend la nouvelle couleur. Revenez à la page précédente avec **Previous** pour changer de type d’inscription.
+
+   | Choix | Montant affiché | Attendu sur la page **Preferences** |
+   | --- | --- | --- |
+   | **Individual** | **Total amount €25** | La matrice **Workshop preferences** est visible et le panneau de participants est masqué. |
+   | **As a group**, **Number of seats** à `2` | **Total amount €50** | La matrice et un champ **Participant name** apparaissent. Cliquez sur **Add a participant** pour saisir un deuxième nom. |
+
+   Dans le parcours groupe, choisissez **Interested** pour **Demonstration** et ouvrez **Réponses de test**. Vérifiez `montant: 50`, `choix_ateliers.demo: "oui"` et les deux noms sous `participants`.
+6. Revenez dans l’éditeur. Téléchargez le thème avec **Exporter le thème**, puis le formulaire avec **Exporter le JSON**. Dans le JSON du formulaire, vérifiez que `referenceExterne` contient toujours `{"catalogue":"ateliers","version":2}` et que les réponses d’essai ont été écartées.
+7. Réimportez le formulaire exporté dans une nouvelle session. Vérifiez que la couleur est présente dans **Thème**, puis cliquez sur **Réinitialiser le thème** et importez séparément le fichier `theme.json` téléchargé. Rejouez les deux parcours et retrouvez les mêmes montants, libellés, champs et couleur.
+
+## Demande de devis du MVP
+
+1. Importez l’ancien JSON dans la même application indépendante. Dans **Aperçu → Mobile**, choisissez **Particulier** et cliquez sur **Suivant** en laissant **Nom complet** vide. La page **Coordonnées** doit rester affichée et signaler la réponse obligatoire. [Formulaire Demande de devis](exemples/demande-de-devis.json)
+2. Renseignez le nom. Avec **Particulier**, **Précisez votre activité** est masqué sur la deuxième page. Revenez en arrière, sélectionnez **Entreprise** et vérifiez que le champ apparaît.
+3. Revenez à l’éditeur, sélectionnez **Projet** et changez le **Titre de la page** en « Votre projet ». Attendez **Brouillon enregistré**, puis actualisez. Le nouveau titre est toujours présent.
+4. Exportez le formulaire puis réimportez-le. Retrouvez les deux pages, l’obligation de renseigner le nom et les deux branches de la condition.
+
+La validation de la PR repose sur les deux parcours avec l’archive de la CI réussie. Le choix de la date de publication npm intervient après la validation de cette livraison. [Étapes de publication](../README.md#publication)

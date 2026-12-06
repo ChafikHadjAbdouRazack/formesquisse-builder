@@ -1,0 +1,77 @@
+{
+  "locale": "fr",
+  "formesquisseLocales": ["fr", "en"],
+  "title": { "default": "Inscription à un atelier", "en": "Workshop registration" },
+  "showQuestionNumbers": "off",
+  "referenceExterne": { "catalogue": "ateliers", "version": 2 },
+  "pages": [
+    {
+      "name": "inscription",
+      "title": { "default": "Inscription", "en": "Registration" },
+      "elements": [
+        {
+          "type": "text",
+          "name": "contact",
+          "title": "Nom du contact",
+          "isRequired": true
+        },
+        {
+          "type": "radiogroup",
+          "name": "format",
+          "title": { "default": "Type d’inscription", "en": "Registration type" },
+          "isRequired": true,
+          "choices": [
+            { "value": "individuel", "text": { "default": "Individuelle", "en": "Individual" } },
+            { "value": "groupe", "text": { "default": "En groupe", "en": "As a group" } }
+          ]
+        },
+        {
+          "type": "text",
+          "inputType": "number",
+          "name": "places",
+          "title": { "default": "Nombre de places", "en": "Number of seats" },
+          "min": 1,
+          "max": 4,
+          "defaultValue": 1
+        }
+      ]
+    },
+    {
+      "name": "preferences",
+      "title": { "default": "Préférences", "en": "Preferences" },
+      "elements": [
+        {
+          "type": "matrix",
+          "name": "choix_ateliers",
+          "title": { "default": "Choix d’ateliers", "en": "Workshop preferences" },
+          "columns": [
+            { "value": "oui", "text": { "default": "Intéressé", "en": "Interested" } },
+            { "value": "non", "text": { "default": "Sans préférence", "en": "No preference" } }
+          ],
+          "rows": [
+            { "value": "demo", "text": { "default": "Démonstration", "en": "Demonstration" } },
+            { "value": "pratique", "text": { "default": "Exercice pratique", "en": "Practice session" } }
+          ]
+        },
+        {
+          "type": "paneldynamic",
+          "name": "participants",
+          "title": { "default": "Participants du groupe", "en": "Group participants" },
+          "visibleIf": "{format} = 'groupe' and {places} >= 3",
+          "panelCount": 1,
+          "minPanelCount": 1,
+          "maxPanelCount": 4,
+          "panelAddText": { "default": "Ajouter un participant", "en": "Add a participant" },
+          "templateElements": [
+            {
+              "type": "text",
+              "name": "nom",
+              "title": { "default": "Nom du participant", "en": "Participant name" },
+              "referenceExterne": { "champ": "participant" }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
