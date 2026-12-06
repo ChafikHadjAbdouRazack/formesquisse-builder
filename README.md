@@ -51,6 +51,22 @@ Le formulaire de référence [Préparer le prochain atelier](docs/exemples/champ
 
 Les images utilisent le libellé d’option comme texte alternatif et comme nom accessible du choix. L’adresse peut référencer un fichier servi par l’application hôte ou une image intégrée au JSON, comme dans l’exemple. Les zones de texte gardent leur nom technique lors des changements de libellé. [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
 
+## Vérifier les matrices
+
+Dans **Types de questions**, ajoutez les trois matrices, puis configurez-les dans **Propriétés**.
+
+| Variante | Réglages à essayer |
+| --- | --- |
+| Matrice à choix unique | Renommez les lignes « Accueil » et « Contenu ». Utilisez les colonnes « Satisfait » et « À améliorer ». Dans **Aperçu**, choisissez les deux valeurs à la suite sur une ligne. Seul le dernier choix doit rester coché. |
+| Matrice à choix multiple | Utilisez deux lignes fixes. Choisissez **Cases à cocher** dans une colonne, ajoutez des options et sélectionnez-les ensemble en aperçu. Choisissez **Texte sur une ligne** dans l’autre colonne. Les colonnes de choix utilisent les **Options communes** lorsqu’elles n’ont aucune option propre. |
+| Matrice à lignes dynamiques | Nommez les colonnes « Article » et « Quantité ». Réglez la saisie de « Quantité » sur **Nombre**. Fixez à 1 le nombre minimal et initial de lignes, puis à 2 le maximum. En aperçu, ajoutez une deuxième ligne et retirez-la. |
+
+Pour comparer les réponses, importez [Évaluer un atelier](docs/exemples/matrices.json). Dans **Aperçu**, marquez l’accueil **Satisfait** et le contenu **À améliorer**, puis cochez **Sur place** et **En ligne** sur **Démonstration**. Saisissez « Micro » et `2`, ajoutez une ligne avec « Projecteur », puis retirez cette ligne. Le bouton d’ajout disparaît à deux lignes et le bouton de retrait disparaît à une ligne.
+
+Cliquez sur **Terminer**. Le récapitulatif affiche `satisfait`, `ameliorer`, `sur_place,en_ligne`, « Micro », la quantité `2` et une seule ligne de matériel. Revenez au concepteur et renommez « Accueil » en « Qualité de l’accueil ». Vérifiez **Annuler** puis **Rétablir**, exportez et réimportez le JSON dans une session neuve. Rejouez le parcours avec le nouveau libellé. Les réponses d’essai doivent être identiques.
+
+Les réponses s’appuient sur les valeurs techniques des lignes et des options ainsi que sur les noms techniques des colonnes. Modifier un libellé conserve ces valeurs et ces noms. [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
+
 ## Déplacer une question entre deux pages
 
 1. Après avoir ajouté **Nom complet** puis **Statut** sur **Page 1**, cliquez sur **Modifier la page** et saisissez « Coordonnées » dans **Titre de la page**. Ajoutez une page et nommez-la « Projet ».

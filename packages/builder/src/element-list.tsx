@@ -131,6 +131,9 @@ function QuestionSummary({ question }: { question: Question }) {
     ranking: 'Classer les options',
     imagepicker: 'Choisir parmi les images',
     multipletext: 'Renseigner plusieurs zones',
+    matrix: 'Choisir une réponse par ligne',
+    matrixdropdown: 'Renseigner les cellules des lignes fixes',
+    matrixdynamic: 'Renseigner et ajouter des lignes',
   };
 
   return <span className="fq-question-input" data-type={type} aria-hidden="true">{placeholders[type]}</span>;

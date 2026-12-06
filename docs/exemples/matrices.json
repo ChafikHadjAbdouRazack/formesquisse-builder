@@ -1,0 +1,66 @@
+{
+  "title": "Évaluer un atelier",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "calculatedValues": [
+    { "name": "satisfaction_accueil", "expression": "{satisfaction.accueil}" },
+    { "name": "satisfaction_contenu", "expression": "{satisfaction.contenu}" },
+    { "name": "formats_demonstration", "expression": "{formats.demonstration.modalites}" },
+    { "name": "total_materiel", "expression": "countInArray({materiel}, 'article')" }
+  ],
+  "completedHtml": "<h3>Réponses d’essai</h3><p>Satisfaction pour l’accueil {satisfaction_accueil}</p><p>Satisfaction pour le contenu {satisfaction_contenu}</p><p>Formats pour la démonstration {formats_demonstration}</p><p>Matériel conservé {materiel[0].article}, quantité {materiel[0].quantite}</p><p>Lignes de matériel {total_materiel}</p>",
+  "elements": [
+    {
+      "type": "matrix",
+      "name": "satisfaction",
+      "title": "Votre satisfaction",
+      "rows": [
+        { "value": "accueil", "text": "Accueil", "referenceExterne": "ACC" },
+        { "value": "contenu", "text": "Contenu" }
+      ],
+      "columns": [
+        { "value": "satisfait", "text": "Satisfait" },
+        { "value": "ameliorer", "text": "À améliorer" }
+      ]
+    },
+    {
+      "type": "matrixdropdown",
+      "name": "formats",
+      "title": "Formats à proposer",
+      "rows": [
+        { "value": "demonstration", "text": "Démonstration" },
+        { "value": "exercice", "text": "Exercice pratique" }
+      ],
+      "cellType": "checkbox",
+      "choices": [
+        { "value": "sur_place", "text": "Sur place" },
+        { "value": "en_ligne", "text": "En ligne" }
+      ],
+      "columns": [
+        { "name": "modalites", "title": "Modalités" },
+        { "name": "precision", "title": "Précision", "cellType": "text", "enableIf": "{row.modalites} notempty" }
+      ]
+    },
+    {
+      "type": "matrixdynamic",
+      "name": "materiel",
+      "title": "Matériel à prévoir",
+      "cellType": "text",
+      "rowCount": 1,
+      "minRowCount": 1,
+      "maxRowCount": 2,
+      "addRowText": "Ajouter du matériel",
+      "removeRowText": "Retirer le matériel",
+      "columns": [
+        { "name": "article", "title": "Article" },
+        {
+          "name": "quantite",
+          "title": "Quantité",
+          "inputType": "number",
+          "min": 1,
+          "referenceExterne": "QTE"
+        }
+      ]
+    }
+  ]
+}

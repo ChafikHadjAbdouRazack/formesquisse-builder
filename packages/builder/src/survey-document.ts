@@ -1,4 +1,7 @@
-import { getChoiceValue, getSurveyText, isChoiceQuestion, isEditableQuestion, isSurveyObject } from './question-types.js';
+import {
+  getChoiceValue, getSurveyText, isChoiceQuestion, isEditableChoiceList, isEditableQuestion, isMatrixQuestion, isSurveyObject,
+} from './question-types.js';
+import type { MatrixQuestion } from './question-types.js';
 import type { SurveyElement, SurveyObject } from './question-types.js';
 
 export interface ElementEntry {
@@ -61,13 +64,25 @@ export function getElementNames({ name, valueName }: SurveyElement): string[] {
   return [name, valueName].filter((value): value is string => typeof value === 'string' && value.length > 0);
 }
 
+function getMatrixMemberValues(question: MatrixQuestion) {
+  const rows = question.type === 'matrixdynamic' ? [] : question.rows?.map(getChoiceValue) ?? [];
+  if (question.type === 'matrix') return [...rows, ...(question.columns?.map(getChoiceValue) ?? [])];
+
+  const choices = [question.choices, ...(question.columns?.map((column) => column.choices) ?? [])]
+    .flatMap((items) => isEditableChoiceList(items) ? items?.map(getChoiceValue) ?? [] : []);
+  return [...rows, ...(question.columns?.map(({ name }) => name.trim()) ?? []), ...choices];
+}
+
 export function createElementEntry(id: number, definition: SurveyElement): ElementEntry {
   let nextOptionNumber = 1;
   if (isEditableQuestion(definition)) {
     const isTextGroup = definition.type === 'multipletext';
+    const isMatrix = isMatrixQuestion(definition);
     const values = isTextGroup ? definition.items?.map(({ name }) => name)
-      : isChoiceQuestion(definition) ? definition.choices?.map(getChoiceValue) : undefined;
-    const generatedName = isTextGroup ? /^champ_(\d{1,9})$/i : /^option_(\d{1,9})$/;
+      : isChoiceQuestion(definition) ? definition.choices?.map(getChoiceValue)
+      : isMatrix ? getMatrixMemberValues(definition) : undefined;
+    const generatedName = isTextGroup ? /^champ_(\d{1,9})$/i
+      : isMatrix ? /^(?:option|ligne|colonne)_(\d{1,12})$/i : /^option_(\d{1,9})$/;
 
     for (const value of values ?? []) {
       const number = generatedName.exec(String(value))?.[1];

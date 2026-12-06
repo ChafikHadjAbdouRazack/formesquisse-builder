@@ -22,6 +22,7 @@ test.each([
   'demande-de-rappel',
   'coordonnees-en-panneaux',
   'champs-enrichis',
+  'matrices',
 ])('exports %s without losing any SurveyJS properties', (name) => {
   const json = example(name);
   const exported = JSON.stringify(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)));
@@ -87,6 +88,67 @@ test('preserves custom scales and distinguishes references to separate text item
   const preserved = inspectPreservedExpressions(draft, conditions);
   assert.deepEqual(getAffectedPreservedExpressions(preserved, [contact.definition], { itemName: 'ville' }), ['Quartier (visibleIf)']);
   assert.deepEqual(getAffectedPreservedExpressions(preserved, [contact.definition], { itemName: 'CHAMP_9' }), []);
+});
+
+test('keeps SurveyJS matrix answer shapes and row limits through a JSON round trip', () => {
+  const types = ['matrix', 'matrixdropdown', 'matrixdynamic'];
+  assert(types.map((type) => createQuestion(type, type)).every(isEditableQuestion));
+  const draft = parseSurveyDocument(example('matrices'));
+  assert.deepEqual(describeSurveyDocument(draft), { pages: 1, elements: 3, readOnly: 0 });
+  const schema = toSurveySchema(draft);
+  const exported = JSON.stringify(schema);
+  for (const definition of [schema, toSurveySchema(parseSurveyDocument(exported))]) {
+    const survey = new Model(definition);
+    const [satisfaction, formats, supplies] = survey.getAllQuestions();
+    assert.deepEqual(survey.getAllQuestions().map((question) => question.getType()), types);
+    satisfaction.value = { accueil: 'satisfait', contenu: 'ameliorer' };
+    const demonstration = formats.visibleRows[0];
+    assert.equal(demonstration.getQuestionByColumnName('precision').isReadOnly, true);
+    demonstration.getQuestionByColumnName('modalites').value = ['sur_place', 'en_ligne'];
+    assert.equal(demonstration.getQuestionByColumnName('precision').isReadOnly, false);
+
+    assert.equal(supplies.rowCount, 1);
+    assert.equal(supplies.canRemoveRows, false);
+    const first = supplies.visibleRows[0];
+    first.getQuestionByColumnName('article').value = 'Micro';
+    const quantity = first.getQuestionByColumnName('quantite');
+    assert.equal(quantity.inputType, 'number');
+    quantity.value = 2;
+    supplies.addRow();
+    supplies.visibleRows[1].getQuestionByColumnName('article').value = 'Projecteur';
+    assert.equal(supplies.canAddRow, false);
+    assert.equal(survey.data.materiel[1].article, 'Projecteur');
+    supplies.removeRow(1);
+
+    assert.deepEqual(survey.data, {
+      satisfaction: { accueil: 'satisfait', contenu: 'ameliorer' },
+      formats: { demonstration: { modalites: ['sur_place', 'en_ligne'] } },
+      materiel: [{ article: 'Micro', quantite: 2 }],
+    });
+    assert.match(survey.processedCompletedHtml, /Lignes de matériel 1/);
+    survey.dispose();
+  }
+});
+
+test('preserves imported matrix definitions and detects a reference to a column in its row', () => {
+  const draft = parseSurveyDocument(JSON.stringify({
+    elements: [
+      { type: 'matrix', name: 'ancien', rows: [1, { value: '1' }], columns: [true, false] },
+      { type: 'matrixdropdown', name: 'matrice', columns: [
+        { name: 'COLONNE_3', choices: [{ value: 'option_19', text: { fr: 'Oui' }, identifiant: 'OUI' }] },
+        { name: 'detail', cellType: 'expression', expression: '{row.COLONNE_3}' },
+      ] },
+    ],
+  }));
+  const [oldMatrix, matrix] = draft.pages[0].elements;
+  assert.equal(isEditableQuestion(oldMatrix.definition), false);
+  assert.equal(isEditableQuestion(matrix.definition), true);
+  assert.equal(matrix.nextOptionNumber, 20);
+  const expressions = inspectPreservedExpressions(draft, new Map());
+  assert.deepEqual(getAffectedPreservedExpressions(expressions, [matrix.definition], { columnName: 'colonne_3' }), [
+    'matrice (columns[2].expression)',
+  ]);
+  assert.deepEqual(getAffectedPreservedExpressions(expressions, [matrix.definition], { columnName: 'detail' }), []);
 });
 
 test('renders localized choices from the questions alias and preserves an unregistered element', () => {

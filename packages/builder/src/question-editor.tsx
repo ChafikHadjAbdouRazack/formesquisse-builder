@@ -9,15 +9,16 @@ import type { EditorSelection, HistoryDirection } from './draft-history.js';
 import { ElementList } from './element-list.js';
 import { ElementActions, ElementLayout, PanelProperties } from './element-settings.js';
 import { FormPreview } from './form-preview.js';
+import { MatrixSettings } from './matrix-settings.js';
 import {
   canReferenceName, createVisibilityExpression, getAffectedConditions, getConditionOperators, getConditionQuestions, inspectQuestionConditions,
 } from './question-conditions.js';
 import { PreservedProperties, QuestionProperties } from './question-fields.js';
 import {
   createChoice, createQuestion, createTextItem, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion,
-  isEditableQuestion, isEditableText, questionTypes,
+  isEditableQuestion, isEditableText, isMatrixQuestion, questionTypes,
 } from './question-types.js';
-import type { Choice, Question, QuestionType, SurveyElement, SurveyObject, TextItem } from './question-types.js';
+import type { Choice, MatrixQuestion, Question, QuestionType, SurveyElement, SurveyObject, TextItem } from './question-types.js';
 import {
   SurveyImportError, createElementEntry, describeSurveyDocument, emptyDraft, getElementNames, getPageTitle,
   isPanel, parseSurveyDocument, toSurveySchema,
@@ -519,6 +520,26 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     });
   }
 
+  function removeMatrixMember(next: MatrixQuestion, label: string, restoreFocus: () => void, columnName?: string) {
+    if (!editableQuestion) return;
+
+    const preserved = getAffectedPreservedExpressions(preservedExpressions, [editableQuestion], { columnName });
+    if (preserved.length) {
+      setPendingChange({
+        title: `Supprimer « ${label} » ?`,
+        label: 'Supprimer',
+        affected: [],
+        preserved,
+        destructive: true,
+        confirm: () => updateElement(next),
+      });
+      return;
+    }
+
+    updateElement(next);
+    restoreFocus();
+  }
+
   function duplicateQuestion() {
     if (!selected || !editableQuestion) return;
     const { id, name } = nextElementIdentity('question');
@@ -809,7 +830,17 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                   onRemoveChoice={removeChoice}
                   onAddTextItem={addTextItem}
                   onRemoveTextItem={removeTextItem}
-                />
+                >
+                  {isMatrixQuestion(editableQuestion) && (
+                    <MatrixSettings
+                      question={editableQuestion}
+                      nextOptionNumber={selected.entry.nextOptionNumber}
+                      onChange={updateElement}
+                      onAdd={(next) => updateElement(next, false, selected.entry.nextOptionNumber + 1)}
+                      onRemove={removeMatrixMember}
+                    />
+                  )}
+                </QuestionProperties>
               ) : (
                 <p className="fq-editor-hint">Cet élément est en lecture seule. Sa configuration est conservée à l’export.</p>
               )}
