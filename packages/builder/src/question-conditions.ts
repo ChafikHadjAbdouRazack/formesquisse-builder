@@ -37,7 +37,8 @@ export function getConditionOperators(question: Question): readonly ConditionOpe
   if (question.type === 'text' || question.type === 'comment') {
     return ['equal', 'notequal', 'contains', 'notcontains'];
   }
-  return ['equal', 'notequal'];
+  if (question.type === 'radiogroup' || question.type === 'dropdown') return ['equal', 'notequal'];
+  return [];
 }
 
 function questionReference(name: string) {

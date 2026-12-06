@@ -11,6 +11,10 @@ La colonne **Préservé** décrit le contenu du JSON exporté après l’import 
 | Structure `pages` ou `elements` à la racine et alias `questions` | Pages et éléments des pages ou des panneaux statiques. | La forme d’origine et l’ordre sont conservés lors d’une édition de libellé. Ajouter une page à un document avec liste à la racine le convertit en `pages`. | Navigation multipage ou page unique. |
 | Texte, texte long, nombre et date | Nom, libellé simple, aide, obligation. Lignes et longueur du texte long, bornes du nombre et de la date. | Oui, y compris les réglages importés tels que `placeholder`. | Champs et réglages natifs de la Form Library. |
 | Choix unique, choix multiple et liste déroulante | Ajout, suppression et libellé simple des options statiques compatibles. Leur valeur technique sert aux réponses et aux conditions. | Les valeurs gardent leur type et les objets d’option gardent leurs propriétés supplémentaires. | Choix natifs de la Form Library. |
+| Notation `rating` | Format, bornes et pas d’une échelle générée, libellés des extrémités. | Les échelles personnalisées et les propriétés historiques restent accessibles dans l’onglet JSON. | Valeur de la note sélectionnée. |
+| Classement `ranking` | Options statiques, classement complet ou partiel, disposition des listes du classement partiel. | Valeurs des options, traductions, limites et propriétés supplémentaires. | Tableau des valeurs dans l’ordre choisi. |
+| Sélection d’images `imagepicker` | Options statiques avec libellé et adresse, choix simple ou multiple, visibilité des libellés et ajustement des images. | Valeurs des options, adresses et libellés localisés, dimensions et propriétés supplémentaires. | Choix identifié par son libellé. La réponse est une valeur ou un tableau de valeurs. |
+| Groupe de zones de texte `multipletext` | Ajout et suppression des zones, libellé, type de saisie, texte indicatif, obligation et nombre de colonnes. | Noms des zones servant de clés, titres localisés, validations et propriétés supplémentaires. | Objet avec les réponses indexées par nom de zone. |
 | `visibleIf` simple sur une question | Comparaison avec une question source compatible. | Oui. | La visibilité suit la réponse de la question source. |
 | `visibleIf` composé et `calculatedValues` | Lecture seule pour les expressions composées et les calculs. Le libellé d’une question prise en charge reste modifiable. | Expressions et références conservées. | Les conditions à plusieurs critères et le montant réévalué ont été vérifiés avec « Inscription à un atelier ». |
 | Validations et réglages avancés importés | Les réglages exposés sont éditables. `validators` reste en lecture seule. | Oui, y compris le message personnalisé. | Le validateur de longueur et son message ont été vérifiés en parcourant le formulaire. |
@@ -20,6 +24,8 @@ La colonne **Préservé** décrit le contenu du JSON exporté après l’import 
 | Métadonnées inconnues, par exemple `referenceExterne`, ou type d’élément non enregistré | Lecture seule. L’éditeur affiche une carte pour un type non pris en charge. | Le JSON exporté contient les métadonnées et le bloc complet. | Le moteur ignore les métadonnées et les types qu’il ne reconnaît pas. |
 
 L’import contrôle la syntaxe, la présence d’une liste d’éléments ou de pages et les noms en double parmi les éléments de page et des panneaux statiques. L’aperçu dépend des fonctionnalités enregistrées dans le moteur. Les exemples couvrent des formulaires autonomes. Les sources de choix distantes, les intégrations personnalisées, la signature et le stockage de fichiers restent à vérifier.
+
+Les champs enrichis peuvent recevoir une condition d’affichage. Les expressions importées qui utilisent leurs réponses restent disponibles dans l’onglet JSON. [Notation](https://surveyjs.io/form-library/documentation/api-reference/rating-scale-question-model) · [Classement](https://surveyjs.io/form-library/documentation/api-reference/ranking-question-model) · [Sélection d’images](https://surveyjs.io/form-library/examples/image-picker-question/documentation) · [Zones de texte](https://surveyjs.io/form-library/documentation/api-reference/multipletextitemmodel)
 
 Dans le MVP, **Modifier le titre** remplace par une chaîne l’objet de traductions du titre du formulaire si le titre change. La gestion des langues est prévue dans la PR 22. Les réponses d’essai restent dans l’aperçu. La soumission, les redirections et le cookie de fin de formulaire y sont désactivés. [Expressions et textes dynamiques SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic) · [Traductions SurveyJS](https://surveyjs.io/form-library/documentation/survey-localization)
 
@@ -33,6 +39,7 @@ Dans le MVP, **Modifier le titre** remplace par une chaîne l’objet de traduct
 | [Préférences de contact](exemples/questions-a-la-racine.json) | Liste `questions` à la racine, choix localisés et type externe conservé dans l’export. |
 | [Inscription à un atelier](exemples/inscription-atelier.json) | Métadonnées, validateur, matrice, groupe répétable et montant calculé avec une règle composée. |
 | [Coordonnées de livraison](exemples/coordonnees-en-panneaux.json) | Panneaux imbriqués, déplacement d’un champ, disposition côte à côte et condition préservée après réimport. |
+| [Préparer le prochain atelier](exemples/champs-enrichis.json) | Notation, classement, images intégrées au JSON, groupe de zones de texte et valeurs des réponses après validation. |
 
 ## Validation avant fusion
 

@@ -46,7 +46,7 @@ export function ConditionSettings({ question, condition, sources, onChange }: {
           <code className="fq-condition-expression">{question.visibleIf}</code>
         </>
       ) : sources.length === 0 ? (
-        <p className="fq-editor-hint">Ajoutez une autre question pour créer une condition.</p>
+        <p className="fq-editor-hint">Ajoutez une question source compatible pour créer une condition.</p>
       ) : (
         <>
           <label>
@@ -146,6 +146,7 @@ function ConditionValue({ source, value, errorId, onChange }: {
   if (source.type === 'comment') {
     return <textarea {...field} rows={2} onChange={(event) => onChange(event.target.value)} />;
   }
+  if (source.type !== 'text') return null;
   return (
     <input
       {...field}

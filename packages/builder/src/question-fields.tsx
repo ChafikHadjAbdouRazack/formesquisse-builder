@@ -1,13 +1,14 @@
 import { useId, useRef, useState } from 'react';
+import { ImagePickerSettings, MultipleTextSettings, RankingSettings, RatingSettings } from './enriched-question-settings.js';
 import { canReferenceName } from './question-conditions.js';
 import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
 import {
   getPreservedQuestionProperties, getSurveyText, isChoiceQuestion, isEditableText, isRangeQuestion,
 } from './question-types.js';
-import type { Choice, Question } from './question-types.js';
+import type { Choice, Question, TextItem } from './question-types.js';
 
 export function QuestionProperties({
-  question, isNameUsed, requiresRenameConfirmation, onChange, onRename, onAddChoice, onRemoveChoice,
+  question, isNameUsed, requiresRenameConfirmation, onChange, onRename, onAddChoice, onRemoveChoice, onAddTextItem, onRemoveTextItem,
 }: {
   question: Question;
   isNameUsed: (name: string) => boolean;
@@ -16,6 +17,8 @@ export function QuestionProperties({
   onRename: (name: string, onFinish: (confirmed: boolean) => void) => void;
   onAddChoice: () => void;
   onRemoveChoice: (choice: Choice, restoreFocus: () => void) => void;
+  onAddTextItem: () => void;
+  onRemoveTextItem: (item: TextItem, restoreFocus: () => void) => void;
 }) {
   const nameErrorId = useId();
   const nameField = useRef<HTMLInputElement>(null);
@@ -111,6 +114,12 @@ export function QuestionProperties({
       </label>
       {question.type === 'comment' && <CommentSettings question={question} onChange={updateInput} />}
       {isRangeQuestion(question) && <RangeSettings question={question} onChange={updateInput} />}
+      {question.type === 'rating' && <RatingSettings question={question} onChange={onChange} />}
+      {question.type === 'ranking' && <RankingSettings question={question} onChange={onChange} />}
+      {question.type === 'imagepicker' && <ImagePickerSettings question={question} onChange={onChange} />}
+      {question.type === 'multipletext' && (
+        <MultipleTextSettings question={question} onChange={onChange} onAdd={onAddTextItem} onRemove={onRemoveTextItem} />
+      )}
       {isChoiceQuestion(question) && (
         <ChoiceSettings question={question} onChange={updateInput} onAddChoice={onAddChoice} onRemoveChoice={onRemoveChoice} />
       )}

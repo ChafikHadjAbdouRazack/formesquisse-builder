@@ -10,14 +10,14 @@ import { ElementList } from './element-list.js';
 import { ElementActions, ElementLayout, PanelProperties } from './element-settings.js';
 import { FormPreview } from './form-preview.js';
 import {
-  canReferenceName, createVisibilityExpression, getAffectedConditions, getConditionQuestions, inspectQuestionConditions,
+  canReferenceName, createVisibilityExpression, getAffectedConditions, getConditionOperators, getConditionQuestions, inspectQuestionConditions,
 } from './question-conditions.js';
 import { PreservedProperties, QuestionProperties } from './question-fields.js';
 import {
-  createChoice, createQuestion, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion,
+  createChoice, createQuestion, createTextItem, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion,
   isEditableQuestion, isEditableText, questionTypes,
 } from './question-types.js';
-import type { Choice, Question, QuestionType, SurveyElement, SurveyObject } from './question-types.js';
+import type { Choice, Question, QuestionType, SurveyElement, SurveyObject, TextItem } from './question-types.js';
 import {
   SurveyImportError, createElementEntry, describeSurveyDocument, emptyDraft, getElementNames, getPageTitle,
   isPanel, parseSurveyDocument, toSurveySchema,
@@ -420,12 +420,12 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     insertElement(panel, insertInto);
   }
 
-  function updateElement(definition: SurveyElement, fromInput = false, nextChoiceNumber?: number) {
+  function updateElement(definition: SurveyElement, fromInput = false, nextOptionNumber?: number) {
     if (!selected) return;
     const { entry, parent } = selected;
     setPages(mapSurveyContainers(pages, (container) => container === parent.container
       ? container.elements.map((current) => current === entry
-        ? { ...entry, definition, nextChoiceNumber: nextChoiceNumber ?? entry.nextChoiceNumber }
+        ? { ...entry, definition, nextOptionNumber: nextOptionNumber ?? entry.nextOptionNumber }
         : current)
       : container.elements), { fromInput });
   }
@@ -455,9 +455,38 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
 
   function addChoice() {
     if (!selected || !editableQuestion || !isChoiceQuestion(editableQuestion)) return;
-    const { nextChoiceNumber } = selected.entry;
-    const choices = [...(editableQuestion.choices ?? []), createChoice(nextChoiceNumber)];
-    updateElement({ ...editableQuestion, choices }, false, nextChoiceNumber + 1);
+    const { nextOptionNumber } = selected.entry;
+    const choices = [...(editableQuestion.choices ?? []), createChoice(nextOptionNumber)];
+    updateElement({ ...editableQuestion, choices }, false, nextOptionNumber + 1);
+  }
+
+  function addTextItem() {
+    if (!selected || editableQuestion?.type !== 'multipletext') return;
+    const { nextOptionNumber } = selected.entry;
+    const items = [...(editableQuestion.items ?? []), createTextItem(nextOptionNumber)];
+    updateElement({ ...editableQuestion, items }, false, nextOptionNumber + 1);
+  }
+
+  function removeTextItem(item: TextItem, restoreFocus: () => void) {
+    if (editableQuestion?.type !== 'multipletext') return;
+    const confirm = () => {
+      updateElement({ ...editableQuestion, items: editableQuestion.items?.filter((current) => current !== item) });
+      restoreFocus();
+    };
+    const preserved = getAffectedPreservedExpressions(preservedExpressions, [editableQuestion], { itemName: item.name });
+    if (preserved.length) {
+      setPendingChange({
+        title: `Supprimer « ${getSurveyText(item.title) || item.name} » ?`,
+        affected: [],
+        preserved,
+        label: 'Supprimer la zone de texte',
+        destructive: true,
+        confirm,
+      });
+      return;
+    }
+
+    confirm();
   }
 
   function removeChoice(choice: Choice, restoreFocus: () => void) {
@@ -571,7 +600,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
 
   function getConditionSources(target: Question): ConditionSource[] {
     return elements.flatMap(({ entry: { definition }, parent }) => {
-      if (!isEditableQuestion(definition) || definition === target) return [];
+      if (!isEditableQuestion(definition) || definition === target || !getConditionOperators(definition).length) return [];
       let unavailable: string | undefined;
       if (getConditionQuestions(definition, conditions).includes(target)) {
         unavailable = 'créerait un cycle';
@@ -778,6 +807,8 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                   onRename={renameQuestion}
                   onAddChoice={addChoice}
                   onRemoveChoice={removeChoice}
+                  onAddTextItem={addTextItem}
+                  onRemoveTextItem={removeTextItem}
                 />
               ) : (
                 <p className="fq-editor-hint">Cet élément est en lecture seule. Sa configuration est conservée à l’export.</p>

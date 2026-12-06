@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { Model } from 'survey-core';
 import 'survey-core/i18n/french';
-import { inspectQuestionConditions } from '../dist/question-conditions.js';
+import { getConditionOperators, inspectQuestionConditions } from '../dist/question-conditions.js';
+import { canEditRatingScale, createQuestion, isEditableQuestion } from '../dist/question-types.js';
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions } from '../dist/survey-expressions.js';
 import { getElementRows, getSurveyLayout, moveSurveyElement } from '../dist/survey-layout.js';
@@ -20,10 +21,72 @@ test.each([
   'inscription-atelier',
   'demande-de-rappel',
   'coordonnees-en-panneaux',
+  'champs-enrichis',
 ])('exports %s without losing any SurveyJS properties', (name) => {
   const json = example(name);
   const exported = JSON.stringify(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)));
   assert.deepEqual(JSON.parse(exported), JSON.parse(json));
+});
+
+test('creates enriched questions and keeps their native SurveyJS answer values through export and import', () => {
+  const types = ['rating', 'ranking', 'imagepicker', 'multipletext'];
+  const defaults = types.map((type) => createQuestion(type, type));
+  assert(defaults.every(isEditableQuestion));
+  assert(defaults.every((question) => getConditionOperators(question).length === 0));
+  const created = new Model({ elements: defaults });
+  assert.deepEqual(created.getAllQuestions().map((question) => question.getType()), types);
+  assert.equal(created.getQuestionByName('imagepicker').showLabel, true);
+  assert.deepEqual(created.getQuestionByName('multipletext').items.map(({ name }) => name), ['champ_1', 'champ_2']);
+  created.dispose();
+
+  const draft = parseSurveyDocument(example('champs-enrichis'));
+  assert.deepEqual(describeSurveyDocument(draft), { pages: 1, elements: 4, readOnly: 0 });
+  const schema = toSurveySchema(draft);
+  const reimported = toSurveySchema(parseSurveyDocument(JSON.stringify(schema)));
+  for (const definition of [schema, reimported]) {
+    const survey = new Model(definition);
+    const rating = survey.getQuestionByName('note');
+    assert.equal(rating.rateType, 'stars');
+    rating.selectItem(rating.visibleRateValues.find(({ value }) => value === 6));
+    survey.getQuestionByName('priorites').value = ['echange', 'pratique', 'questions'];
+    const images = survey.getQuestionByName('carnets');
+    assert.deepEqual(images.choices.map(({ text }) => text), ['Bleu ardoise', 'Vert forêt']);
+    images.value = ['ardoise', 'foret'];
+    const contact = survey.getQuestionByName('contact');
+    contact.items[0].value = 'Cotonou';
+    contact.items[1].value = 'atelier@example.test';
+    assert.equal(contact.items[1].inputType, 'email');
+    assert.equal(contact.items[1].isRequired, true);
+    assert.deepEqual(survey.data, {
+      note: 6, priorites: ['echange', 'pratique', 'questions'], carnets: ['ardoise', 'foret'],
+      contact: { ville: 'Cotonou', courriel: 'atelier@example.test' },
+    });
+    assert.match(survey.processedCompletedHtml, /Ordre echange,pratique,questions.*Carnets ardoise,foret/);
+    survey.dispose();
+  }
+});
+
+test('preserves custom scales and distinguishes references to separate text items', () => {
+  const schema = {
+    elements: [
+      { type: 'rating', name: 'note', rateValues: [{ value: 2, text: { fr: 'Quelques progrès' }, source: 'atelier' }, 7] },
+      { type: 'multipletext', name: 'contact', valueName: 'reponse', items: [
+        { name: 'ville', title: { fr: 'Ville' }, placeholder: { fr: 'Exemple Cotonou' } },
+        { name: 'CHAMP_9', title: 'Téléphone', inputType: 'tel', referenceExterne: 'TEL' },
+      ] },
+      { type: 'text', name: 'quartier', title: 'Quartier', visibleIf: "{reponse.ville} = 'Cotonou'" },
+    ],
+  };
+  const draft = parseSurveyDocument(JSON.stringify(schema));
+  const [rating, contact, district] = draft.pages[0].elements;
+  assert(isEditableQuestion(rating.definition));
+  assert.equal(canEditRatingScale(rating.definition), false);
+  assert.equal(contact.nextOptionNumber, 10);
+  assert.deepEqual(toSurveySchema(draft), schema);
+  const conditions = inspectQuestionConditions([rating.definition, contact.definition, district.definition]);
+  const preserved = inspectPreservedExpressions(draft, conditions);
+  assert.deepEqual(getAffectedPreservedExpressions(preserved, [contact.definition], { itemName: 'ville' }), ['Quartier (visibleIf)']);
+  assert.deepEqual(getAffectedPreservedExpressions(preserved, [contact.definition], { itemName: 'CHAMP_9' }), []);
 });
 
 test('renders localized choices from the questions alias and preserves an unregistered element', () => {
@@ -127,7 +190,7 @@ test('renders the row order and keeps the moved question name and condition afte
 test('starts generating imported option values after the existing ones', () => {
   const json = { elements: [{ type: 'dropdown', name: 'statut', choices: [1, 'option_4', { value: 'option_8' }] }] };
   const draft = parseSurveyDocument(JSON.stringify(json));
-  assert.equal(draft.pages[0].elements[0].nextChoiceNumber, 9);
+  assert.equal(draft.pages[0].elements[0].nextOptionNumber, 9);
 });
 
 test('keeps the required field and both branches of the cross-page condition after reimport', () => {
