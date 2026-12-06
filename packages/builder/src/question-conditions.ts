@@ -1,7 +1,7 @@
 import { BinaryOperand, ConditionsParser, Const, Variable } from 'survey-core';
 import type { Operand } from 'survey-core';
 import { getChoiceValue, isChoiceQuestion, isEditableQuestion, isRangeQuestion } from './question-types.js';
-import type { Question, SurveyElement } from './question-types.js';
+import type { Question, SurveyElement, SurveyObject } from './question-types.js';
 
 export const conditionOperators = {
   equal: { label: 'est égal à', symbol: '=' },
@@ -23,7 +23,7 @@ export const questionConditionLabels = {
 } as const;
 
 export type QuestionConditionProperty = keyof typeof questionConditionLabels;
-const questionConditionProperties = Object.keys(questionConditionLabels) as QuestionConditionProperty[];
+export const questionConditionProperties = Object.keys(questionConditionLabels) as QuestionConditionProperty[];
 
 export interface EditableCondition {
   source: Question;
@@ -32,13 +32,24 @@ export interface EditableCondition {
   localToPanel?: boolean;
 }
 
+export interface ConditionGroup {
+  operator: 'and' | 'or';
+  children: ComposedCondition[];
+}
+
+export type ComposedCondition = EditableCondition | ConditionGroup;
+
 export interface QuestionCondition {
+  expression: unknown;
+  references: string[];
   sources: SurveyElement[];
-  editable?: EditableCondition;
+  missingReferences: string[];
+  invalidSyntax: boolean;
+  editable?: ComposedCondition;
 }
 
 export type ConditionsByProperty = Partial<Record<QuestionConditionProperty, QuestionCondition>>;
-export type QuestionConditions = ReadonlyMap<SurveyElement, ConditionsByProperty>;
+export type QuestionConditions = ReadonlyMap<SurveyObject, ConditionsByProperty>;
 
 export function getConditionOperators(question: Question): readonly ConditionOperator[] {
   if (question.type === 'checkbox') return ['contains', 'notcontains'];
@@ -90,17 +101,46 @@ export function createConditionExpression({ source, operator, value, localToPane
   }
 }
 
-function readEditableCondition(operand: Operand | undefined, byName: ReadonlyMap<string, SurveyElement>, localToPanel: boolean) {
+export function createRuleExpression(rule: ComposedCondition, rename?: { from: SurveyElement; to: Question }): string | undefined {
+  if (!('children' in rule)) {
+    return createConditionExpression(rename?.from === rule.source ? { ...rule, source: rename.to } : rule);
+  }
+
+  const expressions: string[] = [];
+  for (const child of rule.children) {
+    const expression = createRuleExpression(child, rename);
+    if (!expression) return;
+    expressions.push('children' in child ? '(' + expression + ')' : expression);
+  }
+  return expressions.length ? expressions.join(' ' + rule.operator + ' ') : undefined;
+}
+
+function readEditableCondition(operand: Operand, byName: ReadonlyMap<string, SurveyElement>): ComposedCondition | undefined {
   if (!(operand instanceof BinaryOperand)) return;
+
+  if (operand.operator === 'and' || operand.operator === 'or') {
+    const children: ComposedCondition[] = [];
+    for (const part of [operand.leftOperand, operand.rightOperand] as Operand[]) {
+      const child = readEditableCondition(part, byName);
+      if (!child) return;
+      if ('children' in child && child.operator === operand.operator) children.push(...child.children);
+      else children.push(child);
+    }
+    return { operator: operand.operator, children };
+  }
 
   const left: unknown = operand.leftOperand;
   const right: unknown = operand.rightOperand;
   if (!(left instanceof Variable) || !(right instanceof Const) || right instanceof Variable) return;
   if (left.toString() !== questionReference(left.variable) || !Object.hasOwn(conditionOperators, operand.operator)) return;
 
-  const source = byName.get(left.variable.toLowerCase());
+  const reference = left.variable.toLowerCase();
+  const source = byName.get(reference);
   const value: unknown = right.evaluate();
   if (!source || !isEditableQuestion(source) || source.valueName && source.valueName !== source.name) return;
+  const sourceName = source.name.toLowerCase();
+  const localToPanel = reference === 'panel.' + sourceName;
+  if (!localToPanel && reference !== sourceName) return;
   if (isChoiceQuestion(source)) {
     if (!source.choices?.some((choice) => getChoiceValue(choice) === value)) return;
   } else {
@@ -113,52 +153,56 @@ function readEditableCondition(operand: Operand | undefined, byName: ReadonlyMap
   if (createConditionExpression(condition)) return condition;
 }
 
-export function getExpressionReferences(expression: string, operand = new ConditionsParser().parseExpression(expression)) {
+export function getExpressionReferences(expression: string, operand: Operand | null = new ConditionsParser().parseExpression(expression)) {
   const references: string[] = [];
   if (operand) operand.setVariables(references);
   else for (const [, reference] of expression.matchAll(/\{([^{}]+)\}/g)) references.push(reference);
-  return references.map((reference) => reference.toLowerCase());
+  return [...new Set(references.map((reference) => reference.toLowerCase()))];
 }
 
-function getReferencedQuestions(references: string[], byName: ReadonlyMap<string, SurveyElement>) {
-  const sources = new Set<SurveyElement>();
-  for (let name of references) {
+function getReferencedQuestion(name: string, byName: ReadonlyMap<string, SurveyElement>) {
+  while (name) {
+    const source = byName.get(name);
+    if (source) return source;
     // A reference can point at a whole answer or at a member of it.
-    while (name) {
-      const source = byName.get(name);
-      if (source) {
-        sources.add(source);
-        break;
-      }
-      const memberIndex = Math.max(name.lastIndexOf('.'), name.lastIndexOf('['));
-      if (memberIndex < 0) break;
-      name = name.slice(0, memberIndex);
-    }
+    const memberIndex = Math.max(name.lastIndexOf('.'), name.lastIndexOf('['));
+    if (memberIndex < 0) return;
+    name = name.slice(0, memberIndex);
   }
-  return [...sources];
 }
 
-export function inspectQuestionConditions(questions: SurveyElement[], localToPanel = false): QuestionConditions {
-  const byName = new Map<string, SurveyElement>();
-  const prefix = localToPanel ? 'panel.' : '';
-  for (const question of questions) if (question.name) byName.set(`${prefix}${question.name.toLowerCase()}`, question);
-  const conditions = new Map<SurveyElement, ConditionsByProperty>();
+export function inspectConditions(
+  target: SurveyObject, byName: ReadonlyMap<string, SurveyElement>,
+  { editable, knownReferences }: { editable: boolean; knownReferences: ReadonlySet<string> },
+): ConditionsByProperty {
+  const conditions: ConditionsByProperty = {};
   const parser = new ConditionsParser();
 
-  for (const question of questions) {
-    const byProperty: ConditionsByProperty = {};
-    for (const property of questionConditionProperties) {
-      const expression = question[property];
-      if (typeof expression !== 'string' || !expression) continue;
+  for (const property of questionConditionProperties) {
+    const expression = target[property];
+    if (expression === undefined || expression === '') continue;
 
-      const operand = parser.parseExpression(expression);
-      const sources = getReferencedQuestions(getExpressionReferences(expression, operand), byName);
-      const editable = isEditableQuestion(question) ? readEditableCondition(operand, byName, localToPanel) : undefined;
-      byProperty[property] = { sources, editable: editable?.source === question ? undefined : editable };
+    const operand = typeof expression === 'string' ? parser.parseExpression(expression) : undefined;
+    const references = typeof expression === 'string' ? getExpressionReferences(expression, operand ?? null) : [];
+    const sources = new Set<SurveyElement>();
+    const missingReferences: string[] = [];
+
+    for (const reference of references) {
+      const source = getReferencedQuestion(reference, byName);
+      if (source) sources.add(source);
+      else if (!knownReferences.has(reference)) missingReferences.push(reference);
     }
-    if (Object.keys(byProperty).length) conditions.set(question, byProperty);
+    const referencedQuestions = [...sources];
+    conditions[property] = {
+      expression,
+      references,
+      sources: referencedQuestions,
+      missingReferences: operand ? missingReferences : [],
+      invalidSyntax: !operand,
+      editable: editable && operand && !referencedQuestions.some((source) => source === target)
+        ? readEditableCondition(operand, byName) : undefined,
+    };
   }
-
   return conditions;
 }
 
@@ -182,7 +226,7 @@ export function getAffectedConditions(
   sources: SurveyElement[],
   { removingQuestions = false, choiceValue }: { removingQuestions?: boolean; choiceValue?: string } = {},
 ) {
-  const changed = new Set(sources);
+  const changed = new Set<SurveyObject>(sources);
 
   return [...conditions].flatMap(([target, byProperty]) => {
     if (removingQuestions && changed.has(target)) return [];
@@ -190,8 +234,13 @@ export function getAffectedConditions(
       const condition = byProperty[property];
       if (!condition?.sources.some((source) => changed.has(source))) return [];
       const { editable } = condition;
-      if (choiceValue !== undefined && editable && editable.value !== choiceValue) return [];
+      if (choiceValue !== undefined && editable && !usesChoice(editable, changed, choiceValue)) return [];
       return [{ target, property, editable }];
     });
   });
+}
+
+function usesChoice(rule: ComposedCondition, sources: ReadonlySet<SurveyObject>, choiceValue: string): boolean {
+  if ('children' in rule) return rule.children.some((child) => usesChoice(child, sources, choiceValue));
+  return sources.has(rule.source) && rule.value === choiceValue;
 }

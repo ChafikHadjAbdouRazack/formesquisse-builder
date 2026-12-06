@@ -55,6 +55,7 @@
 
 .fq-editor-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   margin-block-end: 1rem;
   border-block-end: 1px solid var(--fq-line);
@@ -692,6 +693,109 @@
   overflow-wrap: anywhere;
 }
 
+.fq-rules-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.65fr);
+  align-items: start;
+  gap: 1.125rem;
+}
+
+.fq-rules-list {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fq-rules-list li {
+  padding: 0.625rem;
+  border: 1px solid var(--fq-line);
+  border-radius: 0.625rem;
+  overflow-wrap: anywhere;
+}
+
+.fq-rules-list li:has([aria-pressed='true']) {
+  border-color: var(--fq-accent);
+  background: var(--fq-tint);
+}
+
+.fq-rule-selection {
+  display: grid;
+  gap: 0.125rem;
+  width: 100%;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fq-rule-selection:hover strong,
+.fq-rule-selection[aria-pressed='true'] strong {
+  color: var(--fq-accent);
+}
+
+.fq-rule-selection span,
+.fq-rule-references {
+  color: var(--fq-muted);
+  font-size: 0.8125rem;
+}
+
+.fq-rule-references {
+  margin: 0.375rem 0.25rem 0.125rem;
+}
+
+.fq-rule-controls,
+.fq-rule-comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 0.625rem;
+}
+
+.fq-rule-comparison {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr);
+}
+
+.fq-rule-comparison p {
+  grid-column: 1 / -1;
+}
+
+.fq-rule-group,
+.fq-rule-criterion {
+  min-width: 0;
+  margin: 0;
+  padding: 0.625rem;
+  border: 1px solid var(--fq-line);
+  border-radius: 0.5rem;
+}
+
+.fq-rule-group .fq-rule-group {
+  border-inline-start: 2px solid var(--fq-accent);
+}
+
+.fq-rule-group legend {
+  padding-inline: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.fq-rule-criterion > button {
+  margin-block-start: 0.5rem;
+}
+
+.fq-rule-expression {
+  display: block;
+  padding: 0.625rem;
+  border-radius: 0.5rem;
+  background: var(--fq-tint);
+  overflow-wrap: anywhere;
+}
+
 .fq-advanced-validations {
   margin-block-start: 1rem;
   padding-block-start: 0.75rem;
@@ -827,7 +931,8 @@
 }
 
 @container (max-width: 51rem) {
-  .fq-editor-layout {
+  .fq-editor-layout,
+  .fq-rules-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -856,5 +961,12 @@
 
   .fq-editor-palette {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.75rem), 1fr));
+  }
+}
+
+@container (max-width: 33rem) {
+  .fq-rule-controls,
+  .fq-rule-comparison {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

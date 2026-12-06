@@ -1,0 +1,63 @@
+{
+  "locale": "fr",
+  "title": "Inscription à une visite",
+  "showQuestionNumbers": "off",
+  "pages": [
+    {
+      "name": "inscription",
+      "title": "Inscription",
+      "elements": [
+        {
+          "type": "radiogroup",
+          "name": "profil",
+          "title": "Profil",
+          "choices": [
+            { "value": "individuel", "text": "Individuel" },
+            { "value": "groupe", "text": "Groupe" }
+          ]
+        },
+        {
+          "type": "text",
+          "name": "participants",
+          "title": "Nombre de participants",
+          "inputType": "number",
+          "min": 1
+        },
+        {
+          "type": "radiogroup",
+          "name": "invitation",
+          "title": "Avez-vous une invitation ?",
+          "choices": [
+            { "value": "oui", "text": "Oui" },
+            { "value": "non", "text": "Non" }
+          ]
+        },
+        {
+          "type": "panel",
+          "name": "coordonnees",
+          "title": "Coordonnées",
+          "elements": [
+            {
+              "type": "text",
+              "name": "organisation",
+              "title": "Nom de l’organisation",
+              "referenceExterne": "VISITE_ORGANISATION"
+            },
+            {
+              "type": "comment",
+              "name": "remarques",
+              "title": "Remarques",
+              "enableIf": "{participants} >= 3 and {invitation} = 'oui'"
+            },
+            {
+              "type": "text",
+              "name": "accompagnateur",
+              "title": "Nom de l’accompagnateur",
+              "visibleIf": "{participants} + 1 > 5"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

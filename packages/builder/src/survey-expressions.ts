@@ -1,10 +1,11 @@
-import { getExpressionReferences, inspectQuestionConditions } from './question-conditions.js';
+import { getBuiltInVariableNames } from 'survey-core';
+import { getExpressionReferences, inspectConditions } from './question-conditions.js';
 import type { ConditionsByProperty, QuestionConditionProperty, QuestionConditions } from './question-conditions.js';
-import { getQuestionTitle, isSurveyObject } from './question-types.js';
-import type { SurveyElement } from './question-types.js';
-import { getElementNames, getPageTitle, isDynamicPanel } from './survey-document.js';
+import { getQuestionTitle, isEditableQuestion, isSurveyObject } from './question-types.js';
+import type { SurveyElement, SurveyObject } from './question-types.js';
+import { getElementNames, getPageTitle, isDynamicPanel, isPanel } from './survey-document.js';
 import type { Page, PanelEntry, SurveyDraft } from './survey-document.js';
-import { getSurveyLayout } from './survey-layout.js';
+import { getContainerPath, getSurveyLayout } from './survey-layout.js';
 import type { ElementLocation } from './survey-layout.js';
 
 interface ExpressionContext {
@@ -18,19 +19,81 @@ interface PreservedExpression extends ExpressionContext {
   references: string[];
 }
 
-export function inspectSurveyConditions(elements: ElementLocation[]) {
-  const scopes = new Map<PanelEntry | undefined, SurveyElement[]>();
-  const conditions = new Map<SurveyElement, ConditionsByProperty>();
+export interface SurveyRuleTarget {
+  id: string;
+  definition: SurveyObject;
+  kind: 'page' | 'panel' | 'question';
+  title: string;
+  parentPath?: string;
+  template?: PanelEntry;
+  editable: boolean;
+}
+
+export function inspectSurveyConditions(draft: SurveyDraft, elements: ElementLocation[]) {
+  const scopes = new Map<PanelEntry | undefined, Map<string, SurveyElement>>([[undefined, new Map()]]);
+  for (const { entry, parent: { templates } } of elements) {
+    if (isPanel(entry) && !isDynamicPanel(entry)) continue;
+    const template = templates.at(-1);
+    const byName = scopes.get(template) ?? new Map<string, SurveyElement>();
+    if (!scopes.has(template)) scopes.set(template, byName);
+    for (const name of getElementNames(entry.definition)) byName.set(name.toLowerCase(), entry.definition);
+  }
+
+  const knownReferences = new Set(getBuiltInVariableNames());
+  const { calculatedValues } = draft.properties;
+  if (Array.isArray(calculatedValues)) {
+    for (const value of calculatedValues) {
+      if (isSurveyObject(value) && typeof value.name === 'string') knownReferences.add(value.name.toLowerCase());
+    }
+  }
+
+  const global = scopes.get(undefined)!;
+  const contexts = new Map<PanelEntry | undefined, { byName: ReadonlyMap<string, SurveyElement>; knownReferences: ReadonlySet<string> }>();
+  contexts.set(undefined, { byName: global, knownReferences });
+  const targets: SurveyRuleTarget[] = [];
+  const conditions = new Map<SurveyObject, ConditionsByProperty>();
+
+  function add(target: SurveyRuleTarget, templates: PanelEntry[] = []) {
+    let context = contexts.get(target.template);
+    if (!context) {
+      const byName = new Map(global);
+      const contextualReferences = new Set([...knownReferences, 'panelindex', 'panel', 'parentpanel', 'prevpanel', 'nextpanel']);
+      for (const [name, question] of scopes.get(target.template) ?? []) {
+        byName.set('panel.' + name, question);
+        contextualReferences.add('prevpanel.' + name);
+        contextualReferences.add('nextpanel.' + name);
+      }
+      const parent = templates.at(-2);
+      if (parent) for (const name of scopes.get(parent)?.keys() ?? []) contextualReferences.add('parentpanel.' + name);
+      context = { byName, knownReferences: contextualReferences };
+      contexts.set(target.template, context);
+    }
+    const rules = inspectConditions(target.definition, context.byName, {
+      editable: target.editable, knownReferences: context.knownReferences,
+    });
+    targets.push(target);
+    if (Object.keys(rules).length) conditions.set(target.definition, rules);
+  }
+
+  for (const page of draft.pages) {
+    if (draft.singlePage && draft.pages.length === 1 && Object.keys(page.properties).length === 0) continue;
+    const title = getPageTitle(page);
+    add({ id: 'page-' + page.id, definition: page.properties, kind: 'page', title, editable: true });
+  }
   for (const { entry, parent } of elements) {
-    const template = parent.templates.at(-1);
-    const questions = scopes.get(template) ?? [];
-    if (!scopes.has(template)) scopes.set(template, questions);
-    questions.push(entry.definition);
+    const { definition } = entry;
+    const title = getQuestionTitle(definition);
+    add({
+      id: 'element-' + entry.id,
+      definition,
+      kind: isPanel(entry) ? 'panel' : 'question',
+      title,
+      parentPath: getContainerPath(parent),
+      template: parent.templates.at(-1),
+      editable: isPanel(entry) || isEditableQuestion(definition),
+    }, parent.templates);
   }
-  for (const [template, questions] of scopes) {
-    for (const [element, condition] of inspectQuestionConditions(questions, Boolean(template))) conditions.set(element, condition);
-  }
-  return conditions;
+  return { conditions, targets };
 }
 
 const templateTextProperties = new Set(['templateTitle', 'templateTabTitle', 'templateDescription']);
@@ -50,7 +113,8 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
     } else if (isSurveyObject(value)) {
       for (const [key, child] of Object.entries(value)) {
         const property = path ? `${path}.${key}` : key;
-        if (!path && context.element && conditions.get(context.element)?.[key as QuestionConditionProperty]?.editable) continue;
+        const owner = context.element ?? context.page?.properties;
+        if (!path && owner && conditions.get(owner)?.[key as QuestionConditionProperty]?.editable) continue;
         if (typeof child === 'string' && (key === 'expression' || /(?:If|Expression)$/.test(key))) {
           add(label, property, getExpressionReferences(child), context);
         } else {

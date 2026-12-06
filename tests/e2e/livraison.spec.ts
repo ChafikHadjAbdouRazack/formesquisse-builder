@@ -600,9 +600,119 @@ test('applique les validations avancées et conserve leurs règles après export
   }
 });
 
+test('crée une règle ET/OU, vérifie ses branches et retient le renommage après réimport', async ({ page, browser }, testInfo) => {
+  const fixture = 'docs/exemples/regles-composees.json';
+  const expected = JSON.parse(await readFile(fixture, 'utf8'));
+  await page.goto(demo);
+  await confirmImport(page, fixture);
+  await page.getByRole('tab', { name: 'Règles', exact: true }).click();
+
+  const rules = page.getByRole('tabpanel', { name: 'Règles', exact: true });
+  await rules.getByLabel('Cible de la règle').selectOption({ label: 'Question · Nom de l’organisation · Inscription › Coordonnées' });
+  await rules.getByLabel('Effet').selectOption({ label: 'Afficher' });
+  const apply = rules.getByRole('button', { name: 'Appliquer la règle' });
+  const criteria = rules.getByRole('group', { name: 'Critères de la règle', exact: true });
+  const minimum = criteria.getByRole('group', { name: 'Critère 1', exact: true });
+  await minimum.getByLabel('Question source').selectOption('participants');
+  await minimum.getByLabel('Opérateur').selectOption('greaterorequal');
+  await minimum.getByLabel('Valeur').fill('3');
+  await criteria.getByRole('button', { name: 'Ajouter un groupe' }).click();
+  await expect(apply).toBeDisabled();
+
+  const group = criteria.getByRole('group', { name: 'Groupe', exact: true });
+  await group.getByLabel('Correspondance').selectOption('or');
+  const profile = group.getByRole('group', { name: 'Critère 1', exact: true });
+  await profile.getByLabel('Question source').selectOption('profil');
+  await profile.getByLabel('Valeur').selectOption('groupe');
+  const invitation = group.getByRole('group', { name: 'Critère 2', exact: true });
+  await invitation.getByLabel('Question source').selectOption('invitation');
+  await invitation.getByLabel('Valeur').selectOption('oui');
+  await apply.click();
+
+  const rule = rules.getByRole('button', { name: /Condition d’affichage.*Nom de l’organisation/ });
+  const history = page.getByRole('group', { name: 'Historique' });
+  await expect(rule).toBeVisible();
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(rule).toHaveCount(0);
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(rule).toBeVisible();
+
+  await verifyVisitPreview(page);
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await page.getByRole('button', { name: 'Profil', exact: true }).click();
+  await page.getByLabel('Nom technique').fill('profil_visite');
+  await page.getByRole('button', { name: 'Vérifier le renommage' }).click();
+  const rename = page.getByRole('dialog', { name: 'Renommer « Profil » ?' });
+  await expect(rename.getByText('Nom de l’organisation')).toBeVisible();
+  await rename.getByRole('button', { name: 'Renommer la question' }).click();
+  await page.getByRole('tab', { name: 'Règles', exact: true }).click();
+  await expect(rules.getByText('{participants}, {profil_visite}, {invitation}', { exact: true })).toBeVisible();
+
+  const { path, definition } = await exportForm(page, testInfo);
+  expected.pages[0].elements[0].name = 'profil_visite';
+  expected.pages[0].elements[3].elements[0].visibleIf = "{participants} >= 3 and ({profil_visite} = 'groupe' or {invitation} = 'oui')";
+  expect(definition).toEqual(expected);
+
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await confirmImport(imported, path);
+    await verifyVisitPreview(imported);
+    await imported.setViewportSize({ width: 320, height: 900 });
+    await imported.getByRole('tab', { name: 'Règles', exact: true }).click();
+    await imported.getByRole('button', { name: /Condition d’affichage.*Nom de l’organisation/ }).click();
+    await expect(imported.getByRole('group', { name: 'Groupe', exact: true })).toBeVisible();
+    await expect.poll(() => imported.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  } finally {
+    await imported.close();
+  }
+});
+
+async function verifyVisitPreview(page: Page) {
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const participants = preview.getByRole('spinbutton', { name: 'Nombre de participants' });
+  const organisation = preview.getByRole('textbox', { name: 'Nom de l’organisation' });
+  const notes = preview.getByRole('textbox', { name: 'Remarques' });
+  await preview.getByText('Individuel', { exact: true }).click();
+  await participants.fill('3');
+  await preview.getByText('Non', { exact: true }).click();
+  await expect(organisation).toBeHidden();
+  await expect(notes).not.toBeEditable();
+  await preview.getByText('Groupe', { exact: true }).click();
+  await expect(organisation).toBeVisible();
+  await participants.fill('2');
+  await preview.getByText('Oui', { exact: true }).click();
+  await expect(organisation).toBeHidden();
+  await participants.fill('3');
+  await preview.getByText('Individuel', { exact: true }).click();
+  await expect(organisation).toBeVisible();
+  await expect(notes).toBeEditable();
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+}
+
+test('signale les expressions invalides et les références introuvables dans Règles', async ({ page }, testInfo) => {
+  await page.goto(demo);
+  const fixture = JSON.parse(await readFile('docs/exemples/regles-composees.json', 'utf8'));
+  const [organisation, notes] = fixture.pages[0].elements[3].elements;
+  organisation.visibleIf = '{profil} =';
+  notes.enableIf = "{ancien_profil} = 'groupe'";
+  await page.getByRole('tab', { name: 'JSON', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Document SurveyJS' }).fill(JSON.stringify(fixture));
+  await page.getByRole('button', { name: 'Appliquer le JSON' }).click();
+  await page.getByRole('tab', { name: 'Règles', exact: true }).click();
+  await expect(page.getByText('Expression SurveyJS invalide.')).toBeVisible();
+  await expect(page.getByText('Référence introuvable dans le formulaire « ancien_profil ».')).toBeVisible();
+  await page.getByRole('button', { name: /Condition de modification.*Remarques/ }).click();
+  await page.getByRole('button', { name: 'Modifier dans JSON' }).click();
+  await expect(page.getByRole('tab', { name: 'JSON', exact: true })).toBeFocused();
+  expect((await exportForm(page, testInfo)).definition).toEqual(fixture);
+});
+
 test('valide le JSON avant de l’appliquer et restaure le brouillon en une annulation', async ({ page, browser }, testInfo) => {
   await page.goto(demo);
   const designer = page.getByRole('tab', { name: 'Concepteur' });
+  const rules = page.getByRole('tab', { name: 'Règles', exact: true });
   const json = page.getByRole('tab', { name: 'JSON', exact: true });
   const panel = page.getByRole('tabpanel', { name: 'JSON', exact: true });
   const source = panel.getByRole('textbox', { name: 'Document SurveyJS' });
@@ -611,6 +721,8 @@ test('valide le JSON avant de l’appliquer et restaure le brouillon en une annu
   const redo = page.getByRole('group', { name: 'Historique' }).getByRole('button', { name: 'Rétablir' });
 
   await designer.press('ArrowRight');
+  await expect(rules).toBeFocused();
+  await rules.press('ArrowRight');
   await expect(json).toBeFocused();
   await expect(json).toHaveAttribute('aria-selected', 'true');
   const initial = JSON.parse(await source.inputValue());
@@ -622,7 +734,7 @@ test('valide le JSON avant de l’appliquer et restaure le brouillon en une annu
   await expect(apply).toBeDisabled();
   await expect(undo).toBeDisabled();
 
-  await json.press('ArrowLeft');
+  await json.press('Home');
   await expect(designer).toBeFocused();
   await page.getByRole('textbox', { name: 'Titre de la page' }).fill('Coordonnées initiales');
   await designer.press('End');

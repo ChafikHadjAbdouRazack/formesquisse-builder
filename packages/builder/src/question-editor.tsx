@@ -11,9 +11,10 @@ import { ElementActions, ElementLayout, PanelProperties } from './element-settin
 import { FormPreview } from './form-preview.js';
 import { MatrixSettings } from './matrix-settings.js';
 import {
-  canReferenceName, createConditionExpression, getAffectedConditions, getConditionOperators, getConditionQuestions,
+  canReferenceName, createRuleExpression, getAffectedConditions, getConditionOperators, getConditionQuestions,
   questionConditionLabels,
 } from './question-conditions.js';
+import type { QuestionConditionProperty } from './question-conditions.js';
 import { PreservedProperties, QuestionProperties } from './question-fields.js';
 import {
   createChoice, createQuestion, createTextItem, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion,
@@ -27,6 +28,8 @@ import {
 import type { Container, ElementEntry, Page, PanelEntry, SurveyDraft } from './survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from './survey-expressions.js';
 import { SurveyJsonEditor } from './survey-json-editor.js';
+import { SurveyRulesEditor } from './survey-rules-editor.js';
+import type { RuleSelection } from './survey-rules-editor.js';
 import { canMoveInto, getContainerId, getContainerPath, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
 import { ValidationSettings } from './validation-settings.js';
@@ -35,6 +38,7 @@ type AffectedConditions = ReturnType<typeof getAffectedConditions>;
 type SidePanelName = 'palette' | 'properties';
 const editorTabs = [
   { name: 'designer', label: 'Concepteur' },
+  { name: 'rules', label: 'Règles' },
   { name: 'json', label: 'JSON' },
 ] as const;
 type EditorTab = (typeof editorTabs)[number]['name'];
@@ -70,22 +74,46 @@ interface PendingChange {
   cancel?: () => void;
 }
 
-function applyElementChanges(pages: Page[], changes: ReadonlyMap<SurveyElement, SurveyElement | undefined>) {
-  if (!changes.size) return pages;
-
-  return mapSurveyContainers(pages, ({ elements }) => elements.flatMap((entry) => {
-    if (!changes.has(entry.definition)) return [entry];
-    const definition = changes.get(entry.definition);
-    return definition ? [{ ...entry, definition }] : [];
-  }));
+interface RuleChange {
+  target: SurveyObject;
+  property: QuestionConditionProperty;
+  expression?: string;
 }
 
-function clearAffectedConditions(affected: AffectedConditions) {
-  const changes = new Map<SurveyElement, SurveyElement | undefined>();
-  for (const { target, property } of affected) {
-    changes.set(target, { ...(changes.get(target) ?? target), [property]: undefined });
+function applySurveyChanges(
+  pages: Page[],
+  rules: RuleChange[],
+  elements: ReadonlyMap<SurveyElement, SurveyElement | undefined> = new Map(),
+) {
+  const byTarget = new Map<SurveyObject, RuleChange[]>();
+  for (const rule of rules) {
+    const changes = byTarget.get(rule.target);
+    if (changes) changes.push(rule);
+    else byTarget.set(rule.target, [rule]);
   }
-  return changes;
+
+  function applyRules<T extends SurveyObject>(definition: T, original: SurveyObject = definition): T {
+    const changes = byTarget.get(original);
+    if (!changes) return definition;
+    const next = { ...definition };
+    const properties: SurveyObject = next;
+    for (const { property, expression } of changes) {
+      if (expression === undefined) delete properties[property];
+      else properties[property] = expression;
+    }
+    return next;
+  }
+
+  return mapSurveyContainers(pages, (container) => container.elements.flatMap((entry) => {
+    const original = entry.definition;
+    const updated = elements.has(original) ? elements.get(original) : original;
+    if (!updated) return [];
+    const definition = applyRules(updated, original);
+    return definition === original ? [entry] : [{ ...entry, definition }];
+  })).map((page) => {
+    const properties = applyRules(page.properties);
+    return page.properties === properties ? page : { ...page, properties };
+  });
 }
 
 function createEditorSource(document: SurveyObject | undefined, version = 0) {
@@ -132,6 +160,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const [fieldsVersion, setFieldsVersion] = useState(0);
   const [announcement, setAnnouncement] = useState('');
   const [activeTab, setActiveTab] = useState<EditorTab>('designer');
+  const [ruleSelection, setRuleSelection] = useState<RuleSelection>();
   const [pendingChange, setPendingChange] = useState<PendingChange>();
   const [openPanel, setOpenPanel] = useState<SidePanelName>();
   const [previewSchema, setPreviewSchema] = useState<object>();
@@ -145,6 +174,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const propertiesToggle = useRef<HTMLButtonElement>(null);
   const panelClose = useRef<HTMLButtonElement>(null);
   const previewButton = useRef<HTMLButtonElement>(null);
+  const editorTabList = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const importAttempt = useRef(0);
   const pendingFocus = useRef<'page' | 'element' | 'panel' | 'preview'>(null);
@@ -158,13 +188,13 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const selectedTemplate = selected?.parent.templates.at(-1);
   const insertInto = selectedPanel ?? selected?.parent.container ?? page;
   const editableQuestion = selectedDefinition && isEditableQuestion(selectedDefinition) ? selectedDefinition : undefined;
-  const conditions = useMemo(() => inspectSurveyConditions(elements), [elements]);
+  const { conditions, targets: ruleTargets } = useMemo(() => inspectSurveyConditions(draft, elements), [draft, elements]);
   const previewQuestions = useMemo(() => editableQuestion && !selectedTemplate && getConditionQuestions(editableQuestion, conditions),
     [editableQuestion, selectedTemplate, conditions]);
   const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions, elements), [draft, conditions, elements]);
   const selectedDependents = editableQuestion && getAffectedRules([editableQuestion]);
   const selectedConditions = editableQuestion ? conditions.get(editableQuestion) : undefined;
-  const conditionSources = editableQuestion ? getConditionSources(editableQuestion) : [];
+  const conditionSources = editableQuestion ? getConditionSources(editableQuestion, selectedTemplate) : [];
   const hasComplexConditions = Boolean(pendingChange?.preserved?.length);
   const formTitle = getSurveyText(draft.properties.title);
   const pageDescription = getSurveyText(page.properties.description);
@@ -221,27 +251,34 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     setPreviewSchema(undefined);
   }
 
+  function focusTab(tab: EditorTab) {
+    setActiveTab(tab);
+    editorTabList.current?.querySelector<HTMLButtonElement>('[aria-controls="' + headingId + '-' + tab + '"]')?.focus();
+  }
+
   function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 
-    let nextTab: EditorTab;
+    const index = editorTabs.findIndex(({ name }) => name === activeTab);
+    let nextIndex: number;
     switch (event.key) {
       case 'ArrowLeft':
+        nextIndex = (index + editorTabs.length - 1) % editorTabs.length;
+        break;
       case 'ArrowRight':
-        nextTab = activeTab === 'designer' ? 'json' : 'designer';
+        nextIndex = (index + 1) % editorTabs.length;
         break;
       case 'Home':
-        nextTab = 'designer';
+        nextIndex = 0;
         break;
       case 'End':
-        nextTab = 'json';
+        nextIndex = editorTabs.length - 1;
         break;
       default:
         return;
     }
     event.preventDefault();
-    setActiveTab(nextTab);
-    event.currentTarget.querySelector<HTMLButtonElement>(`[aria-controls="${headingId}-${nextTab}"]`)?.focus();
+    focusTab(editorTabs[nextIndex].name);
   }
 
   function replaceDraft(next: SurveyDraft, nextSelection: EditorSelection) {
@@ -249,6 +286,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     nextElementNumber.current = Math.max(nextElementNumber.current, describeSurveyDocument(next).elements + 1);
     setHistory((previous) => recordDraftChange(previous, next, nextSelection));
     setFieldsVersion((previous) => previous + 1);
+    setRuleSelection(undefined);
   }
 
   function applyJson(next: SurveyDraft) {
@@ -362,7 +400,9 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     choiceValue?: string;
   }) {
     return {
-      affected: getAffectedConditions(conditions, sources, options).filter(({ editable }) => editable),
+      affected: getAffectedConditions(conditions, sources, options).flatMap(({ target, property, editable }) => (
+        editable && target !== options?.removedPage?.properties ? [{ target, property, editable }] : []
+      )),
       preserved: getAffectedPreservedExpressions(preservedExpressions, sources, options),
     };
   }
@@ -376,7 +416,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     const rules = getAffectedRules(contents, { removingQuestions: true, removedPage: page });
     const confirm = () => {
       focusPageTitle();
-      setPages(applyElementChanges(remaining, clearAffectedConditions(rules.affected)), { selection: { pageId: next.id } });
+      setPages(applySurveyChanges(remaining, rules.affected), { selection: { pageId: next.id } });
     };
 
     if (!contents.length) {
@@ -459,13 +499,17 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
       label: 'Renommer la question',
       cancel: () => onFinish(false),
       confirm: () => {
-        const changes = new Map<SurveyElement, SurveyElement>([[definition, renamed]]);
+        const rules: RuleChange[] = [];
         for (const { target, property, editable } of selectedDependents.affected) {
-          const expression = editable && createConditionExpression({ ...editable, source: renamed });
-          if (!expression) return;
-          changes.set(target, { ...(changes.get(target) ?? target), [property]: expression });
+          const expression = createRuleExpression(editable, { from: definition, to: renamed });
+          if (!expression) {
+            setAnnouncement('Ce nom technique ne peut pas être utilisé dans les règles concernées.');
+            onFinish(false);
+            return;
+          }
+          rules.push({ target, property, expression });
         }
-        setPages(applyElementChanges(pages, changes));
+        setPages(applySurveyChanges(pages, rules, new Map([[definition, renamed]])));
         onFinish(true);
       },
     });
@@ -513,12 +557,11 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
 
     const rules = getAffectedRules([definition], { choiceValue: String(getChoiceValue(choice)) });
     const confirm = () => {
-      const changes = clearAffectedConditions(rules.affected);
-      changes.set(definition, {
-        ...(changes.get(definition) ?? definition),
+      const updated = {
+        ...definition,
         choices: definition.choices?.filter((current) => current !== choice),
-      });
-      setPages(applyElementChanges(pages, changes));
+      };
+      setPages(applySurveyChanges(pages, rules.affected, new Map([[definition, updated]])));
       restoreFocus();
     };
 
@@ -573,11 +616,11 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     const rules = getAffectedRules([definition, ...descendants.map(({ entry }) => entry.definition)], { removingQuestions: true });
     const confirm = () => {
       const next = container.elements[index + 1] ?? container.elements[index - 1] ?? (isPanel(container) ? container : undefined);
-      const changes = clearAffectedConditions(rules.affected);
-      changes.set(definition, undefined);
       if (next) pendingFocus.current = 'element';
       else focusPageTitle();
-      setPages(applyElementChanges(pages, changes), { selection: { pageId: page.id, elementId: next?.id } });
+      setPages(applySurveyChanges(pages, rules.affected, new Map([[definition, undefined]])), {
+        selection: { pageId: page.id, elementId: next?.id },
+      });
     };
 
     if (!descendants.length && !rules.affected.length && !rules.preserved.length) {
@@ -635,12 +678,13 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     }
   }
 
-  function getConditionSources(target: Question): ConditionSource[] {
+  function getConditionSources(target: SurveyObject, template?: PanelEntry, includeGlobal = false): ConditionSource[] {
     return elements.flatMap(({ entry: { definition }, parent }) => {
-      if (parent.templates.at(-1) !== selectedTemplate) return [];
+      const sourceTemplate = parent.templates.at(-1);
+      if (sourceTemplate !== template && !(includeGlobal && !sourceTemplate)) return [];
       if (!isEditableQuestion(definition) || definition === target || !getConditionOperators(definition).length) return [];
       let unavailable: string | undefined;
-      if (getConditionQuestions(definition, conditions).includes(target)) {
+      if (getConditionQuestions(definition, conditions).some((question) => question === target)) {
         unavailable = 'créerait un cycle';
       } else if (!canReferenceName(definition.name)) {
         unavailable = 'nom technique incompatible';
@@ -649,8 +693,15 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
       } else if (isChoiceQuestion(definition) && !definition.choices?.length) {
         unavailable = 'aucune option';
       }
-      return [{ question: definition, pageTitle: getContainerPath(parent), unavailable }];
+      const localToPanel = Boolean(sourceTemplate);
+      const value = (includeGlobal && localToPanel ? 'panel.' : '') + definition.name;
+      return [{ question: definition, pageTitle: getContainerPath(parent), value, localToPanel, unavailable }];
     });
+  }
+
+  function openRule(elementId: number, property: QuestionConditionProperty) {
+    setRuleSelection({ targetId: 'element-' + elementId, property });
+    focusTab('rules');
   }
 
   return (
@@ -717,7 +768,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           {jsonFeedback.message}
         </p>
       )}
-      <div className="fq-editor-tabs" role="tablist" aria-label="Vues de l’éditeur" onKeyDown={navigateTabs}>
+      <div ref={editorTabList} className="fq-editor-tabs" role="tablist" aria-label="Vues de l’éditeur" onKeyDown={navigateTabs}>
         {editorTabs.map(({ name, label }) => (
           <button
             className="fq-editor-tab"
@@ -887,8 +938,8 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                           property={property}
                           condition={selectedConditions?.[property]?.editable}
                           sources={conditionSources}
-                          localToPanel={Boolean(selectedTemplate)}
                           onChange={(expression) => updateElement({ ...editableQuestion, [property]: expression })}
+                          onOpenRules={() => openRule(selected.entry.id, property)}
                         />
                       ))}
                     </div>
@@ -899,8 +950,8 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                     property="visibleIf"
                     condition={selectedConditions?.visibleIf?.editable}
                     sources={conditionSources}
-                    localToPanel={Boolean(selectedTemplate)}
                     onChange={(visibleIf) => updateElement({ ...editableQuestion, visibleIf })}
+                    onOpenRules={() => openRule(selected.entry.id, 'visibleIf')}
                   />
                 </>
               )}
@@ -954,6 +1005,22 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           )}
         </SidePanel>
       </div>
+      <div id={headingId + '-rules'} role="tabpanel" aria-labelledby={headingId + '-rules-tab'} tabIndex={0} hidden={activeTab !== 'rules'}>
+        <SurveyRulesEditor
+          targets={ruleTargets}
+          conditions={conditions}
+          selection={ruleSelection}
+          version={fieldsVersion}
+          getSources={({ definition, template }) => getConditionSources(definition, template, true)}
+          onSelect={setRuleSelection}
+          onChange={({ definition }, property, expression) => {
+            setPages(applySurveyChanges(pages, [{ target: definition, property, expression }]));
+            setFieldsVersion((previous) => previous + 1);
+            setAnnouncement(expression === undefined ? 'Règle retirée.' : 'Règle appliquée.');
+          }}
+          onOpenJson={() => focusTab('json')}
+        />
+      </div>
       <div id={`${headingId}-json`} role="tabpanel" aria-labelledby={`${headingId}-json-tab`} tabIndex={0} hidden={activeTab !== 'json'}>
         <SurveyJsonEditor document={currentDocument} onApply={applyJson} />
       </div>
@@ -980,14 +1047,17 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                     ? 'Les références en lecture seule signalées ci-dessous empêchent cette modification.'
                     : pendingChange.destructive
                       ? 'Les conditions suivantes seront retirées.'
-                      : 'Le nouveau nom technique sera reporté dans les conditions des questions suivantes.'}
+                      : 'Le nouveau nom technique sera reporté dans les règles suivantes.'}
                   </p>
                   <ul>
-                    {pendingChange.affected.map(({ target, property }) => (
-                      <li key={`${target.name}-${property}`}>
-                        {getQuestionTitle(target)}{property !== 'visibleIf' && ` · ${questionConditionLabels[property]}`}
-                      </li>
-                    ))}
+                    {pendingChange.affected.map(({ target, property }) => {
+                      const ruleTarget = ruleTargets.find(({ definition }) => definition === target);
+                      return (
+                        <li key={ruleTarget?.id + '-' + property}>
+                          {ruleTarget?.title}{property !== 'visibleIf' && ' · ' + questionConditionLabels[property]}
+                        </li>
+                      );
+                    })}
                     {pendingChange.preserved?.map((label, index) => (
                       <li key={`${label}-${index}`}>{label} · lecture seule</li>
                     ))}

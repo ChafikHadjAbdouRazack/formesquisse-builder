@@ -2,11 +2,21 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { Model } from 'survey-core';
 import {
-  createConditionExpression, getAffectedConditions, getConditionQuestions, inspectQuestionConditions,
+  createConditionExpression, createRuleExpression, getAffectedConditions, getConditionQuestions, inspectConditions,
 } from '../dist/question-conditions.js';
+import { parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
+import { inspectSurveyConditions } from '../dist/survey-expressions.js';
+import { getSurveyLayout } from '../dist/survey-layout.js';
 
 function text(name, visibleIf) {
-  return { type: 'text', name, title: name, visibleIf };
+  const question = { type: 'text', name, title: name };
+  return visibleIf === undefined ? question : { ...question, visibleIf };
+}
+
+function inspectQuestionConditions(questions) {
+  const sources = new Map(questions.map((question) => [question.name, question]));
+  const options = { editable: true, knownReferences: new Set() };
+  return new Map(questions.map((question) => [question, inspectConditions(question, sources, options)]));
 }
 
 function assertVisibility(source, operator, value, matchingAnswer, otherAnswer) {
@@ -78,4 +88,98 @@ test('reports affected expressions without confusing a literal or another questi
   assert.equal(complex.visibleIf, "{statut.length} > 1 or {activite} = 'oui'");
   assert.deepEqual(getAffectedConditions(conditions, [source], { choiceValue: 'autre' }).map(({ target }) => target), [complex]);
   assert.deepEqual(getAffectedConditions(conditions, [source, direct], { removingQuestions: true }).map(({ target }) => target), [complex]);
+});
+
+test('keeps nested ET/OU, choice values and literal text when a source is renamed', () => {
+  const profile = { type: 'radiogroup', name: 'profil', choices: ['individuel', 'groupe', 'absent'] };
+  const participants = { ...text('participants'), inputType: 'number' };
+  const invitation = text('invitation');
+  const original = "{participants} >= 3 and ({profil} = 'groupe' or {invitation} = '{profil}')";
+  const target = text('organisation', original);
+  const conditions = inspectQuestionConditions([profile, participants, invitation, target]);
+  const rule = conditions.get(target).visibleIf;
+  assert.deepEqual(rule.references, ['participants', 'profil', 'invitation']);
+  assert.equal(createRuleExpression(rule.editable), original);
+  assert.equal(getAffectedConditions(conditions, [profile], { choiceValue: 'individuel' }).length, 0);
+  assert.equal(getAffectedConditions(conditions, [profile], { choiceValue: 'groupe' }).length, 1);
+
+  const renamed = { ...profile, name: 'profil_visite' };
+  const expression = createRuleExpression(rule.editable, { from: profile, to: renamed });
+  assert.equal(expression, "{participants} >= 3 and ({profil_visite} = 'groupe' or {invitation} = '{profil}')");
+  const schema = { elements: [renamed, participants, invitation, { ...target, visibleIf: expression }] };
+  const survey = new Model(toSurveySchema(parseSurveyDocument(JSON.stringify(schema))));
+  for (const [profileValue, count, invitationValue, expected] of [
+    ['groupe', 3, 'non', true],
+    ['groupe', 2, '{profil}', false],
+    ['individuel', 3, 'non', false],
+    ['individuel', 3, '{profil}', true],
+  ]) {
+    survey.data = { profil_visite: profileValue, participants: count, invitation: invitationValue };
+    assert.equal(survey.getQuestionByName('organisation').isVisible, expected);
+  }
+  survey.dispose();
+});
+
+test('inspects page, panel and question rules and diagnoses invalid imports without changing them', () => {
+  const schema = {
+    calculatedValues: [{ name: 'seuil', expression: '3' }],
+    pages: [
+      { name: 'inscription', elements: [text('profil'), { ...text('participants'), inputType: 'number' }] },
+      { name: 'dossier', visibleIf: "{profil} = 'groupe' and {participants} >= 3", elements: [
+        { type: 'panel', name: 'coordonnees', enableIf: "{profil} = 'groupe' or {participants} >= 5",
+          requiredIf: "{profil} = 'groupe' and {participants} >= 3", elements: [
+            text('organisation'),
+            text('syntax', '{profil} ='),
+            text('missing', '{ancien_profil} = {seuil}'),
+          ] },
+      ] },
+    ],
+  };
+  const draft = parseSurveyDocument(JSON.stringify(schema));
+  const { targets, conditions } = inspectSurveyConditions(draft, getSurveyLayout(draft.pages).elements);
+  const [, page, , , panel, , invalid, missing] = targets;
+  assert.equal(createRuleExpression(conditions.get(page.definition).visibleIf.editable), schema.pages[1].visibleIf);
+  assert.equal(createRuleExpression(conditions.get(panel.definition).enableIf.editable), schema.pages[1].elements[0].enableIf);
+  assert.equal(conditions.get(invalid.definition).visibleIf.invalidSyntax, true);
+  assert.deepEqual(conditions.get(missing.definition).visibleIf.missingReferences, ['ancien_profil']);
+  assert.deepEqual(toSurveySchema(draft), schema);
+
+  const survey = new Model(toSurveySchema(draft));
+  const group = survey.getPanelByName('coordonnees');
+  assert.equal(survey.getPageByName('dossier').isVisible, false);
+  assert.equal(group.isReadOnly, true);
+  assert.equal(group.isRequired, false);
+  survey.data = { profil: 'groupe', participants: 3 };
+  assert.equal(survey.getPageByName('dossier').isVisible, true);
+  assert.equal(group.isReadOnly, false);
+  assert.equal(group.isRequired, true);
+  survey.dispose();
+});
+
+test('keeps global and occurrence responses distinct in a rule inside a repeated panel', () => {
+  const expression = "{canal} = 'contact' and ({panel.canal} = 'telephone' or {panel.priorite} = 'oui')";
+  const draft = parseSurveyDocument(JSON.stringify({ elements: [
+    text('canal'),
+    { type: 'paneldynamic', name: 'contacts', panelCount: 2, templateElements: [
+      text('canal'), text('priorite'), text('detail', expression),
+    ] },
+  ] }));
+  const { elements } = getSurveyLayout(draft.pages);
+  const { conditions } = inspectSurveyConditions(draft, elements);
+  const [global, , local, , target] = elements.map(({ entry }) => entry.definition);
+  const { sources, editable } = conditions.get(target).visibleIf;
+  assert.equal(createRuleExpression(editable), expression);
+  assert.ok(sources.includes(global) && sources.includes(local));
+  assert.equal(createRuleExpression(editable, { from: local, to: { ...local, name: 'contact_canal' } }),
+    "{canal} = 'contact' and ({panel.contact_canal} = 'telephone' or {panel.priorite} = 'oui')");
+
+  const survey = new Model(toSurveySchema(draft));
+  survey.setValue('canal', 'contact');
+  survey.setValue('contacts', [{ canal: 'courriel', priorite: 'oui' }, { canal: 'courriel', priorite: 'non' }]);
+  const [first, second] = survey.getQuestionByName('contacts').panels;
+  assert.equal(first.getQuestionByName('detail').isVisible, true);
+  assert.equal(second.getQuestionByName('detail').isVisible, false);
+  survey.setValue('canal', 'autre');
+  assert.equal(first.getQuestionByName('detail').isVisible, false);
+  survey.dispose();
 });
