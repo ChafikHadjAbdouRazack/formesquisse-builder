@@ -100,6 +100,15 @@ Un champ du modèle se réorganise au sein de son panneau répétable. Les condi
 
 Dans **Validations avancées**, **Condition d’obligation** rend une réponse obligatoire lorsque la règle est vraie. **Condition de modification** autorise la saisie lorsque la règle est vraie. Pour un texte ou un texte long, **Ajouter une validation** propose une longueur, un format d’adresse électronique ou une expression régulière. [Validations SurveyJS](https://surveyjs.io/form-library/documentation/data-validation) · [Conditions SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic)
 
+## Vérifier les règles composées
+
+1. Importez **Inscription à une visite** et choisissez **Remplacer le brouillon**. Dans **Règles**, choisissez la cible **Nom de l’organisation** et l’effet **Afficher**. [Fichier JSON](docs/exemples/regles-composees.json)
+2. Gardez **ET · Tous les critères** et réglez le premier critère sur **Nombre de participants ≥ 3**. Cliquez sur **Ajouter un groupe**. Dans ce groupe, sélectionnez **OU · Au moins un critère**, puis réglez ses deux critères sur **Profil = Groupe** et **Avez-vous une invitation ? = Oui**. Cliquez sur **Appliquer la règle**. Utilisez **Annuler** puis **Rétablir** pour vérifier que l’action entre dans l’historique.
+3. En **Aperçu**, essayez **Individuel**, **3** participants et **Non**. Le champ **Nom de l’organisation** est masqué. Choisissez **Groupe** pour l’afficher. Passez à **2** participants pour le masquer même avec une invitation. Revenez à **3** participants avec **Individuel** et **Oui** pour vérifier le second chemin d’affichage.
+4. Dans le **Concepteur**, renommez le nom technique de **Profil** en `profil_visite`. Vérifiez que le dialogue cite **Nom de l’organisation**. Après confirmation, l’onglet **Règles** affiche la nouvelle référence. Exportez, réimportez et rejouez les deux chemins. La règle de **Nom de l’accompagnateur**, qui utilise un calcul, reste modifiable dans **JSON**.
+
+L’onglet **Règles** gère l’affichage, l’autorisation de saisie et l’obligation sur les questions compatibles, les panneaux et les pages SurveyJS. L’obligation d’une page ou d’un panneau statique demande au moins une réponse dans cette section. Dans un panneau répétable, une règle peut combiner les réponses du formulaire avec celles de l’occurrence courante. Les expressions qui utilisent d’autres opérations restent accessibles dans **JSON**. La liste signale les erreurs de syntaxe, les références introuvables dans le document et les dépendances circulaires entre les règles. [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité) · [Conditions SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic)
+
 ## Vérifier une condition d’affichage
 
 1. Sur **Page 1**, ajoutez un **Choix unique** et donnez-lui le libellé « Statut ». Renommez les options « Particulier » et « Entreprise ».
@@ -239,7 +248,7 @@ export function Apercu() {
 ### Compatibilité
 
 - Le paquet ESM déclare `react` et `react-dom` en `peerDependencies` avec la plage `^19.0.0`. Le projet d’exemple est compilé avec Node.js 24, TypeScript et Vite. Les tests en navigateur utilisent Chromium. Dans une application avec rendu serveur, montez le composant côté client.
-- L’éditeur prend en charge le texte court, le texte long, le nombre, la date, le choix unique, le choix multiple, la liste déroulante, la notation, le classement, la sélection d’images et le groupe de zones de texte. Les autres types et certains réglages importés sont conservés en lecture seule. Le réglage visuel crée des conditions simples d’affichage, d’obligation et de modification. Le document d’échange reste le JSON SurveyJS.
+- L’éditeur prend en charge le texte court, le texte long, le nombre, la date, le choix unique, le choix multiple, la liste déroulante, la notation, le classement, la sélection d’images et le groupe de zones de texte. Les autres types et certains réglages importés sont conservés en lecture seule. L’onglet **Règles** crée des conditions d’affichage, d’obligation et de modification à partir de comparaisons simples ou de groupes ET/OU. Le document d’échange reste le JSON SurveyJS.
 - La grille de compatibilité détaille les réglages éditables, la conservation du JSON et le rendu en aperçu. Elle fournit les fichiers d’exemple et les parcours de validation. [Compatibilité JSON](docs/compatibilite-json.md)
 - La démo conserve le brouillon dans le navigateur. Dans votre application, reliez `onChange` à votre propre stockage. Les modifications en attente peuvent rester dans l’état React pendant que l’application affiche `saving` ou propose `onRetry`.
 

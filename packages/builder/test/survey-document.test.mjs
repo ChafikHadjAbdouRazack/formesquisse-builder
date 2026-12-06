@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { Model } from 'survey-core';
 import 'survey-core/i18n/french';
-import { getConditionOperators, inspectQuestionConditions } from '../dist/question-conditions.js';
+import { getConditionOperators } from '../dist/question-conditions.js';
 import { canEditRatingScale, createQuestion, isEditableQuestion } from '../dist/question-types.js';
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from '../dist/survey-expressions.js';
@@ -24,6 +24,7 @@ test.each([
   'champs-enrichis',
   'matrices',
   'contacts-repetables',
+  'regles-composees',
 ])('exports %s without losing any SurveyJS properties', (name) => {
   const json = example(name);
   const exported = JSON.stringify(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)));
@@ -80,7 +81,7 @@ test('keeps template references in their scope and preserves older opaque defini
   const draft = parseSurveyDocument(JSON.stringify(schema));
   const { elements, containers } = getSurveyLayout(draft.pages);
   const [rootName, contacts, , contactName, detail, , , other, otherName] = elements;
-  const conditions = inspectSurveyConditions(elements);
+  const { conditions } = inspectSurveyConditions(draft, elements);
   assert.equal(conditions.get(detail.entry.definition).visibleIf.editable.source, contactName.entry.definition);
   assert.equal(conditions.get(detail.entry.definition).visibleIf.editable.localToPanel, true);
   const expressions = inspectPreservedExpressions(draft, conditions);
@@ -152,12 +153,12 @@ test('preserves custom scales and distinguishes references to separate text item
     ],
   };
   const draft = parseSurveyDocument(JSON.stringify(schema));
-  const [rating, contact, district] = draft.pages[0].elements;
+  const [rating, contact] = draft.pages[0].elements;
   assert(isEditableQuestion(rating.definition));
   assert.equal(canEditRatingScale(rating.definition), false);
   assert.equal(contact.nextOptionNumber, 10);
   assert.deepEqual(toSurveySchema(draft), schema);
-  const conditions = inspectQuestionConditions([rating.definition, contact.definition, district.definition]);
+  const { conditions } = inspectSurveyConditions(draft, getSurveyLayout(draft.pages).elements);
   const preserved = inspectPreservedExpressions(draft, conditions);
   assert.deepEqual(getAffectedPreservedExpressions(preserved, [contact.definition], { itemName: 'ville' }), ['Quartier (visibleIf)']);
   assert.deepEqual(getAffectedPreservedExpressions(preserved, [contact.definition], { itemName: 'CHAMP_9' }), []);
@@ -357,13 +358,14 @@ test('reports references in expressions that the editor cannot update', () => {
   const draft = parseSurveyDocument(JSON.stringify(json));
   const { elements } = getSurveyLayout(draft.pages);
   const [status, name, activity, , detail] = elements.map(({ entry }) => entry.definition);
-  const conditions = inspectSurveyConditions(elements);
+  const { conditions } = inspectSurveyConditions(draft, elements);
+  assert.equal(conditions.get(draft.pages[1].properties).visibleIf.editable.value, '1');
   assert.equal(conditions.get(activity).visibleIf.editable.value, '1');
   assert.equal(conditions.get(detail).enableIf.editable.value, '1');
 
   const expressions = inspectPreservedExpressions(draft, conditions);
   assert.deepEqual(getAffectedPreservedExpressions(expressions, [status]), [
-    'Formulaire (calculatedValues[1].expression)', 'Projet (visibleIf)',
+    'Formulaire (calculatedValues[1].expression)',
   ]);
   assert.deepEqual(getAffectedPreservedExpressions(expressions, [name]), ['statut (choices[1].visibleIf)']);
 });
