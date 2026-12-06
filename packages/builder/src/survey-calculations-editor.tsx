@@ -15,7 +15,7 @@ export function SurveyCalculationsEditor({
   version: number;
   getUsages: (name: string, index: number) => string[];
   onChange: (index: number | undefined, definition?: SurveyObject) => void;
-  onOpenJson: () => void;
+  onOpenJson?: () => void;
 }) {
   const [selection, setSelection] = useState<number | 'new'>();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -63,7 +63,7 @@ export function SurveyCalculationsEditor({
       <section className="fq-editor-panel">
         <h2 ref={heading} tabIndex={-1}>{selected ? 'Édition du calcul' : 'Calcul d’une valeur'}</h2>
         {invalidList || (selected && !selected.definition) ? (
-          <button className="fq-editor-button" type="button" onClick={onOpenJson}>Modifier dans JSON</button>
+          onOpenJson && <button className="fq-editor-button" type="button" onClick={onOpenJson}>Modifier dans JSON</button>
         ) : selected || selection === 'new' ? (
           <CalculationForm
             key={JSON.stringify([selection, version, selected?.definition])}

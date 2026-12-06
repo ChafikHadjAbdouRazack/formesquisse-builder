@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
-import { Model } from 'survey-core';
+import { ComponentCollection, Model } from 'survey-core';
 import 'survey-core/i18n/french';
+import { getFieldTemplates } from '../dist/editor-configuration.js';
 import { getConditionOperators } from '../dist/question-conditions.js';
 import { canEditRatingScale, createQuestion, getPreservedQuestionProperties, isEditableQuestion } from '../dist/question-types.js';
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
@@ -28,10 +29,31 @@ test.each([
   'regles-composees',
   'navigation-declencheurs',
   'fichiers-signature',
+  'configuration-integrateur',
 ])('exports %s without losing any SurveyJS properties', (name) => {
   const json = example(name);
   const exported = JSON.stringify(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)));
   assert.deepEqual(JSON.parse(exported), JSON.parse(json));
+});
+
+test('offers each template once for an allowed question type registered with SurveyJS', () => {
+  const customType = 'reference-integrateur';
+  ComponentCollection.Instance.add({ name: customType, questionJSON: { type: 'text' } });
+  try {
+    const fieldTemplates = [
+      { id: 'places', label: 'Nombre de places', definition: { type: 'text', inputType: 'number', min: 1 } },
+      { id: 'places', label: 'Double', definition: { type: 'text', inputType: 'number' } },
+      { id: 'reference', label: 'Référence', definition: { type: customType } },
+      { id: 'texte', label: 'Texte', definition: { type: 'text' } },
+      { id: 'manquant', label: 'Type absent', definition: { type: 'type-inconnu' } },
+    ];
+    const paletteTypes = ['number', customType, 'type-inconnu'];
+    assert.deepEqual(getFieldTemplates({ fieldTemplates, paletteTypes }), [fieldTemplates[0], fieldTemplates[2]]);
+    const schema = { elements: [{ ...fieldTemplates[2].definition, name: 'reference' }] };
+    assert.equal(new Model(schema).getQuestionByName('reference')?.getType(), customType);
+  } finally {
+    ComponentCollection.Instance.remove(customType);
+  }
 });
 
 test('recognizes attachments and keeps imported settings outside the editor controls', () => {

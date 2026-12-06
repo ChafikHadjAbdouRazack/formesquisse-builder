@@ -11,6 +11,7 @@ interface ElementListSelection {
   selectedId?: number;
   previewQuestions?: SurveyElement[];
   selectedRef: Ref<HTMLButtonElement>;
+  readOnly: boolean;
   onSelect: (id: number) => void;
 }
 
@@ -36,7 +37,7 @@ function ElementCard({ entry, index, parentId, selection }: {
   selection: ElementListSelection;
 }) {
   const { id, definition } = entry;
-  const drag = useDraggable({ id, data: { parentId, index } });
+  const drag = useDraggable({ id, data: { parentId, index }, disabled: selection.readOnly });
   const drop = useDroppable({ id });
   const origin = drop.active?.data.current;
   const dropPosition = drop.isOver && drop.active?.id !== id
@@ -67,13 +68,15 @@ function ElementCard({ entry, index, parentId, selection }: {
             transform: `translate3d(${drag.transform.x}px, ${drag.transform.y}px, 0)`,
           } : undefined}
         >
-          <span
-            className="fq-drag-handle"
-            title={panel ? 'Glisser pour déplacer le panneau' : 'Glisser pour déplacer la question'}
-            aria-hidden="true"
-            ref={drag.setActivatorNodeRef}
-            {...drag.listeners}
-          />
+          {!selection.readOnly && (
+            <span
+              className="fq-drag-handle"
+              title={panel ? 'Glisser pour déplacer le panneau' : 'Glisser pour déplacer la question'}
+              aria-hidden="true"
+              ref={drag.setActivatorNodeRef}
+              {...drag.listeners}
+            />
+          )}
           <button
             className="fq-question-card"
             type="button"
@@ -108,7 +111,8 @@ function PanelContents({ panel, title, selection }: { panel: PanelEntry; title: 
     <div className="fq-panel-contents" ref={setNodeRef} data-drop-target={isOver || undefined} role="group" aria-label={dynamic ? `Modèle de ${title}` : title}>
       {dynamic && <p className="fq-editor-hint fq-empty-panel">Modèle répété à chaque occurrence</p>}
       {panel.elements.length > 0 ? <ElementList container={panel} selection={selection} /> : (
-        <p className="fq-editor-hint fq-empty-panel">{dynamic ? 'Ajoutez une question depuis la palette.'
+        <p className="fq-editor-hint fq-empty-panel">{selection.readOnly ? 'Ce panneau est vide.'
+          : dynamic ? 'Ajoutez une question depuis la palette.'
           : 'Déposez un élément ici ou ajoutez-le depuis la palette.'}</p>
       )}
     </div>

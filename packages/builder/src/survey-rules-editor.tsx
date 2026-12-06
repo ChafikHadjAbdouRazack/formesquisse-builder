@@ -25,7 +25,7 @@ export function SurveyRulesEditor({ targets, conditions, selection, version, get
   getSources: (target: SurveyRuleTarget) => ConditionSource[];
   onSelect: (selection: RuleSelection) => void;
   onChange: (target: SurveyRuleTarget, property: QuestionConditionProperty, expression?: string) => void;
-  onOpenJson: () => void;
+  onOpenJson?: () => void;
 }) {
   const editorHeading = useRef<HTMLHeadingElement>(null);
   const target = targets.find(({ id }) => id === selection?.targetId);
@@ -111,7 +111,7 @@ export function SurveyRulesEditor({ targets, conditions, selection, version, get
                 <code className="fq-condition-expression">
                   {typeof condition.expression === 'string' ? condition.expression : JSON.stringify(condition.expression)}
                 </code>
-                <button className="fq-editor-button" type="button" onClick={onOpenJson}>Modifier dans JSON</button>
+                {onOpenJson && <button className="fq-editor-button" type="button" onClick={onOpenJson}>Modifier dans JSON</button>}
               </>
             ) : (
               <RuleForm

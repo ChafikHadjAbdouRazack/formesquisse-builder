@@ -8,12 +8,14 @@ interface JsonEdit {
   text: string;
 }
 
-export function SurveyJsonEditor({ document, onApply }: {
+export function SurveyJsonEditor({ document, onApply, readOnly }: {
   document: SurveyObject;
   onApply: (draft: SurveyDraft) => void;
+  readOnly: boolean;
 }) {
   const id = useId();
-  const [edit, setEdit] = useState<JsonEdit>();
+  const [pendingEdit, setEdit] = useState<JsonEdit>();
+  const edit = readOnly ? undefined : pendingEdit;
   const source = useMemo(() => JSON.stringify(document, null, 2), [document]);
   const validation = useMemo(() => {
     if (!edit) return;
@@ -42,11 +44,12 @@ export function SurveyJsonEditor({ document, onApply }: {
       <div className="fq-survey-json-source">
         <label htmlFor={id}>Document SurveyJS</label>
         <p className="fq-editor-hint" id={`${id}-help`}>
-          Appliquez le JSON pour mettre à jour le brouillon du formulaire.
+          {readOnly ? 'Définition du formulaire en lecture seule.' : 'Appliquez le JSON pour mettre à jour le brouillon du formulaire.'}
         </p>
         <textarea
           id={id}
           rows={14}
+          readOnly={readOnly}
           value={edit?.text ?? source}
           aria-invalid={diagnostic ? true : undefined}
           aria-describedby={`${id}-help ${id}-diagnostic`}
@@ -75,10 +78,10 @@ export function SurveyJsonEditor({ document, onApply }: {
         {validation?.draft && 'JSON valide. Vous pouvez appliquer les modifications.'}
       </p>
       <div className="fq-editor-actions">
-        <button className="fq-editor-button fq-editor-primary" type="button" aria-disabled={!validation?.draft} onClick={apply}>
+        <button className="fq-editor-button fq-editor-primary" type="button" disabled={readOnly} aria-disabled={!validation?.draft} onClick={apply}>
           Appliquer le JSON
         </button>
-        <button className="fq-editor-button" type="button" aria-disabled={!edit} onClick={() => setEdit(undefined)}>
+        <button className="fq-editor-button" type="button" disabled={readOnly} aria-disabled={!edit} onClick={() => setEdit(undefined)}>
           Recharger depuis le brouillon
         </button>
       </div>

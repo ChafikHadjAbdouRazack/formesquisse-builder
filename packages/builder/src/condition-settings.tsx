@@ -52,7 +52,7 @@ export function ConditionSettings({ question, property, condition, sources, onCh
   condition?: ComposedCondition;
   sources: ConditionSource[];
   onChange: (expression?: string) => void;
-  onOpenRules: () => void;
+  onOpenRules?: () => void;
 }) {
   const simple = condition && !('children' in condition) ? condition : undefined;
   const savedDraft = simple && draftFromCondition(simple, sources);
@@ -74,7 +74,7 @@ export function ConditionSettings({ question, property, condition, sources, onCh
           <code className="fq-condition-expression">
             {typeof currentExpression === 'string' ? currentExpression : JSON.stringify(currentExpression)}
           </code>
-          {editInRules && (
+          {editInRules && onOpenRules && (
             <button className="fq-editor-button" type="button" onClick={onOpenRules}>Modifier dans Règles</button>
           )}
         </>

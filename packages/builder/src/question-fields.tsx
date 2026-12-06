@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { FileSettings, SignatureSettings } from './attachment-settings.js';
+import type { FormesquisseEditorProperty } from './editor-configuration.js';
 import { ImagePickerSettings, MultipleTextSettings, RankingSettings, RatingSettings } from './enriched-question-settings.js';
 import { canReferenceName } from './question-conditions.js';
 import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
@@ -12,10 +13,12 @@ import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
 export function QuestionProperties({
-  question, references, isNameUsed, requiresRenameConfirmation, onChange, onRename, onAddChoice, onRemoveChoice, onAddTextItem, onRemoveTextItem, children,
+  question, references, showProperty, isNameUsed, requiresRenameConfirmation, onChange, onRename,
+  onAddChoice, onRemoveChoice, onAddTextItem, onRemoveTextItem, children,
 }: {
   question: Question;
   references: SurveyReferenceOptions;
+  showProperty: (property: FormesquisseEditorProperty) => boolean;
   isNameUsed: (name: string) => boolean;
   requiresRenameConfirmation: boolean;
   onChange: (question: Question, fromInput?: boolean) => void;
@@ -68,15 +71,15 @@ export function QuestionProperties({
 
   return (
     <div className="fq-editor-fields">
-      <SurveyReferenceField
+      {showProperty('title') && <SurveyReferenceField
         label="Libellé" value={getSurveyText(question.title)} readOnly={!isEditableText(question.title)} references={references}
         onChange={(title, fromInput) => onChange({ ...question, title }, fromInput)}
-      />
-      <SurveyReferenceField
+      />}
+      {showProperty('description') && <SurveyReferenceField
         label="Texte d’aide" rows={2} value={getSurveyText(question.description)} readOnly={!isEditableText(question.description)} references={references}
         onChange={(description, fromInput) => onChange({ ...question, description }, fromInput)}
-      />
-      <div className="fq-name-property">
+      />}
+      {showProperty('name') && <div className="fq-name-property">
         <label>
           Nom technique
           <input
@@ -102,34 +105,42 @@ export function QuestionProperties({
             Vérifier le renommage
           </button>
         )}
-      </div>
-      <label className="fq-required-checkbox">
-        <input
-          type="checkbox"
-          checked={!conditionalRequirement && Boolean(question.isRequired)}
-          disabled={conditionalRequirement}
-          aria-describedby={conditionalRequirement ? requiredHintId : undefined}
-          onChange={(event) => onChange({ ...question, isRequired: event.target.checked })}
-        />
-        Réponse obligatoire
-      </label>
-      {conditionalRequirement && (
-        <small id={requiredHintId} className="fq-editor-hint">L’obligation dépend de la condition dans « Validations avancées ».</small>
+      </div>}
+      {showProperty('isRequired') && (
+        <>
+          <label className="fq-required-checkbox">
+            <input
+              type="checkbox"
+              checked={!conditionalRequirement && Boolean(question.isRequired)}
+              disabled={conditionalRequirement}
+              aria-describedby={conditionalRequirement ? requiredHintId : undefined}
+              onChange={(event) => onChange({ ...question, isRequired: event.target.checked })}
+            />
+            Réponse obligatoire
+          </label>
+          {conditionalRequirement && (
+            <small id={requiredHintId} className="fq-editor-hint">L’obligation dépend d’une condition du formulaire.</small>
+          )}
+        </>
       )}
-      {question.type === 'comment' && <CommentSettings question={question} onChange={updateInput} />}
-      {isRangeQuestion(question) && question.inputType === 'date' && <RangeSettings question={question} onChange={updateInput} />}
-      {question.type === 'rating' && <RatingSettings question={question} onChange={onChange} />}
-      {question.type === 'ranking' && <RankingSettings question={question} onChange={onChange} />}
-      {question.type === 'imagepicker' && <ImagePickerSettings question={question} onChange={onChange} />}
-      {question.type === 'multipletext' && (
-        <MultipleTextSettings question={question} onChange={onChange} onAdd={onAddTextItem} onRemove={onRemoveTextItem} />
+      {showProperty('typeSettings') && (
+        <>
+          {question.type === 'comment' && <CommentSettings question={question} onChange={updateInput} />}
+          {isRangeQuestion(question) && question.inputType === 'date' && <RangeSettings question={question} onChange={updateInput} />}
+          {question.type === 'rating' && <RatingSettings question={question} onChange={onChange} />}
+          {question.type === 'ranking' && <RankingSettings question={question} onChange={onChange} />}
+          {question.type === 'imagepicker' && <ImagePickerSettings question={question} onChange={onChange} />}
+          {question.type === 'multipletext' && (
+            <MultipleTextSettings question={question} onChange={onChange} onAdd={onAddTextItem} onRemove={onRemoveTextItem} />
+          )}
+          {question.type === 'file' && <FileSettings question={question} onChange={onChange} />}
+          {question.type === 'signaturepad' && <SignatureSettings question={question} onChange={onChange} />}
+          {isChoiceQuestion(question) && (
+            <ChoiceSettings question={question} onChange={updateInput} onAddChoice={onAddChoice} onRemoveChoice={onRemoveChoice} />
+          )}
+          {children}
+        </>
       )}
-      {question.type === 'file' && <FileSettings question={question} onChange={onChange} />}
-      {question.type === 'signaturepad' && <SignatureSettings question={question} onChange={onChange} />}
-      {isChoiceQuestion(question) && (
-        <ChoiceSettings question={question} onChange={updateInput} onAddChoice={onAddChoice} onRemoveChoice={onRemoveChoice} />
-      )}
-      {children}
       <PreservedProperties names={getPreservedQuestionProperties(question)} />
     </div>
   );

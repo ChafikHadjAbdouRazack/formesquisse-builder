@@ -6,6 +6,8 @@ import { ConditionSettings } from './condition-settings.js';
 import type { ConditionSource } from './condition-settings.js';
 import { createDraftHistory, recordDraftChange, restoreDraft } from './draft-history.js';
 import type { EditorSelection, HistoryDirection } from './draft-history.js';
+import { editorTabs, getFieldTemplates, getPaletteType } from './editor-configuration.js';
+import type { FormesquisseEditorConfiguration, FormesquisseEditorProperty, FormesquisseEditorTab, FormesquisseFieldTemplate } from './editor-configuration.js';
 import { ElementList } from './element-list.js';
 import { ElementActions, ElementLayout, PanelProperties } from './element-settings.js';
 import { FormPreview } from './form-preview.js';
@@ -49,14 +51,6 @@ import { ValidationSettings } from './validation-settings.js';
 
 type AffectedConditions = ReturnType<typeof getAffectedConditions>;
 type SidePanelName = 'palette' | 'properties';
-const editorTabs = [
-  { name: 'designer', label: 'Concepteur' },
-  { name: 'rules', label: 'Règles' },
-  { name: 'theme', label: 'Thème' },
-  { name: 'translations', label: 'Traductions' },
-  { name: 'json', label: 'JSON' },
-] as const;
-type EditorTab = (typeof editorTabs)[number]['name'];
 const panelTypes = {
   panel: { label: 'Panneau', title: 'Nouveau panneau', description: 'Regrouper des éléments', icon: '▣' },
   paneldynamic: { label: 'Panneau répétable', title: 'Nouveau panneau répétable', description: 'Répéter un modèle de questions', icon: '⧉' },
@@ -71,6 +65,7 @@ export interface QuestionEditorProps {
   document?: SurveyObject;
   onChange?: (document: SurveyObject) => void;
   saveStatus?: FormesquisseSaveStatus;
+  configuration?: FormesquisseEditorConfiguration;
 }
 
 interface DraftChange {
@@ -142,7 +137,7 @@ function createEditorSource(document: SurveyObject | undefined, version = 0) {
   };
 }
 
-export function QuestionEditor({ document, onChange, saveStatus }: QuestionEditorProps) {
+export function QuestionEditor({ document, onChange, saveStatus, configuration }: QuestionEditorProps) {
   const [source, setSource] = useState(() => createEditorSource(document));
 
   if (document !== source.receivedDocument) {
@@ -158,6 +153,7 @@ export function QuestionEditor({ document, onChange, saveStatus }: QuestionEdito
       key={source.version}
       initialDraft={source.initialDraft}
       saveStatus={saveStatus}
+      configuration={configuration}
       onChange={(currentDocument) => {
         setSource((previous) => ({ ...previous, currentDocument }));
         onChange?.(currentDocument);
@@ -166,8 +162,22 @@ export function QuestionEditor({ document, onChange, saveStatus }: QuestionEdito
   );
 }
 
-function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditorProps, 'document'> & { initialDraft: SurveyDraft }) {
+function DraftEditor({
+  initialDraft, onChange, saveStatus, configuration = {},
+}: Omit<QuestionEditorProps, 'document'> & { initialDraft: SurveyDraft }) {
   const headingId = useId();
+  const { readOnly = false, tabs, paletteTypes, designerProperties, fieldTemplates } = configuration;
+  const visibleTabs = editorTabs.filter(({ name }) => !tabs || tabs.includes(name));
+  const showTab = (tab: FormesquisseEditorTab) => visibleTabs.some(({ name }) => name === tab);
+  const showProperty = (property: FormesquisseEditorProperty) => !designerProperties || designerProperties.includes(property);
+  const showType = (type: string) => !paletteTypes || paletteTypes.includes(type);
+  const questionPalette = (Object.keys(questionTypes) as QuestionType[]).filter(showType);
+  const panelPalette = (Object.keys(panelTypes) as PanelType[]).filter(showType);
+  const templates = useMemo(() => getFieldTemplates({ fieldTemplates, paletteTypes }), [fieldTemplates, paletteTypes]);
+  const hasPalette = questionPalette.length > 0 || panelPalette.length > 0 || templates.length > 0;
+  const advancedConditions = (['requiredIf', 'enableIf'] as const).filter(showProperty);
+  const editSession = useMemo(() => ({ readOnly }), [readOnly]);
+  const currentEditSession = useRef<typeof editSession | undefined>(editSession);
   const [history, setHistory] = useState(() => createDraftHistory(initialDraft));
   const { draft, document: currentDocument, selection } = history.current;
   const { pages } = draft;
@@ -176,7 +186,9 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const reportedDocument = useRef(currentDocument);
   const [fieldsVersion, setFieldsVersion] = useState(0);
   const [announcement, setAnnouncement] = useState('');
-  const [activeTab, setActiveTab] = useState<EditorTab>('designer');
+  const [requestedTab, setActiveTab] = useState<FormesquisseEditorTab | undefined>(visibleTabs[0]?.name);
+  const activeTab = requestedTab && showTab(requestedTab) ? requestedTab : visibleTabs[0]?.name;
+  if (requestedTab !== activeTab) setActiveTab(activeTab);
   const [ruleView, setRuleView] = useState<'conditions' | 'triggers' | 'calculations'>('conditions');
   const [ruleSelection, setRuleSelection] = useState<RuleSelection>();
   const [pendingChange, setPendingChange] = useState<PendingChange>();
@@ -241,8 +253,22 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   });
 
   useLayoutEffect(() => {
-    if (pendingChange && !changeDialog.current?.open) changeDialog.current?.showModal();
-  }, [pendingChange]);
+    currentEditSession.current = editSession;
+    return () => { currentEditSession.current = undefined; };
+  }, [editSession]);
+
+  useLayoutEffect(() => {
+    if (!pendingChange) return;
+    if (readOnly) {
+      changeDialog.current?.close();
+      pendingChange.cancel?.();
+      setPendingChange(undefined);
+    } else if (!changeDialog.current?.open) changeDialog.current?.showModal();
+  }, [pendingChange, readOnly]);
+
+  function canEdit() {
+    return !readOnly && currentEditSession.current === editSession;
+  }
 
   function closePanel() {
     const toggle = openPanel === 'palette' ? paletteToggle : propertiesToggle;
@@ -279,7 +305,8 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     setPreview(undefined);
   }
 
-  function focusTab(tab: EditorTab) {
+  function focusTab(tab: FormesquisseEditorTab) {
+    if (!showTab(tab)) return;
     setActiveTab(tab);
     editorTabList.current?.querySelector<HTMLButtonElement>('[aria-controls="' + headingId + '-' + tab + '"]')?.focus();
   }
@@ -287,29 +314,31 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 
-    const index = editorTabs.findIndex(({ name }) => name === activeTab);
+    const index = visibleTabs.findIndex(({ name }) => name === activeTab);
+    const count = visibleTabs.length;
     let nextIndex: number;
     switch (event.key) {
       case 'ArrowLeft':
-        nextIndex = (index + editorTabs.length - 1) % editorTabs.length;
+        nextIndex = (index + count - 1) % count;
         break;
       case 'ArrowRight':
-        nextIndex = (index + 1) % editorTabs.length;
+        nextIndex = (index + 1) % count;
         break;
       case 'Home':
         nextIndex = 0;
         break;
       case 'End':
-        nextIndex = editorTabs.length - 1;
+        nextIndex = count - 1;
         break;
       default:
         return;
     }
     event.preventDefault();
-    focusTab(editorTabs[nextIndex].name);
+    focusTab(visibleTabs[nextIndex].name);
   }
 
   function replaceDraft(next: SurveyDraft, nextSelection: EditorSelection) {
+    if (!canEdit()) return;
     nextPageNumber.current = Math.max(nextPageNumber.current, next.pages.length + 1);
     nextElementNumber.current = Math.max(nextElementNumber.current, describeSurveyDocument(next).elements + 1);
     setHistory((previous) => recordDraftChange(previous, next, nextSelection));
@@ -318,6 +347,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   }
 
   function applyJson(next: SurveyDraft) {
+    if (!canEdit()) return;
     const selectedName = selectedDefinition?.name;
     const selectedScope = selected?.parent.templates.map(({ definition }) => definition.name) ?? [];
     const pageName = page.properties.name;
@@ -335,13 +365,13 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   async function importJson(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file) return;
+    if (!file || !canEdit()) return;
 
     const attempt = ++importAttempt.current;
     setJsonFeedback(undefined);
     try {
       const text = await file.text();
-      if (attempt !== importAttempt.current) return;
+      if (attempt !== importAttempt.current || !canEdit()) return;
 
       const imported = parseSurveyDocument(text);
       const counts = describeSurveyDocument(imported);
@@ -360,7 +390,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
         },
       });
     } catch (error) {
-      if (attempt === importAttempt.current) {
+      if (attempt === importAttempt.current && canEdit()) {
         const reason = error instanceof SurveyImportError ? error.message : 'Le fichier n’a pas pu être lu.';
         setJsonFeedback({ error: true, message: `${reason} Le brouillon en cours est intact.` });
       }
@@ -373,6 +403,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   }
 
   function setPages(next: Page[], { selection, fromInput, properties }: DraftChange = {}) {
+    if (!canEdit()) return;
     const group = fromInput ? inputGroup.current : undefined;
     setHistory((previous) => recordDraftChange(previous, {
       ...previous.current.draft, properties: properties ?? previous.current.draft.properties, pages: next,
@@ -380,6 +411,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   }
 
   function changeTheme(theme?: FormesquisseTheme) {
+    if (!canEdit()) return;
     setHistory((previous) => {
       const { draft: current } = previous.current;
       const properties = { ...current.properties };
@@ -401,6 +433,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   }
 
   function changeRuleList(property: 'triggers' | 'calculatedValues', index: number | undefined, definition?: SurveyObject) {
+    if (!canEdit()) return;
     setHistory((previous) => {
       const { draft: current } = previous.current;
       const list = current.properties[property];
@@ -425,7 +458,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   }
 
   function changeHistory(direction: HistoryDirection) {
-    if (history[direction].length === 0) return;
+    if (!canEdit() || history[direction].length === 0) return;
     setHistory((previous) => restoreDraft(previous, direction));
     setFieldsVersion((previous) => previous + 1);
     setJsonFeedback(undefined);
@@ -447,7 +480,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   }
 
   function updateFormTitle(title: string) {
-    if (title === formTitle) return;
+    if (!canEdit() || title === formTitle) return;
     setHistory((previous) => {
       const { draft: current } = previous.current;
       const properties = { ...current.properties };
@@ -535,6 +568,13 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   function addQuestion(type: QuestionType) {
     const { id, name } = nextElementIdentity('question');
     insertElement(createElementEntry(id, createQuestion(type, name)), insertInto);
+  }
+
+  function addFieldTemplate({ label, definition }: FormesquisseFieldTemplate) {
+    const { id, name } = nextElementIdentity('question');
+    const { name: _name, valueName: _valueName, ...settings } = structuredClone(definition);
+    const question = { ...settings, name, title: settings.title ?? label };
+    insertElement(createElementEntry(id, question), insertInto);
   }
 
   function addPanel(type: PanelType) {
@@ -724,11 +764,12 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   function finishChange(confirmed: boolean) {
     changeDialog.current?.close();
     setPendingChange(undefined);
-    if (confirmed) pendingChange?.confirm();
+    if (confirmed && canEdit()) pendingChange?.confirm();
     else pendingChange?.cancel?.();
   }
 
   function moveElement(source: ElementLocation, destination: ContainerLocation, position: number) {
+    if (!canEdit()) return false;
     const moved = moveSurveyElement(pages, source, destination, position);
     if (!moved) return false;
 
@@ -805,18 +846,23 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     focusTab('rules');
   }
 
+  const openJsonTab = showTab('json') && !readOnly ? () => focusTab('json') : undefined;
+
   return (
-    <section className="fq-editor" aria-labelledby={headingId} onFocusCapture={() => { inputGroup.current += 1; }}>
+    <section className="fq-editor" data-read-only={readOnly || undefined} aria-labelledby={headingId}
+      onFocusCapture={() => { inputGroup.current += 1; }}>
       <header className="fq-editor-header">
         <div className="fq-editor-heading">
           <h1 id={headingId}>{formTitle.trim() || 'Éditeur de formulaires'}</h1>
-          {saveStatus && <SaveStatus status={saveStatus} />}
+          {readOnly && <div className="fq-save-status">Lecture seule</div>}
+          {saveStatus && <SaveStatus status={saveStatus} readOnly={readOnly} />}
         </div>
         <div className="fq-editor-actions">
           {activeTab === 'designer' && (
             <>
-              {isEditableText(draft.properties.title) && (
-                <FormTitleEditor title={formTitle} references={globalReferences} onSave={updateFormTitle} />
+              {showProperty('title') && isEditableText(draft.properties.title) && (
+                readOnly ? <button className="fq-editor-button" type="button" disabled>Modifier le titre</button>
+                  : <FormTitleEditor title={formTitle} references={globalReferences} onSave={updateFormTitle} />
               )}
               <button
                 className="fq-editor-button fq-panel-toggle"
@@ -841,15 +887,15 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
             </>
           )}
           <div className="fq-editor-actions" role="group" aria-label="Historique">
-            <button className="fq-editor-button" type="button" aria-disabled={!history.undo.length} onClick={() => changeHistory('undo')}>
+            <button className="fq-editor-button" type="button" disabled={readOnly} aria-disabled={!history.undo.length || readOnly} onClick={() => changeHistory('undo')}>
               Annuler
             </button>
-            <button className="fq-editor-button" type="button" aria-disabled={!history.redo.length} onClick={() => changeHistory('redo')}>
+            <button className="fq-editor-button" type="button" disabled={readOnly} aria-disabled={!history.redo.length || readOnly} onClick={() => changeHistory('redo')}>
               Rétablir
             </button>
           </div>
-          <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={importJson} />
-          <button className="fq-editor-button" type="button" onClick={() => fileInput.current?.click()}>
+          <input ref={fileInput} type="file" accept=".json,application/json" hidden disabled={readOnly} onChange={importJson} />
+          <button className="fq-editor-button" type="button" disabled={readOnly} onClick={() => fileInput.current?.click()}>
             Importer le JSON
           </button>
           <button className="fq-editor-button" type="button" onClick={exportJson}>Exporter le JSON</button>
@@ -869,30 +915,28 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           {jsonFeedback.message}
         </p>
       )}
-      <div ref={editorTabList} className="fq-editor-tabs" role="tablist" aria-label="Vues de l’éditeur" onKeyDown={navigateTabs}>
-        {editorTabs.map(({ name, label }) => (
-          <button
-            className="fq-editor-tab"
-            key={name}
-            id={`${headingId}-${name}-tab`}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === name}
-            aria-controls={`${headingId}-${name}`}
-            tabIndex={activeTab === name ? 0 : -1}
-            onClick={() => setActiveTab(name)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div
+      {visibleTabs.length > 0 && (
+        <div ref={editorTabList} className="fq-editor-tabs" role="tablist" aria-label="Vues de l’éditeur" onKeyDown={navigateTabs}>
+          {visibleTabs.map(({ name, label }) => (
+            <button
+              className="fq-editor-tab"
+              key={name}
+              id={`${headingId}-${name}-tab`}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === name}
+              aria-controls={`${headingId}-${name}`}
+              tabIndex={activeTab === name ? 0 : -1}
+              onClick={() => setActiveTab(name)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <EditorTabPanel
         className="fq-editor-layout"
-        id={`${headingId}-designer`}
-        role="tabpanel"
-        aria-labelledby={`${headingId}-designer-tab`}
-        tabIndex={0}
-        hidden={activeTab !== 'designer'}
+        headingId={headingId} name="designer" active={activeTab} visible={showTab('designer')}
       >
         <SidePanel
           id={paletteId}
@@ -901,35 +945,32 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           expanded={openPanel === 'palette'}
           closeRef={panelClose}
           onClose={closePanel}
+          readOnly={readOnly}
         >
-          {isPanel(insertInto) && (
+          {hasPalette && !readOnly && isPanel(insertInto) && (
             <p className="fq-editor-hint fq-insertion-context">
               {isDynamicPanel(insertInto) ? 'Ajouter au modèle de' : 'Ajouter dans'} « {getQuestionTitle(insertInto.definition)} »
             </p>
           )}
+          {!hasPalette && <p className="fq-editor-hint">Aucun type disponible.</p>}
           <div className="fq-editor-palette">
-            {(Object.keys(questionTypes) as QuestionType[]).map((type) => (
-              <button className="fq-palette-button" key={type} type="button" onClick={() => addQuestion(type)}>
-                <span className="fq-type-icon" aria-hidden="true">{questionTypes[type].icon}</span>
-                <span>
-                  <strong>{questionTypes[type].label}</strong>
-                  <small>{questionTypes[type].description}</small>
-                </span>
-                <span className="fq-palette-add" aria-hidden="true">+</span>
-              </button>
+            {questionPalette.map((type) => (
+              <PaletteButton key={type} {...questionTypes[type]} onAdd={() => addQuestion(type)} />
             ))}
-            {(Object.keys(panelTypes) as PanelType[]).map((type) => (
-              <button className="fq-palette-button" key={type} type="button" onClick={() => addPanel(type)}>
-                <span className="fq-type-icon" aria-hidden="true">{panelTypes[type].icon}</span>
-                <span><strong>{panelTypes[type].label}</strong><small>{panelTypes[type].description}</small></span>
-                <span className="fq-palette-add" aria-hidden="true">+</span>
-              </button>
+            {panelPalette.map((type) => (
+              <PaletteButton key={type} {...panelTypes[type]} onAdd={() => addPanel(type)} />
+            ))}
+            {templates.map((template) => (
+              <PaletteButton
+                key={`template-${template.id}`} icon="◇" label={template.label}
+                description={template.description} onAdd={() => addFieldTemplate(template)}
+              />
             ))}
           </div>
         </SidePanel>
 
         <DndContext
-          sensors={[pointerSensor]}
+          sensors={readOnly ? [] : [pointerSensor]}
           collisionDetection={pointerWithin}
           onDragEnd={finishDrag}
           accessibility={{
@@ -951,7 +992,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                   onSelect={() => select({ pageId: current.id })}
                 />
               ))}
-              <button className="fq-editor-button" type="button" onClick={addPage}>
+              <button className="fq-editor-button" type="button" disabled={readOnly} onClick={addPage}>
                 <span aria-hidden="true">+ </span>Ajouter une page
               </button>
             </nav>
@@ -963,18 +1004,20 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                   focusPageTitle();
                   select({ pageId: page.id });
                 }}>
-                  Modifier la page
+                  {readOnly ? 'Propriétés de la page' : 'Modifier la page'}
                 </button>
               )}
             </div>
             {pageDescription && <p className="fq-page-description">{pageDescription}</p>}
             {page.elements.length === 0 ? (
-              <p className="fq-editor-empty-page">Ajoutez une question ou un panneau depuis la palette.</p>
+              <p className="fq-editor-empty-page">{hasPalette && !readOnly
+                ? 'Ajoutez une question ou un panneau depuis la palette.' : 'Cette page est vide.'}</p>
             ) : (
               <ElementList container={page} selection={{
                 selectedId: selection.elementId,
                 selectedRef: selectedCard,
                 previewQuestions: previewQuestions || undefined,
+                readOnly,
                 onSelect: (elementId) => select({ pageId: page.id, elementId }),
               }} />
             )}
@@ -988,19 +1031,21 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           expanded={openPanel === 'properties'}
           closeRef={panelClose}
           onClose={closePanel}
+          readOnly={readOnly}
         >
           {selected && selectedDefinition ? (
             <>
               {selectedPanel ? (
                 <PanelProperties
                   key={`${selectedPanel.id}-${fieldsVersion}`} panel={selectedPanel}
-                  references={selectedReferences} onChange={updateElement}
+                  references={selectedReferences} showProperty={showProperty} onChange={updateElement}
                 />
               ) : editableQuestion && selectedDependents ? (
                 <QuestionProperties
                   key={`${selected.entry.id}-${fieldsVersion}`}
                   question={editableQuestion}
                   references={selectedReferences}
+                  showProperty={showProperty}
                   isNameUsed={(name) => isNameUsed(name, selected)}
                   requiresRenameConfirmation={Boolean(
                     selectedDependents.affected.length || selectedDependents.preserved.length || selectedDependents.triggers.length,
@@ -1025,7 +1070,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
               ) : (
                 <p className="fq-editor-hint">Cet élément est en lecture seule. Sa configuration est conservée à l’export.</p>
               )}
-              {(selectedPanel || editableQuestion) && selected.index > 0 && (
+              {showProperty('startWithNewLine') && (selectedPanel || editableQuestion) && selected.index > 0 && (
                 selectedDefinition.startWithNewLine === undefined || typeof selectedDefinition.startWithNewLine === 'boolean'
               ) && (
                 <ElementLayout element={selectedDefinition} onChange={(startWithNewLine) => updateElement({
@@ -1034,32 +1079,36 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
               )}
               {editableQuestion && (
                 <>
-                  <details className="fq-advanced-validations" key={selected.entry.id}>
-                    <summary>Validations avancées</summary>
-                    <div className="fq-editor-fields" key={fieldsVersion}>
-                      <ValidationSettings question={editableQuestion} onChange={updateElement} />
-                      {(['requiredIf', 'enableIf'] as const).map((property) => (
-                        <ConditionSettings
-                          key={property}
-                          question={editableQuestion}
-                          property={property}
-                          condition={selectedConditions?.[property]?.editable}
-                          sources={conditionSources}
-                          onChange={(expression) => updateElement({ ...editableQuestion, [property]: expression })}
-                          onOpenRules={() => openRule(selected.entry.id, property)}
-                        />
-                      ))}
-                    </div>
-                  </details>
-                  <ConditionSettings
-                    key={`condition-${selected.entry.id}-${fieldsVersion}`}
-                    question={editableQuestion}
-                    property="visibleIf"
-                    condition={selectedConditions?.visibleIf?.editable}
-                    sources={conditionSources}
-                    onChange={(visibleIf) => updateElement({ ...editableQuestion, visibleIf })}
-                    onOpenRules={() => openRule(selected.entry.id, 'visibleIf')}
-                  />
+                  {(showProperty('validators') || advancedConditions.length > 0) && (
+                    <details className="fq-advanced-validations" key={selected.entry.id}>
+                      <summary>Validations avancées</summary>
+                      <div className="fq-editor-fields" key={fieldsVersion}>
+                        {showProperty('validators') && <ValidationSettings question={editableQuestion} onChange={updateElement} />}
+                        {advancedConditions.map((property) => (
+                          <ConditionSettings
+                            key={property}
+                            question={editableQuestion}
+                            property={property}
+                            condition={selectedConditions?.[property]?.editable}
+                            sources={conditionSources}
+                            onChange={(expression) => updateElement({ ...editableQuestion, [property]: expression })}
+                            onOpenRules={showTab('rules') ? () => openRule(selected.entry.id, property) : undefined}
+                          />
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                  {showProperty('visibleIf') && (
+                    <ConditionSettings
+                      key={`condition-${selected.entry.id}-${fieldsVersion}`}
+                      question={editableQuestion}
+                      property="visibleIf"
+                      condition={selectedConditions?.visibleIf?.editable}
+                      sources={conditionSources}
+                      onChange={(visibleIf) => updateElement({ ...editableQuestion, visibleIf })}
+                      onOpenRules={showTab('rules') ? () => openRule(selected.entry.id, 'visibleIf') : undefined}
+                    />
+                  )}
                 </>
               )}
               <ElementActions
@@ -1068,26 +1117,26 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                 destinations={containers.filter((current) => current !== selected.parent && canMoveInto(selected, current))}
                 onReorder={(position) => moveElement(selected, selected.parent, position)}
                 onMove={(destination) => moveElement(selected, destination, destination.container.elements.length)}
-                onDuplicate={editableQuestion ? duplicateQuestion : undefined}
+                onDuplicate={editableQuestion && showType(getPaletteType(editableQuestion)) ? duplicateQuestion : undefined}
                 onDelete={deleteElement}
               />
             </>
           ) : (
             <div className="fq-editor-fields">
-              <SurveyReferenceField
+              {showProperty('title') && <SurveyReferenceField
                 label="Titre de la page" inputRef={pageTitleInput} references={globalReferences}
                 value={getSurveyText(page.properties.title)} readOnly={!isEditableText(page.properties.title)}
                 onChange={(title, fromInput) => updatePage(
                   { ...page, properties: { ...page.properties, title } }, { fromInput },
                 )}
-              />
-              <SurveyReferenceField
+              />}
+              {showProperty('description') && <SurveyReferenceField
                 label="Description de la page" rows={2} references={globalReferences}
                 value={getSurveyText(page.properties.description)} readOnly={!isEditableText(page.properties.description)}
                 onChange={(description, fromInput) => updatePage(
                   { ...page, properties: { ...page.properties, description } }, { fromInput },
                 )}
-              />
+              />}
               <PreservedProperties names={Object.keys(page.properties).filter((key) => key !== 'name'
                 && (!(key === 'title' || key === 'description') || !isEditableText(page.properties[key])))} />
               <button
@@ -1101,14 +1150,14 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
             </div>
           )}
         </SidePanel>
-      </div>
-      <div id={headingId + '-rules'} role="tabpanel" aria-labelledby={headingId + '-rules-tab'} tabIndex={0} hidden={activeTab !== 'rules'}>
+      </EditorTabPanel>
+      <EditorTabPanel headingId={headingId} name="rules" active={activeTab} visible={showTab('rules')}>
         <div className="fq-editor-actions fq-rule-views" role="group" aria-label="Types de règles">
           <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'conditions'} onClick={() => setRuleView('conditions')}>Conditions</button>
           <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'triggers'} onClick={() => setRuleView('triggers')}>Déclencheurs</button>
           <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'calculations'} onClick={() => setRuleView('calculations')}>Calculs</button>
         </div>
-        <div hidden={ruleView !== 'conditions'}>
+        <fieldset className="fq-editor-controls" disabled={readOnly} hidden={ruleView !== 'conditions'}>
           <SurveyRulesEditor
             targets={ruleTargets}
             conditions={conditions}
@@ -1121,35 +1170,34 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
               setFieldsVersion((previous) => previous + 1);
               setAnnouncement(expression === undefined ? 'Règle retirée.' : 'Règle appliquée.');
             }}
-            onOpenJson={() => focusTab('json')}
+            onOpenJson={openJsonTab}
           />
-        </div>
-        <div hidden={ruleView !== 'triggers'}>
+        </fieldset>
+        <fieldset className="fq-editor-controls" disabled={readOnly} hidden={ruleView !== 'triggers'}>
           <SurveyTriggersEditor
             triggers={triggers} invalidList={triggerList !== undefined && !Array.isArray(triggerList)}
             questions={triggerQuestions} sources={getConditionSources()} scope={globalScope} version={fieldsVersion}
-            onChange={(index, definition) => changeRuleList('triggers', index, definition)} onOpenJson={() => focusTab('json')}
+            onChange={(index, definition) => changeRuleList('triggers', index, definition)} onOpenJson={openJsonTab}
           />
-        </div>
-        <div hidden={ruleView !== 'calculations'}>
+        </fieldset>
+        <fieldset className="fq-editor-controls" disabled={readOnly} hidden={ruleView !== 'calculations'}>
           <SurveyCalculationsEditor
             list={calculationList} calculations={calculations} scope={calculationScope} references={globalReferences} version={fieldsVersion}
             getUsages={(name, index) => getCalculationUsages(preservedExpressions, triggerList, name, index)}
-            onChange={(index, definition) => changeRuleList('calculatedValues', index, definition)} onOpenJson={() => focusTab('json')}
+            onChange={(index, definition) => changeRuleList('calculatedValues', index, definition)} onOpenJson={openJsonTab}
           />
-        </div>
-      </div>
-      <div id={`${headingId}-theme`} role="tabpanel" aria-labelledby={`${headingId}-theme-tab`} tabIndex={0} hidden={activeTab !== 'theme'}>
-        <SurveyThemeEditor value={draft.properties[surveyThemeKey]} onChange={changeTheme} />
-      </div>
-      <div id={`${headingId}-translations`} role="tabpanel" aria-labelledby={`${headingId}-translations-tab`}
-        tabIndex={0} hidden={activeTab !== 'translations'}>
-        <SurveyTranslationsEditor draft={draft} groups={translationGroups} onRemoveLocale={removeTranslationLocale}
+        </fieldset>
+      </EditorTabPanel>
+      <EditorTabPanel headingId={headingId} name="theme" active={activeTab} visible={showTab('theme')}>
+        <SurveyThemeEditor value={draft.properties[surveyThemeKey]} onChange={changeTheme} readOnly={readOnly} />
+      </EditorTabPanel>
+      <EditorTabPanel headingId={headingId} name="translations" active={activeTab} visible={showTab('translations')}>
+        <SurveyTranslationsEditor draft={draft} groups={translationGroups} onRemoveLocale={removeTranslationLocale} readOnly={readOnly}
           onChange={(next, fromInput) => setPages(next.pages, { properties: next.properties, fromInput })} />
-      </div>
-      <div id={`${headingId}-json`} role="tabpanel" aria-labelledby={`${headingId}-json-tab`} tabIndex={0} hidden={activeTab !== 'json'}>
-        <SurveyJsonEditor document={currentDocument} onApply={applyJson} />
-      </div>
+      </EditorTabPanel>
+      <EditorTabPanel headingId={headingId} name="json" active={activeTab} visible={showTab('json')}>
+        <SurveyJsonEditor document={currentDocument} onApply={applyJson} readOnly={readOnly} />
+      </EditorTabPanel>
 
       <p className="fq-editor-status" role="status">{announcement}</p>
       <dialog
@@ -1221,6 +1269,41 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   );
 }
 
+function EditorTabPanel({ headingId, name, active, visible, className, children }: {
+  headingId: string;
+  name: FormesquisseEditorTab;
+  active?: FormesquisseEditorTab;
+  visible: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  if (!visible) return null;
+  const id = `${headingId}-${name}`;
+  return (
+    <div className={className} id={id} role="tabpanel" aria-labelledby={id + '-tab'} tabIndex={0} hidden={active !== name}>
+      {children}
+    </div>
+  );
+}
+
+function PaletteButton({ label, description, icon, onAdd }: {
+  label: string;
+  description?: string;
+  icon: string;
+  onAdd: () => void;
+}) {
+  return (
+    <button className="fq-palette-button" type="button" onClick={onAdd}>
+      <span className="fq-type-icon" aria-hidden="true">{icon}</span>
+      <span>
+        <strong>{label}</strong>
+        {description && <small>{description}</small>}
+      </span>
+      <span className="fq-palette-add" aria-hidden="true">+</span>
+    </button>
+  );
+}
+
 function FormTitleEditor({ title, references, onSave }: {
   title: string;
   references: SurveyReferenceOptions;
@@ -1268,7 +1351,7 @@ function FormTitleEditor({ title, references, onSave }: {
   );
 }
 
-function SaveStatus({ status }: { status: FormesquisseSaveStatus }) {
+function SaveStatus({ status, readOnly }: { status: FormesquisseSaveStatus; readOnly: boolean }) {
   const messages = {
     saving: 'Enregistrement en cours…',
     saved: 'Brouillon enregistré',
@@ -1279,19 +1362,20 @@ function SaveStatus({ status }: { status: FormesquisseSaveStatus }) {
     <div className="fq-save-status" data-state={status.state}>
       <span role="status">{status.state === 'error' ? status.message ?? messages.error : messages[status.state]}</span>
       {status.state === 'error' && (
-        <button className="fq-editor-button" type="button" onClick={status.onRetry}>Réessayer</button>
+        <button className="fq-editor-button" type="button" disabled={readOnly} onClick={status.onRetry}>Réessayer</button>
       )}
     </div>
   );
 }
 
-function SidePanel({ id, title, closeLabel, expanded, closeRef, onClose, children }: {
+function SidePanel({ id, title, closeLabel, expanded, closeRef, onClose, readOnly, children }: {
   id: string;
   title: string;
   closeLabel: string;
   expanded: boolean;
   closeRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
+  readOnly: boolean;
   children: ReactNode;
 }) {
   return (
@@ -1319,7 +1403,7 @@ function SidePanel({ id, title, closeLabel, expanded, closeRef, onClose, childre
           Fermer
         </button>
       </div>
-      {children}
+      <fieldset className="fq-editor-controls" disabled={readOnly}>{children}</fieldset>
     </aside>
   );
 }

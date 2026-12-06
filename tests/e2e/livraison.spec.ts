@@ -26,6 +26,134 @@ async function confirmImport(page: Page, path: string) {
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
 }
 
+test('personnalise l’éditeur installé et retrouve les modèles après réimport', async ({ page }, testInfo) => {
+  await page.goto('exemple-react/');
+  await page.getByRole('tab', { name: 'JSON', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Limiter l’éditeur' }).check();
+  await expect(page.getByRole('tab', { name: 'JSON', exact: true, includeHidden: true })).toHaveCount(0);
+  const designer = page.getByRole('tab', { name: 'Concepteur' });
+  await expect(designer).toHaveAttribute('aria-selected', 'true');
+  await designer.press('End');
+  await expect(page.getByRole('tab', { name: 'Traductions' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(designer).toBeFocused();
+
+  const palette = page.getByRole('complementary', { name: 'Types de questions' });
+  await expect(palette.getByRole('button')).toHaveCount(4);
+  const contactTemplate = palette.getByRole('button', { name: /^Moyen de contact/ });
+  const options = page.getByRole('group', { name: 'Options', exact: true });
+  const title = page.getByLabel('Libellé', { exact: true });
+  await contactTemplate.click();
+  await expect(page.getByLabel('Nom technique', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Texte d’aide', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Réponse obligatoire' })).toBeChecked();
+  await title.fill('Contact principal');
+  await options.getByLabel('Option 1', { exact: true }).fill('Adresse électronique');
+  await contactTemplate.click();
+  await expect(options.getByLabel('Option 1', { exact: true })).toHaveValue('Courriel');
+  const secondContact = page.getByRole('button', { name: 'Moyen de contact, obligatoire', exact: true });
+  await expect(secondContact).toBeVisible();
+  const history = page.getByRole('group', { name: 'Historique' });
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(secondContact).toHaveCount(0);
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(secondContact).toBeVisible();
+  await palette.getByRole('button', { name: /^Accord de rappel/ }).click();
+
+  const exported = await exportForm(page, testInfo);
+  const [first, second, agreement] = exported.definition.pages[0].elements;
+  expect(new Set([first.name, second.name, agreement.name]).size).toBe(3);
+  expect(first.description).toBe('Choisissez votre moyen de contact préféré.');
+  expect(first.choices[0]).toEqual({ value: 'courriel', text: 'Adresse électronique' });
+  expect(second.choices[0]).toEqual({ value: 'courriel', text: 'Courriel' });
+  expect(agreement).toMatchObject({ type: 'boolean', displayMode: 'radio', labelTrue: 'Oui, rappelez-moi', labelFalse: 'Non, merci' });
+  await confirmImport(page, exported.path);
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  await preview.getByText('Oui, rappelez-moi', { exact: true }).click();
+  await preview.getByRole('button', { name: 'Réponses de test' }).click();
+  await expect(preview.getByText(new RegExp(`"${agreement.name}": true`))).toBeVisible();
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+  expect((await exportForm(page, testInfo)).definition).toEqual(exported.definition);
+});
+
+test('verrouille l’édition en lecture seule et garde l’aperçu interactif', async ({ page }, testInfo) => {
+  const fixture = 'docs/exemples/configuration-integrateur.json';
+  const expected = JSON.parse(await readFile(fixture, 'utf8'));
+  await page.goto('exemple-react/');
+  await confirmImport(page, fixture);
+  await page.getByRole('tab', { name: 'JSON', exact: true }).click();
+  const source = page.getByRole('textbox', { name: 'Document SurveyJS' });
+  const original = await source.inputValue();
+  await source.fill(original.replace('Demande de rappel', 'Modification en attente'));
+
+  await page.evaluate(() => {
+    const readFileText = File.prototype.text;
+    File.prototype.text = function () {
+      if (this.name !== 'import-en-attente.json') return readFileText.call(this);
+      return new Promise((resolve, reject) => {
+        document.addEventListener('reprendre-import-test', () => {
+          void readFileText.call(this).then(resolve, reject);
+        }, { once: true });
+      });
+    };
+  });
+  const importButton = page.getByRole('button', { name: 'Importer le JSON' });
+  const chooser = page.waitForEvent('filechooser');
+  await importButton.click();
+  await (await chooser).setFiles({
+    name: 'import-en-attente.json', mimeType: 'application/json', buffer: Buffer.from(original),
+  });
+  const readOnly = page.getByRole('checkbox', { name: 'Lecture seule' });
+  await readOnly.check();
+  await expect(source).toHaveAttribute('readonly', '');
+  await expect(source).toHaveValue(original);
+  await expect(page.getByRole('button', { name: 'Appliquer le JSON' })).toBeDisabled();
+  await expect(importButton).toBeDisabled();
+  await expect(page.getByRole('group', { name: 'Historique' }).getByRole('button', { name: 'Annuler' })).toBeDisabled();
+  await page.evaluate(() => document.dispatchEvent(new Event('reprendre-import-test')));
+  await expect(page.getByRole('dialog', { name: 'Remplacer le brouillon par ce formulaire ?' })).toBeHidden();
+
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await page.getByRole('button', { name: 'Précisions', exact: true }).click();
+  await expect(page.getByLabel('Libellé', { exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Dupliquer', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Supprimer la question' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Ajouter une page' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Modifier le titre' })).toBeDisabled();
+  await expect(page.locator('.fq-drag-handle')).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Types de questions' }).getByRole('button', { name: /^Texte Une réponse libre/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Contact', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Contact', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Règles' }).click();
+  await expect(page.getByRole('combobox', { name: 'Cible de la règle' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'Thème' }).click();
+  await expect(page.getByRole('button', { name: 'Importer le thème' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Exporter le thème' })).toBeEnabled();
+  await page.getByRole('tab', { name: 'Traductions' }).click();
+  await expect(page.getByRole('button', { name: 'Importer le CSV' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Exporter le CSV' })).toBeEnabled();
+
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  await preview.getByRole('textbox', { name: /^Précisions/ }).fill('Rappeler en matinée');
+  await preview.getByRole('button', { name: 'Réponses de test' }).click();
+  await expect(preview.getByText(/"precisions": "Rappeler en matinée"/)).toBeVisible();
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+  expect((await exportForm(page, testInfo)).definition).toEqual(expected);
+  const saved = await page.evaluate(() => localStorage.getItem('exemple-react.formulaire'));
+  expect(JSON.parse(saved!)).toEqual(expected);
+
+  await page.getByRole('checkbox', { name: 'Limiter l’éditeur' }).check();
+  await readOnly.uncheck();
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await page.getByRole('button', { name: 'Coordonnées', exact: true }).click();
+  await page.getByRole('button', { name: 'Précisions', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Dupliquer', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Libellé', { exact: true })).toBeEditable();
+  expect((await exportForm(page, testInfo)).definition).toEqual(expected);
+});
+
 test('règle les pièces jointes, refuse les fichiers hors limite et efface une signature', async ({ page, browser }, testInfo) => {
   const fixture = 'docs/exemples/fichiers-signature.json';
   const expected = JSON.parse(await readFile(fixture, 'utf8'));
