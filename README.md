@@ -109,6 +109,17 @@ Dans **Validations avancées**, **Condition d’obligation** rend une réponse o
 
 L’onglet **Règles** gère l’affichage, l’autorisation de saisie et l’obligation sur les questions compatibles, les panneaux et les pages SurveyJS. L’obligation d’une page ou d’un panneau statique demande au moins une réponse dans cette section. Dans un panneau répétable, une règle peut combiner les réponses du formulaire avec celles de l’occurrence courante. Les expressions qui utilisent d’autres opérations restent accessibles dans **JSON**. La liste signale les erreurs de syntaxe, les références introuvables dans le document et les dépendances circulaires entre les règles. [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité) · [Conditions SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic)
 
+## Vérifier la navigation et les déclencheurs
+
+1. Importez **Inscription à un atelier de découverte**. Ouvrez **Règles → Déclencheurs → Nouveau déclencheur**. Choisissez **Sauter vers une question**, sélectionnez **Adresse électronique** comme destination et ajoutez le critère **Souhaitez-vous participer ? = Oui, je participe**. Cliquez sur **Appliquer le déclencheur**. [Fichier JSON](docs/exemples/navigation-declencheurs.json)
+2. Ajoutez un déclencheur **Terminer le formulaire** pour **Souhaitez-vous participer ? = Non, je ne participe pas**. Utilisez **Annuler** puis **Rétablir** pour vérifier que l’ajout entre dans l’historique.
+3. Dans **Aperçu**, choisissez **Oui, je participe**. Le formulaire passe directement aux coordonnées, sur **Adresse électronique**. Cliquez sur **Réinitialiser les réponses** et choisissez **Non, je ne participe pas**. Cliquez sur **Terminer**. La confirmation s’affiche depuis la première page.
+4. Exportez et réimportez le JSON, puis rejouez les deux parcours. Dans le **Concepteur**, ouvrez **Coordonnées** et supprimez **Adresse électronique**. Le dialogue cite le déclencheur du saut. Après confirmation, **Règles → Déclencheurs** affiche **Destination introuvable « courriel ».** Choisissez une autre destination pour réparer le saut ou annulez la suppression pour retrouver la destination d’origine.
+
+Dans le même formulaire, l’action **Attribuer une valeur** peut renseigner **Statut de l’inscription** avec le texte `Confirmée`. L’action **Copier une réponse** peut renseigner **Adresse de contact** à partir d’**Adresse électronique**. Pour vérifier **Exécuter une expression**, saisissez `{places} * 2`, choisissez **Places réservées** pour le résultat et ajoutez le critère **Nombre de places > 0**. Le format **JSON** d’une valeur fixe accepte notamment les nombres, les booléens, les listes et les objets.
+
+Les déclencheurs sont enregistrés dans `triggers` et exécutés par SurveyJS. Le moteur applique le saut quand la condition devient vraie et la fin anticipée lorsque le répondant valide la page. L’éditeur met à jour les destinations et les sources directes lors d’un renommage. Les conditions importées avancées restent modifiables dans **JSON**. [Déclencheurs SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic#conditional-survey-logic-triggers) · [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
+
 ## Vérifier une condition d’affichage
 
 1. Sur **Page 1**, ajoutez un **Choix unique** et donnez-lui le libellé « Statut ». Renommez les options « Particulier » et « Entreprise ».

@@ -1,0 +1,43 @@
+{
+  "locale": "fr",
+  "title": "Inscription à un atelier de découverte",
+  "showQuestionNumbers": "off",
+  "completedHtml": "<p>Votre choix a été enregistré.</p>",
+  "referenceExterne": "atelier-decouverte",
+  "pages": [
+    {
+      "name": "participation",
+      "title": "Participation",
+      "elements": [
+        {
+          "type": "radiogroup",
+          "name": "participation",
+          "title": "Souhaitez-vous participer ?",
+          "isRequired": true,
+          "choices": [
+            { "value": "oui", "text": "Oui, je participe" },
+            { "value": "non", "text": "Non, je ne participe pas" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "informations",
+      "title": "Informations pratiques",
+      "elements": [
+        { "type": "comment", "name": "question_atelier", "title": "Une question sur l’atelier ?" }
+      ]
+    },
+    {
+      "name": "coordonnees",
+      "title": "Coordonnées",
+      "elements": [
+        { "type": "text", "name": "courriel", "title": "Adresse électronique", "isRequired": true, "validators": [{ "type": "email" }] },
+        { "type": "text", "name": "courriel_contact", "title": "Adresse de contact" },
+        { "type": "text", "name": "statut", "title": "Statut de l’inscription", "readOnly": true },
+        { "type": "text", "name": "places", "inputType": "number", "title": "Nombre de places" },
+        { "type": "text", "name": "places_reservees", "inputType": "number", "title": "Places réservées", "readOnly": true }
+      ]
+    }
+  ]
+}

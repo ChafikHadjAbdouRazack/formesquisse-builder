@@ -8,6 +8,7 @@ import { canEditRatingScale, createQuestion, isEditableQuestion } from '../dist/
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from '../dist/survey-expressions.js';
 import { getElementRows, getSurveyLayout, moveSurveyElement } from '../dist/survey-layout.js';
+import { getAffectedTriggers, getTriggerQuestions, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from '../dist/survey-triggers.js';
 
 function example(name) {
   return readFileSync(new URL(`../../../docs/exemples/${name}.json`, import.meta.url), 'utf8');
@@ -25,6 +26,7 @@ test.each([
   'matrices',
   'contacts-repetables',
   'regles-composees',
+  'navigation-declencheurs',
 ])('exports %s without losing any SurveyJS properties', (name) => {
   const json = example(name);
   const exported = JSON.stringify(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)));
@@ -368,4 +370,51 @@ test('reports references in expressions that the editor cannot update', () => {
     'Formulaire (calculatedValues[1].expression)',
   ]);
   assert.deepEqual(getAffectedPreservedExpressions(expressions, [name]), ['statut (choices[1].visibleIf)']);
+});
+
+test('distinguishes question names from answer names when inspecting and renaming triggers', () => {
+  const definition = {
+    elements: [
+      { type: 'text', name: 'depart' },
+      { type: 'text', name: 'contact', valueName: 'adresse' },
+      { type: 'text', name: 'resultat' },
+      { type: 'paneldynamic', name: 'invites', templateElements: [{ type: 'text', name: 'contact_invite' }] },
+    ],
+    triggers: [
+      { type: 'skip', expression: "{depart} = 'oui'", gotoName: 'CONTACT', metadata: { id: 4 } },
+      { type: 'copyvalue', expression: "{depart} = 'oui'", fromName: 'adresse', setToName: 'resultat' },
+      { type: 'skip', expression: "{depart} = 'non'", gotoName: 'contact_invite' },
+      { type: 'runexpression', expression: "{depart} = 'oui'", runExpression: '{depart} + 1' },
+      { type: 'extension', expression: "{depart} = 'non'", extra: true },
+      { type: 'CompleteTrigger', name: 'depart', operator: 'equal', value: 'non' },
+    ],
+  };
+  const draft = parseSurveyDocument(JSON.stringify(definition));
+  const { elements } = getSurveyLayout(draft.pages);
+  const { conditions, targets, globalScope } = inspectSurveyConditions(draft, elements);
+  const questions = getTriggerQuestions(targets);
+  const triggers = inspectSurveyTriggers(draft.properties.triggers, questions, globalScope);
+  const [start, contact] = elements.map(({ entry }) => entry.definition);
+
+  assert.equal(triggers[0].destination.question.definition, contact);
+  assert.equal(triggers[1].source.question.definition, contact);
+  assert.equal(triggers[2].destination.problem, 'Destination introuvable « contact_invite ».');
+  assert.equal(triggers[3].destination, undefined);
+  assert.equal(triggers[4].editable, false);
+  assert.equal(triggers[5].condition.expression, "{depart} equal 'non'");
+
+  const affected = getAffectedTriggers(triggers, [contact]);
+  assert.deepEqual(affected.map(({ index }) => index), [0, 1]);
+  const renamed = renameTriggerQuestions(triggers, affected, contact, { ...contact, name: 'contact_principal' });
+  assert.deepEqual(renamed, [{ ...definition.triggers[0], gotoName: 'contact_principal' }, ...definition.triggers.slice(1)]);
+  assert.equal(hasUneditableTriggerReference(triggers[3], start), true);
+  const renamedStart = renameTriggerQuestions(triggers, [triggers[0], triggers[5]], start, { ...start, name: 'premiere_reponse' });
+  assert.equal(renamedStart[0].expression, "{premiere_reponse} = 'oui'");
+  assert.deepEqual(renamedStart[5], { ...definition.triggers[5], name: 'premiere_reponse' });
+
+  const expressions = inspectPreservedExpressions(draft, conditions, elements);
+  assert.deepEqual(getAffectedPreservedExpressions(expressions, [start], { skipManagedTriggers: true }), [
+    'Formulaire (triggers[5].expression)',
+  ]);
+  assert.deepEqual(toSurveySchema(draft), definition);
 });

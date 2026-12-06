@@ -1,6 +1,6 @@
 # Formesquisse Builder
 
-Éditeur visuel React en français pour créer des formulaires multipages, définir des conditions d’affichage, tester le rendu et échanger le document SurveyJS en JSON.
+Éditeur visuel React en français pour créer des formulaires multipages, définir des conditions et des déclencheurs, tester le rendu et échanger le document SurveyJS en JSON.
 
 ```sh
 npm install formesquisse-builder

@@ -709,6 +709,153 @@ test('signale les expressions invalides et les références introuvables dans R�
   expect((await exportForm(page, testInfo)).definition).toEqual(fixture);
 });
 
+const navigationExample = 'docs/exemples/navigation-declencheurs.json';
+
+async function openTriggers(page: Page) {
+  await page.getByRole('tab', { name: 'Règles', exact: true }).click();
+  await page.getByRole('button', { name: 'Déclencheurs', exact: true }).click();
+  return page.getByRole('tabpanel', { name: 'Règles', exact: true });
+}
+
+async function createTrigger(page: Page, action: string, question: string, choice?: string) {
+  const editor = await openTriggers(page);
+  await editor.getByRole('button', { name: 'Nouveau déclencheur' }).click();
+  await editor.getByRole('combobox', { name: 'Action', exact: true }).selectOption(action);
+  const criterion = editor.getByRole('group', { name: 'Critère 1', exact: true });
+  await criterion.getByRole('combobox', { name: 'Question source' }).selectOption(question);
+  if (choice) await criterion.getByRole('combobox', { name: 'Valeur', exact: true }).selectOption(choice);
+  return editor;
+}
+
+async function verifyNavigationPreview(page: Page) {
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  await preview.getByText('Oui, je participe', { exact: true }).click();
+  await expect(preview.getByRole('textbox', { name: 'Adresse électronique' })).toBeVisible();
+  await expect(preview.getByText('Une question sur l’atelier ?')).toHaveCount(0);
+  await preview.getByRole('button', { name: 'Réinitialiser les réponses' }).click();
+  await preview.getByText('Non, je ne participe pas', { exact: true }).click();
+  await expect(preview.getByText('Souhaitez-vous participer ?')).toBeVisible();
+  await preview.getByRole('button', { name: 'Terminer' }).click();
+  await expect(preview.getByText('Votre choix a été enregistré.')).toBeVisible();
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+}
+
+test('configure un saut et une fin anticipée puis diagnostique une destination supprimée', async ({ page, browser }, testInfo) => {
+  const expected = JSON.parse(await readFile(navigationExample, 'utf8'));
+  await page.goto(demo);
+  await confirmImport(page, navigationExample);
+  const editor = await createTrigger(page, 'skip', 'participation', 'oui');
+  const apply = editor.getByRole('button', { name: 'Appliquer le déclencheur' });
+  await expect(apply).toBeDisabled();
+  await editor.getByLabel('Question de destination').selectOption('courriel');
+  await apply.click();
+
+  await createTrigger(page, 'complete', 'participation', 'non');
+  await apply.click();
+  const complete = editor.getByRole('button', { name: /Terminer le formulaire/ });
+  const history = page.getByRole('group', { name: 'Historique' });
+  await expect(complete).toBeVisible();
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(complete).toHaveCount(0);
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(complete).toBeVisible();
+  await verifyNavigationPreview(page);
+
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await page.getByRole('button', { name: 'Coordonnées', exact: true }).click();
+  await page.getByRole('button', { name: 'Adresse électronique, obligatoire', exact: true }).click();
+  await page.getByLabel('Nom technique').fill('courriel_atelier');
+  await page.getByRole('button', { name: 'Vérifier le renommage' }).click();
+  const rename = page.getByRole('dialog', { name: 'Renommer « Adresse électronique » ?' });
+  await expect(rename.getByText('Sauter vers une question · Adresse électronique')).toBeVisible();
+  await rename.getByRole('button', { name: 'Renommer la question' }).click();
+
+  expected.pages[2].elements[0].name = 'courriel_atelier';
+  expected.triggers = [
+    { type: 'skip', expression: "{participation} = 'oui'", gotoName: 'courriel_atelier' },
+    { type: 'complete', expression: "{participation} = 'non'" },
+  ];
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition).toEqual(expected);
+
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await confirmImport(imported, path);
+    await verifyNavigationPreview(imported);
+    await imported.getByRole('button', { name: 'Coordonnées', exact: true }).click();
+    await imported.getByRole('button', { name: 'Adresse électronique, obligatoire', exact: true }).click();
+    await imported.getByRole('button', { name: 'Supprimer la question' }).click();
+    const deletion = imported.getByRole('dialog', { name: 'Supprimer « Adresse électronique » ?' });
+    await expect(deletion.getByText('Sauter vers une question · Adresse électronique')).toBeVisible();
+    await deletion.getByRole('button', { name: 'Supprimer la question' }).click();
+
+    const rules = await openTriggers(imported);
+    const missing = rules.getByText('Destination introuvable « courriel_atelier ».');
+    await expect(missing).toBeVisible();
+    await rules.getByRole('button', { name: /Sauter vers une question.*courriel_atelier/ }).click();
+    await imported.setViewportSize({ width: 320, height: 900 });
+    await expect.poll(() => imported.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await rules.getByLabel('Question de destination').selectOption('courriel_contact');
+    await rules.getByRole('button', { name: 'Appliquer le déclencheur' }).click();
+    await expect(missing).toHaveCount(0);
+    await expect(rules.getByRole('button', { name: /Sauter vers une question.*Adresse de contact/ })).toBeVisible();
+  } finally {
+    await imported.close();
+  }
+});
+
+test('attribue, copie et calcule des réponses avec les déclencheurs natifs', async ({ page }, testInfo) => {
+  const expected = JSON.parse(await readFile(navigationExample, 'utf8'));
+  await page.goto(demo);
+  await confirmImport(page, navigationExample);
+  const editor = await createTrigger(page, 'setvalue', 'participation', 'oui');
+  const apply = editor.getByRole('button', { name: 'Appliquer le déclencheur' });
+  await editor.getByLabel('Réponse à modifier').selectOption('statut');
+  await editor.getByLabel('Format de la valeur').selectOption('json');
+  await editor.getByLabel('Valeur à attribuer').fill('Confirmée');
+  await expect(editor.getByText('Valeur JSON invalide.')).toBeVisible();
+  await expect(apply).toBeDisabled();
+  await editor.getByLabel('Format de la valeur').selectOption('text');
+  await apply.click();
+
+  await createTrigger(page, 'copyvalue', 'participation', 'oui');
+  await editor.getByLabel('Réponse à copier').selectOption('courriel');
+  await editor.getByLabel('Réponse à modifier').selectOption('courriel_contact');
+  await apply.click();
+
+  await createTrigger(page, 'runexpression', 'places');
+  const criterion = editor.getByRole('group', { name: 'Critère 1', exact: true });
+  await criterion.getByLabel('Opérateur').selectOption('greater');
+  await criterion.getByLabel('Valeur', { exact: true }).fill('0');
+  await editor.getByLabel('Réponse pour le résultat').selectOption('places_reservees');
+  await editor.getByLabel('Expression à exécuter').fill('{places} *');
+  await expect(apply).toBeDisabled();
+  await editor.getByLabel('Expression à exécuter').fill('{places} * 2');
+  await apply.click();
+
+  expected.triggers = [
+    { type: 'setvalue', expression: "{participation} = 'oui'", setToName: 'statut', setValue: 'Confirmée' },
+    { type: 'copyvalue', expression: "{participation} = 'oui'", fromName: 'courriel', setToName: 'courriel_contact' },
+    { type: 'runexpression', expression: '{places} > 0', setToName: 'places_reservees', runExpression: '{places} * 2' },
+  ];
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition).toEqual(expected);
+  await confirmImport(page, path);
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  await preview.getByText('Oui, je participe', { exact: true }).click();
+  await preview.getByRole('button', { name: 'Suivant' }).click();
+  await preview.getByRole('button', { name: 'Suivant' }).click();
+  await expect(preview.getByRole('textbox', { name: 'Statut de l’inscription' })).toHaveValue('Confirmée');
+  await preview.getByRole('textbox', { name: 'Adresse électronique' }).fill('atelier@example.org');
+  await preview.getByRole('spinbutton', { name: 'Nombre de places' }).fill('3');
+  await preview.getByRole('spinbutton', { name: 'Nombre de places' }).press('Tab');
+  await expect(preview.getByRole('textbox', { name: 'Adresse de contact' })).toHaveValue('atelier@example.org');
+  await expect(preview.getByRole('spinbutton', { name: 'Places réservées' })).toHaveValue('6');
+});
+
 test('valide le JSON avant de l’appliquer et restaure le brouillon en une annulation', async ({ page, browser }, testInfo) => {
   await page.goto(demo);
   const designer = page.getByRole('tab', { name: 'Concepteur' });
