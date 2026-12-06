@@ -37,12 +37,12 @@ test('restores both pages and the selected question when undoing and redoing a m
   const [source, destination] = draft.pages;
   const [question] = source.elements;
   const initial = createDraftHistory(draft);
-  initial.current.selection = { pageId: source.id, questionId: question.id };
+  initial.current.selection = { pageId: source.id, elementId: question.id };
 
   const moved = recordDraftChange(initial, {
     ...draft,
     pages: [{ ...source, elements: [] }, { ...destination, elements: [question] }],
-  }, { pageId: destination.id, questionId: question.id });
+  }, { pageId: destination.id, elementId: question.id });
   const undone = restoreDraft(moved, 'undo');
 
   assert.deepEqual(undone.current, initial.current);

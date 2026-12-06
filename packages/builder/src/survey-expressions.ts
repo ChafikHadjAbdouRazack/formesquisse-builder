@@ -4,6 +4,7 @@ import { getQuestionTitle, isSurveyObject } from './question-types.js';
 import type { SurveyElement } from './question-types.js';
 import { getElementNames, getPageTitle } from './survey-document.js';
 import type { Page, SurveyDraft } from './survey-document.js';
+import { getSurveyLayout } from './survey-layout.js';
 
 interface PreservedExpression {
   label: string;
@@ -35,7 +36,10 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
   visit(draft.properties, 'Formulaire', '');
   for (const page of draft.pages) {
     visit(page.properties, getPageTitle(page), '', page);
-    for (const { definition } of page.elements) visit(definition, getQuestionTitle(definition), '', page, definition);
+    for (const { entry: { definition }, parent: { panels } } of getSurveyLayout([page]).elements) {
+      const label = [...panels.map((panel) => getQuestionTitle(panel.definition)), getQuestionTitle(definition)].join(' › ');
+      visit(definition, label, '', page, definition);
+    }
   }
   return expressions;
 }

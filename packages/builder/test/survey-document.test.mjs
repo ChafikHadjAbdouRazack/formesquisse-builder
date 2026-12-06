@@ -6,6 +6,7 @@ import 'survey-core/i18n/french';
 import { inspectQuestionConditions } from '../dist/question-conditions.js';
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions } from '../dist/survey-expressions.js';
+import { getElementRows, getSurveyLayout, moveSurveyElement } from '../dist/survey-layout.js';
 
 function example(name) {
   return readFileSync(new URL(`../../../docs/exemples/${name}.json`, import.meta.url), 'utf8');
@@ -18,6 +19,7 @@ test.each([
   'questions-a-la-racine',
   'inscription-atelier',
   'demande-de-rappel',
+  'coordonnees-en-panneaux',
 ])('exports %s without losing any SurveyJS properties', (name) => {
   const json = example(name);
   const exported = JSON.stringify(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)));
@@ -69,6 +71,59 @@ test('keeps the questions alias and missing page elements on export', () => {
   assert.deepEqual(toSurveySchema(parseSurveyDocument(JSON.stringify(json))), json);
 });
 
+test('moves a question between nested containers without changing its data or the list aliases', () => {
+  const json = {
+    pages: [
+      { questions: [{ type: 'text', name: 'code', referenceExterne: 'CP' }] },
+      { elements: [{ type: 'panel', name: 'contact', questions: [
+        { type: 'panel', name: 'adresse', questions: [{ type: 'text', name: 'ville' }] },
+        { type: 'panel', name: 'vide' },
+      ] }] },
+    ],
+  };
+  const draft = parseSurveyDocument(JSON.stringify(json));
+  const { containers, elements } = getSurveyLayout(draft.pages);
+  const address = containers.find(({ container }) => container.definition?.name === 'adresse');
+  const contact = elements.find(({ entry }) => entry.definition.name === 'contact');
+
+  assert.deepEqual(describeSurveyDocument(draft), { pages: 2, elements: 5, readOnly: 0 });
+  assert.equal(new Set(elements.map(({ entry }) => entry.id)).size, elements.length);
+  assert.equal(moveSurveyElement(draft.pages, contact, address, 1), undefined);
+  assert.equal(moveSurveyElement(draft.pages, contact, containers.find(({ container }) => container === contact.entry), 0), undefined);
+
+  const moved = moveSurveyElement(draft.pages, elements[0], address, 1);
+  const expected = structuredClone(json);
+  const [code] = expected.pages[0].questions.splice(0, 1);
+  expected.pages[1].elements[0].questions[0].questions.push(code);
+  const after = toSurveySchema({ ...draft, pages: moved.pages });
+
+  assert.equal(moved.count, 2);
+  assert.deepEqual(after, expected);
+  assert.deepEqual(toSurveySchema(draft), json);
+  assert.deepEqual(toSurveySchema(parseSurveyDocument(JSON.stringify(after))), expected);
+});
+
+test('renders the row order and keeps the moved question name and condition after reimport', () => {
+  const draft = parseSurveyDocument(example('coordonnees-en-panneaux'));
+  const { containers, elements } = getSurveyLayout(draft.pages);
+  const address = containers.find(({ container }) => container.definition?.name === 'adresse');
+  const [code] = elements;
+  code.entry.definition = { ...code.entry.definition, startWithNewLine: false };
+  const moved = moveSurveyElement(draft.pages, code, address, 1);
+  const reimported = parseSurveyDocument(JSON.stringify(toSurveySchema({ ...draft, pages: moved.pages })));
+  const finalAddress = getSurveyLayout(reimported.pages).containers.find(({ container }) => container.definition?.name === 'adresse');
+  assert.deepEqual(getElementRows(finalAddress.container.elements).map((row) => row.map(({ definition }) => definition.name)), [['ville', 'code_postal']]);
+
+  const survey = new Model(toSurveySchema(reimported));
+  assert.deepEqual(survey.getAllQuestions().map(({ name }) => name), ['nom', 'ville', 'code_postal', 'indications']);
+  assert.equal(survey.getQuestionByName('code_postal').startWithNewLine, false);
+  assert.equal(survey.getQuestionByName('indications').isVisible, false);
+  survey.setValue('ville', 'Cotonou');
+  survey.setValue('code_postal', '01 BP 1234');
+  assert.equal(survey.getQuestionByName('indications').isVisible, true);
+  survey.dispose();
+});
+
 test('starts generating imported option values after the existing ones', () => {
   const json = { elements: [{ type: 'dropdown', name: 'statut', choices: [1, 'option_4', { value: 'option_8' }] }] };
   const draft = parseSurveyDocument(JSON.stringify(json));
@@ -108,7 +163,7 @@ test('reports references in expressions that the editor cannot update', () => {
 
   const expressions = inspectPreservedExpressions(draft, conditions);
   assert.deepEqual(getAffectedPreservedExpressions(expressions, [status]), [
-    'Formulaire (calculatedValues[1].expression)', 'Projet (visibleIf)', 'details (elements[1].enableIf)',
+    'Formulaire (calculatedValues[1].expression)', 'Projet (visibleIf)', 'details › detail (enableIf)',
   ]);
   assert.deepEqual(getAffectedPreservedExpressions(expressions, [name]), ['statut (choices[1].visibleIf)']);
 });

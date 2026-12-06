@@ -146,6 +146,7 @@ export function isEditableQuestion(element: SurveyElement): element is Question 
 
 export function getPreservedQuestionProperties(question: Question) {
   const editable = ['type', 'name', 'isRequired', 'visibleIf'];
+  if (question.startWithNewLine === undefined || typeof question.startWithNewLine === 'boolean') editable.push('startWithNewLine');
   if (isEditableText(question.title)) editable.push('title');
   if (isEditableText(question.description)) editable.push('description');
   if (isChoiceQuestion(question)) editable.push('choices');
