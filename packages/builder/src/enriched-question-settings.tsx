@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { settings } from 'survey-core';
-import { canEditRatingScale, getSurveyText, isEditableText, ratingFormats } from './question-types.js';
+import { canEditRatingScale, getSurveyText, isEditableText, ratingFormats, textInputTypes } from './question-types.js';
 import type { ImagePickerQuestion, MultipleTextQuestion, RankingQuestion, RatingQuestion, TextItem } from './question-types.js';
 
 const scaleFields = [
@@ -175,14 +175,6 @@ export function ImagePickerSettings({ question, onChange }: {
   );
 }
 
-const inputTypes = {
-  text: 'Texte',
-  email: 'Courriel',
-  tel: 'Téléphone',
-  number: 'Nombre',
-  date: 'Date',
-  url: 'Adresse web',
-};
 const columnCounts = [1, 2, 3, 4, 5];
 
 export function MultipleTextSettings({ question, onChange, onAdd, onRemove }: {
@@ -224,8 +216,8 @@ export function MultipleTextSettings({ question, onChange, onAdd, onRemove }: {
             <label>
               Type de saisie {index + 1}
               <select value={inputType} onChange={(event) => updateItem(item, { inputType: event.target.value })}>
-                {!Object.hasOwn(inputTypes, inputType) && <option value={inputType}>{inputType} (réglage importé)</option>}
-                {Object.entries(inputTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {!Object.hasOwn(textInputTypes, inputType) && <option value={inputType}>{inputType} (réglage importé)</option>}
+                {Object.entries(textInputTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
             <label>

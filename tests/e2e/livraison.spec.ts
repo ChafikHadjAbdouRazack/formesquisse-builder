@@ -119,6 +119,45 @@ async function verifyCallbackPreview(page: Page) {
   await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
 }
 
+async function verifyMatrixPreview(page: Page, rowLabel: string) {
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const satisfied = preview.getByRole('radio', { name: `ligne ${rowLabel}, colonne Satisfait` });
+  const improve = preview.getByRole('radio', { name: `ligne ${rowLabel}, colonne À améliorer` });
+  await improve.press('Space');
+  await expect(improve).toBeChecked();
+  await satisfied.press('Space');
+  await expect(improve).not.toBeChecked();
+  await expect(satisfied).toBeChecked();
+  await preview.getByRole('radio', { name: 'ligne Contenu, colonne À améliorer' }).press('Space');
+
+  const demonstration = preview.getByRole('group', { name: 'ligne Démonstration, colonne Modalités' });
+  await demonstration.getByText('Sur place', { exact: true }).click();
+  await demonstration.getByText('En ligne', { exact: true }).click();
+  await expect(demonstration.getByRole('checkbox', { checked: true })).toHaveCount(2);
+
+  const add = preview.getByRole('button', { name: 'Ajouter du matériel' });
+  const remove = preview.getByRole('button', { name: 'Retirer le matériel' });
+  const firstArticle = preview.getByRole('textbox', { name: 'ligne 1, colonne Article' });
+  const secondArticle = page.getByRole('textbox', { name: 'ligne 2, colonne Article' });
+  await firstArticle.fill('Micro');
+  await preview.getByRole('spinbutton', { name: 'ligne 1, colonne Quantité' }).fill('2');
+  await add.click();
+  await expect(add).toBeHidden();
+  await secondArticle.fill('Projecteur');
+  await preview.getByRole('row').filter({ has: secondArticle }).getByRole('button', { name: 'Retirer le matériel' }).click();
+  await expect(secondArticle).toBeHidden();
+  await expect(remove).toHaveCount(0);
+  await expect(firstArticle).toHaveValue('Micro');
+  await preview.getByRole('button', { name: 'Terminer' }).click();
+  await expect(preview.getByText('Satisfaction pour l’accueil satisfait', { exact: true })).toBeVisible();
+  await expect(preview.getByText('Satisfaction pour le contenu ameliorer', { exact: true })).toBeVisible();
+  await expect(preview.getByText('Formats pour la démonstration sur_place,en_ligne', { exact: true })).toBeVisible();
+  await expect(preview.getByText('Matériel conservé Micro, quantité 2')).toBeVisible();
+  await expect(preview.getByText('Lignes de matériel 1')).toBeVisible();
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+}
+
 test('construit Demande de devis et rejoue le parcours après réimport', async ({ page, browser }, testInfo) => {
   await page.goto(demo);
   await page.getByRole('button', { name: 'Modifier le titre' }).click();
@@ -225,7 +264,7 @@ test('préserve le JSON avancé et son comportement après édition et réimport
 
   const pages = page.getByRole('navigation', { name: 'Pages du formulaire' });
   await pages.getByRole('button', { name: 'Préférences' }).click();
-  await expect(page.getByRole('button', { name: 'Choix d’ateliers, élément en lecture seule' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choix d’ateliers', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Participants du groupe, élément en lecture seule' })).toBeVisible();
   await verifyWorkshopPreview(page, 'Nom du contact');
 
@@ -250,6 +289,66 @@ test('préserve le JSON avancé et son comportement après édition et réimport
     await confirmImport(imported, path);
     await verifyWorkshopPreview(imported, 'Nom du responsable');
     expect((await exportForm(imported, testInfo)).definition).toEqual(expected);
+  } finally {
+    await imported.close();
+  }
+});
+
+test('configure les matrices et retrouve leurs réponses après réimport', async ({ page, browser }, testInfo) => {
+  await page.goto(demo);
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  await addQuestion(page, 'Matrice à choix unique', 'Satisfaction');
+  await properties.getByRole('button', { name: 'Ajouter une ligne' }).click();
+  await properties.getByLabel('Libellé de la ligne 3').fill('Délai');
+  await properties.getByRole('button', { name: 'Supprimer la ligne 3' }).click();
+  await expect(properties.getByRole('button', { name: 'Ajouter une ligne' })).toBeFocused();
+  await properties.getByLabel('Libellé de la colonne 1').fill('Très satisfait');
+
+  await addQuestion(page, 'Matrice à choix multiple', 'Formats');
+  const cellType = properties.getByLabel('Type de cellule de la colonne 2');
+  await cellType.selectOption('dropdown');
+  const options = properties.getByRole('group', { name: 'Options de la colonne 2' });
+  await options.getByRole('button', { name: 'Ajouter une option' }).click();
+  await options.getByLabel('Libellé de l’option 1').fill('Sur inscription');
+
+  await addQuestion(page, 'Matrice à lignes dynamiques', 'Matériel');
+  await properties.getByLabel('Nombre maximal de lignes').fill('2');
+  const count = properties.getByLabel('Nombre initial de lignes');
+  await count.fill('3');
+  await expect(count).toHaveAttribute('aria-invalid', 'true');
+  await count.fill('2');
+  await expect(count).not.toHaveAttribute('aria-invalid');
+  const created = (await exportForm(page, testInfo)).definition.pages[0].elements;
+  expect(created[0].columns[0]).toEqual({ value: 'colonne_1', text: 'Très satisfait' });
+  expect(created[1].columns[1]).toMatchObject({ cellType: 'dropdown', choices: [{ text: 'Sur inscription' }] });
+  expect(created[2]).toMatchObject({ rowCount: 2, maxRowCount: 2 });
+
+  const fixture = 'docs/exemples/matrices.json';
+  const expected = JSON.parse(await readFile(fixture, 'utf8'));
+  await confirmImport(page, fixture);
+  await verifyMatrixPreview(page, 'Accueil');
+  await page.getByRole('button', { name: 'Formats à proposer', exact: true }).click();
+  await properties.getByRole('button', { name: 'Supprimer la colonne 1' }).click();
+  const blocked = page.getByRole('dialog', { name: 'Supprimer « Modalités » ?' });
+  await expect(blocked.getByText(/columns\[2\]\.enableIf/)).toBeVisible();
+  await blocked.getByRole('button', { name: 'Fermer' }).click();
+
+  await page.getByRole('button', { name: 'Votre satisfaction', exact: true }).click();
+  const row = properties.getByLabel('Libellé de la ligne 1');
+  await row.fill('Qualité de l’accueil');
+  const history = page.getByRole('group', { name: 'Historique' });
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(row).toHaveValue('Accueil');
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  expected.elements[0].rows[0].text = 'Qualité de l’accueil';
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition).toEqual(expected);
+
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await confirmImport(imported, path);
+    await verifyMatrixPreview(imported, 'Qualité de l’accueil');
   } finally {
     await imported.close();
   }
@@ -359,4 +458,14 @@ test('intègre le paquet et les styles dans un projet React indépendant', async
   await expect(saved).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Nom modifié en JSON', exact: true })).toBeVisible();
+
+  await addQuestion(page, 'Matrice à lignes dynamiques', 'Inventaire');
+  await page.getByLabel('Libellé de la colonne 2').fill('Quantité');
+  await page.reload();
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  await preview.getByRole('button', { name: 'Mobile' }).click();
+  const quantity = preview.getByRole('spinbutton', { name: 'ligne 1, colonne Quantité' });
+  await quantity.fill('3');
+  await expect(quantity).toHaveValue('3');
 });

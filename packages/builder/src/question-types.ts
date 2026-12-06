@@ -65,6 +65,24 @@ export const questionTypes = {
     title: 'Nouveau groupe de zones de texte',
     icon: '▤',
   },
+  matrix: {
+    label: 'Matrice à choix unique',
+    description: 'Une réponse par ligne sur une même échelle',
+    title: 'Nouvelle matrice à choix unique',
+    icon: '⊞',
+  },
+  matrixdropdown: {
+    label: 'Matrice à choix multiple',
+    description: 'Des lignes fixes avec des cellules configurables',
+    title: 'Nouvelle matrice à choix multiple',
+    icon: '⊟',
+  },
+  matrixdynamic: {
+    label: 'Matrice à lignes dynamiques',
+    description: 'Des lignes à ajouter ou à retirer en répondant',
+    title: 'Nouvelle matrice à lignes dynamiques',
+    icon: '⊕',
+  },
 } as const;
 
 export type QuestionType = keyof typeof questionTypes;
@@ -129,6 +147,46 @@ export interface MultipleTextQuestion extends BaseQuestion {
   colCount?: number;
 }
 
+export const textInputTypes = {
+  text: 'Texte',
+  email: 'Courriel',
+  tel: 'Téléphone',
+  number: 'Nombre',
+  date: 'Date',
+  url: 'Adresse web',
+};
+
+interface SingleChoiceMatrix extends BaseQuestion {
+  type: 'matrix';
+  rows?: Choice[];
+  columns?: Choice[];
+}
+
+export interface MatrixColumn extends SurveyObject {
+  name: string;
+  cellType?: string;
+}
+
+interface MatrixWithCellEditors extends BaseQuestion {
+  columns?: MatrixColumn[];
+  cellType?: string;
+}
+
+interface FixedMatrix extends MatrixWithCellEditors {
+  type: 'matrixdropdown';
+  rows?: Choice[];
+}
+
+export interface DynamicMatrix extends MatrixWithCellEditors {
+  type: 'matrixdynamic';
+  rowCount?: number;
+  minRowCount?: number;
+  maxRowCount?: number;
+}
+
+export type CellMatrix = FixedMatrix | DynamicMatrix;
+export type MatrixQuestion = SingleChoiceMatrix | CellMatrix;
+
 export interface CommentQuestion extends BaseQuestion {
   type: 'comment';
   rows?: number;
@@ -145,7 +203,7 @@ export interface RangeQuestion extends BaseQuestion {
 }
 
 export type Question = BaseQuestion & { type: 'text'; inputType?: 'text' }
-  | CommentQuestion | RangeQuestion | ChoiceQuestion | RatingQuestion | MultipleTextQuestion;
+  | CommentQuestion | RangeQuestion | ChoiceQuestion | RatingQuestion | MultipleTextQuestion | MatrixQuestion;
 
 export function isSurveyObject(value: unknown): value is SurveyObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -183,6 +241,10 @@ export function isChoiceQuestion(question: Question): question is ChoiceQuestion
     || question.type === 'ranking' || question.type === 'imagepicker';
 }
 
+export function isMatrixQuestion(question: Question): question is MatrixQuestion {
+  return question.type === 'matrix' || question.type === 'matrixdropdown' || question.type === 'matrixdynamic';
+}
+
 export function isRangeQuestion(question: Question): question is RangeQuestion {
   return question.type === 'text' && (question.inputType === 'number' || question.inputType === 'date');
 }
@@ -193,12 +255,15 @@ export function canEditRatingScale(question: RatingQuestion) {
     && [question.rateMin, question.rateMax, question.rateStep].every((value) => value === undefined || Number.isFinite(value));
 }
 
-function hasStaticChoices(element: SurveyElement) {
-  if (element.choicesByUrl || element.choicesFromQuestion) return false;
-  if (element.choices === undefined) return true;
-  if (!Array.isArray(element.choices)) return false;
-  const values = element.choices.map((choice: unknown) => isSurveyObject(choice) ? choice.value : choice);
+export function isEditableChoiceList(choices: unknown): choices is Choice[] | undefined {
+  if (choices === undefined) return true;
+  if (!Array.isArray(choices)) return false;
+  const values = choices.map((choice: unknown) => isSurveyObject(choice) ? choice.value : choice);
   return values.every(isChoiceValue) && new Set(values.map(String)).size === values.length;
+}
+
+function hasStaticChoices(element: SurveyElement) {
+  return !element.choicesByUrl && !element.choicesFromQuestion && isEditableChoiceList(element.choices);
 }
 
 function hasEditableTextItems(items: unknown) {
@@ -208,6 +273,21 @@ function hasEditableTextItems(items: unknown) {
     && isEditableText(item.inputType) && isOptionalBoolean(item.isRequired)
   ))) return false;
   return new Set(items.map(({ name }) => name.toLowerCase())).size === items.length;
+}
+
+function hasEditableMatrixColumns(columns: unknown) {
+  if (columns === undefined) return true;
+  if (!Array.isArray(columns) || !columns.every((column: unknown): column is MatrixColumn => (
+    isSurveyObject(column) && typeof column.name === 'string' && Boolean(column.name.trim()) && isEditableText(column.cellType)
+  ))) return false;
+  return new Set(columns.map(({ name }) => name.trim().toLowerCase())).size === columns.length;
+}
+
+export function canEditMatrixRowCounts(question: DynamicMatrix) {
+  return !question.rowCountExpression && !question.dataSource
+    && [question.rowCount, question.minRowCount, question.maxRowCount].every((count) => (
+      count === undefined || Number.isSafeInteger(count) && count >= 0
+    ));
 }
 
 export function isEditableQuestion(element: SurveyElement): element is Question {
@@ -237,6 +317,12 @@ export function isEditableQuestion(element: SurveyElement): element is Question 
       return element.rateType === undefined || typeof element.rateType === 'string' && Object.hasOwn(ratingFormats, element.rateType);
     case 'multipletext':
       return (element.colCount === undefined || Number.isSafeInteger(element.colCount)) && hasEditableTextItems(element.items);
+    case 'matrix':
+      return isEditableChoiceList(element.rows) && isEditableChoiceList(element.columns);
+    case 'matrixdropdown':
+      return isEditableText(element.cellType) && isEditableChoiceList(element.rows) && hasEditableMatrixColumns(element.columns);
+    case 'matrixdynamic':
+      return isEditableText(element.cellType) && hasEditableMatrixColumns(element.columns);
     default:
       return false;
   }
@@ -257,6 +343,17 @@ export function getPreservedQuestionProperties(question: Question) {
     if (isEditableText(question.maxRateDescription) && question.maximumRateDescription === undefined) editable.push('maxRateDescription');
   }
   if (question.type === 'multipletext') editable.push('items', 'colCount');
+  if (isMatrixQuestion(question)) {
+    editable.push('columns');
+    if (question.type !== 'matrixdynamic') editable.push('rows');
+    if (question.type !== 'matrix') {
+      editable.push('cellType');
+      if (isEditableChoiceList(question.choices)) editable.push('choices');
+    }
+    if (question.type === 'matrixdynamic' && canEditMatrixRowCounts(question)) {
+      editable.push('rowCount', 'minRowCount', 'maxRowCount');
+    }
+  }
   if (question.type === 'comment') editable.push('rows', 'maxLength');
   if (question.type === 'text') editable.push('inputType');
   if (isRangeQuestion(question)) editable.push('min', 'max');
@@ -269,6 +366,15 @@ export function createChoice(number: number): Choice {
 
 export function createTextItem(number: number): TextItem {
   return { name: `champ_${number}`, title: `Zone de texte ${number}` };
+}
+
+export function createMatrixChoice(kind: 'ligne' | 'colonne' | 'option', number: number): Choice {
+  if (kind === 'option') return createChoice(number);
+  return { value: `${kind}_${number}`, text: `${kind === 'ligne' ? 'Ligne' : 'Colonne'} ${number}` };
+}
+
+export function createMatrixColumn(number: number): MatrixColumn {
+  return { name: `colonne_${number}`, title: `Colonne ${number}` };
 }
 
 export function createQuestion(type: QuestionType, name: string): Question {
@@ -287,6 +393,24 @@ export function createQuestion(type: QuestionType, name: string): Question {
       return { ...properties, type, showLabel: true, choices: [createChoice(1), createChoice(2)] };
     case 'multipletext':
       return { ...properties, type, items: [createTextItem(1), createTextItem(2)] };
+    case 'matrix':
+      return {
+        ...properties, type,
+        rows: [createMatrixChoice('ligne', 1), createMatrixChoice('ligne', 2)],
+        columns: [createMatrixChoice('colonne', 1), createMatrixChoice('colonne', 2)],
+      };
+    case 'matrixdropdown':
+      return {
+        ...properties, type, cellType: 'checkbox',
+        rows: [createMatrixChoice('ligne', 1), createMatrixChoice('ligne', 2)],
+        columns: [createMatrixColumn(1), createMatrixColumn(2)],
+        choices: [createChoice(1), createChoice(2)],
+      };
+    case 'matrixdynamic':
+      return {
+        ...properties, type, cellType: 'text', rowCount: 1,
+        columns: [createMatrixColumn(1), { ...createMatrixColumn(2), inputType: 'number' }],
+      };
     case 'comment':
       return { ...properties, type: 'comment' };
     case 'rating':

@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ImagePickerSettings, MultipleTextSettings, RankingSettings, RatingSettings } from './enriched-question-settings.js';
 import { canReferenceName } from './question-conditions.js';
 import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
@@ -8,7 +9,7 @@ import {
 import type { Choice, Question, TextItem } from './question-types.js';
 
 export function QuestionProperties({
-  question, isNameUsed, requiresRenameConfirmation, onChange, onRename, onAddChoice, onRemoveChoice, onAddTextItem, onRemoveTextItem,
+  question, isNameUsed, requiresRenameConfirmation, onChange, onRename, onAddChoice, onRemoveChoice, onAddTextItem, onRemoveTextItem, children,
 }: {
   question: Question;
   isNameUsed: (name: string) => boolean;
@@ -19,6 +20,7 @@ export function QuestionProperties({
   onRemoveChoice: (choice: Choice, restoreFocus: () => void) => void;
   onAddTextItem: () => void;
   onRemoveTextItem: (item: TextItem, restoreFocus: () => void) => void;
+  children?: ReactNode;
 }) {
   const nameErrorId = useId();
   const nameField = useRef<HTMLInputElement>(null);
@@ -123,6 +125,7 @@ export function QuestionProperties({
       {isChoiceQuestion(question) && (
         <ChoiceSettings question={question} onChange={updateInput} onAddChoice={onAddChoice} onRemoveChoice={onRemoveChoice} />
       )}
+      {children}
       <PreservedProperties names={getPreservedQuestionProperties(question)} />
     </div>
   );
