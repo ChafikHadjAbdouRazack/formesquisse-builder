@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'formesquisse-builder/editor.css';
 import contactSurvey from './contact-survey.json';
+import { DemoEditor } from './demo-editor';
 import './style.css';
 
 const preview = new URLSearchParams(window.location.search).get('mode') === 'apercu';
@@ -21,7 +22,7 @@ createRoot(document.getElementById('root')!).render(
       </div>
     </header>
     <main className={`demo-container demo-main${preview ? ' demo-preview' : ''}`}>
-      <FormesquisseBuilder schema={preview ? contactSurvey : undefined} />
+      {preview ? <FormesquisseBuilder schema={contactSurvey} /> : <DemoEditor />}
     </main>
   </StrictMode>,
 );

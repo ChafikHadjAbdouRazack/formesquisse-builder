@@ -1,9 +1,11 @@
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode, RefObject } from 'react';
 import { ConditionSettings } from './condition-settings.js';
 import type { ConditionSource } from './condition-settings.js';
+import { createDraftHistory, recordDraftChange, restoreDraft } from './draft-history.js';
+import type { EditorSelection, HistoryDirection } from './draft-history.js';
 import { FormPreview } from './form-preview.js';
 import {
   canReferenceName, createVisibilityExpression, getAffectedConditions, getConditionQuestions, inspectQuestionConditions,
@@ -13,16 +15,31 @@ import {
   createChoice, createQuestion, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion,
   isEditableQuestion, isEditableText, questionTypes,
 } from './question-types.js';
-import type { Choice, Question, QuestionType, SurveyElement } from './question-types.js';
+import type { Choice, Question, QuestionType, SurveyElement, SurveyObject } from './question-types.js';
 import {
   SurveyImportError, createQuestionEntry, describeSurveyDocument, emptyDraft, getElementNames, getPageTitle,
   parseSurveyDocument, toSurveySchema,
 } from './survey-document.js';
-import type { Page, QuestionEntry } from './survey-document.js';
+import type { Page, QuestionEntry, SurveyDraft } from './survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions } from './survey-expressions.js';
 
 type AffectedConditions = ReturnType<typeof getAffectedConditions>;
 type SidePanelName = 'palette' | 'properties';
+
+export type FormesquisseSaveStatus =
+  | { state: 'saving' | 'saved' }
+  | { state: 'error'; message?: string; onRetry: () => void };
+
+export interface QuestionEditorProps {
+  document?: SurveyObject;
+  onChange?: (document: SurveyObject) => void;
+  saveStatus?: FormesquisseSaveStatus;
+}
+
+interface DraftChange {
+  selection?: EditorSelection;
+  fromInput?: boolean;
+}
 
 interface PendingChange {
   title: string;
@@ -54,19 +71,54 @@ function clearAffectedConditions(affected: AffectedConditions) {
   );
 }
 
-export function QuestionEditor() {
+function createEditorSource(document: SurveyObject | undefined, version = 0) {
+  return {
+    receivedDocument: document,
+    currentDocument: document,
+    initialDraft: document === undefined ? emptyDraft : parseSurveyDocument(JSON.stringify(document)),
+    version,
+  };
+}
+
+export function QuestionEditor({ document, onChange, saveStatus }: QuestionEditorProps) {
+  const [source, setSource] = useState(() => createEditorSource(document));
+
+  if (document !== source.receivedDocument) {
+    const matchesDraft = document === source.currentDocument
+      || JSON.stringify(document) === JSON.stringify(source.currentDocument);
+    setSource(matchesDraft
+      ? { ...source, receivedDocument: document }
+      : createEditorSource(document, source.version + 1));
+  }
+
+  return (
+    <DraftEditor
+      key={source.version}
+      initialDraft={source.initialDraft}
+      saveStatus={saveStatus}
+      onChange={(currentDocument) => {
+        setSource((previous) => ({ ...previous, currentDocument }));
+        onChange?.(currentDocument);
+      }}
+    />
+  );
+}
+
+function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditorProps, 'document'> & { initialDraft: SurveyDraft }) {
   const headingId = useId();
-  const [draft, setDraft] = useState(emptyDraft);
+  const [history, setHistory] = useState(() => createDraftHistory(initialDraft));
+  const { draft, document: currentDocument, selection } = history.current;
   const { pages } = draft;
-  const [activePageId, setActivePageId] = useState(emptyDraft.pages[0].id);
-  const [selectedQuestionId, setSelectedQuestionId] = useState<number>();
+  const inputGroup = useRef(0);
+  const reportedDocument = useRef(currentDocument);
+  const [fieldsVersion, setFieldsVersion] = useState(0);
   const [announcement, setAnnouncement] = useState('');
   const [pendingChange, setPendingChange] = useState<PendingChange>();
   const [openPanel, setOpenPanel] = useState<SidePanelName>();
   const [previewSchema, setPreviewSchema] = useState<object>();
   const [jsonFeedback, setJsonFeedback] = useState<{ message: string; error?: boolean }>();
-  const nextPageNumber = useRef(2);
-  const nextQuestionNumber = useRef(1);
+  const nextPageNumber = useRef(initialDraft.pages.length + 1);
+  const nextQuestionNumber = useRef(initialDraft.pages.reduce((number, current) => number + current.elements.length, 1));
   const pageTitleInput = useRef<HTMLInputElement>(null);
   const selectedCard = useRef<HTMLButtonElement>(null);
   const changeDialog = useRef<HTMLDialogElement>(null);
@@ -80,9 +132,9 @@ export function QuestionEditor() {
   const paletteId = `${headingId}-palette`;
   const propertiesId = `${headingId}-properties`;
   const pointerSensor = useSensor(PointerSensor, { activationConstraint: { distance: 6 } });
-  const page = pages.find(({ id }) => id === activePageId) ?? pages[0];
+  const page = pages.find(({ id }) => id === selection.pageId) ?? pages[0];
   const questions = page.elements;
-  const selectedIndex = questions.findIndex(({ id }) => id === selectedQuestionId);
+  const selectedIndex = questions.findIndex(({ id }) => id === selection.questionId);
   const selectedQuestion = questions[selectedIndex];
   const selectedDefinition = selectedQuestion?.definition;
   const editableQuestion = selectedDefinition && isEditableQuestion(selectedDefinition) ? selectedDefinition : undefined;
@@ -96,6 +148,12 @@ export function QuestionEditor() {
   const hasComplexConditions = Boolean(pendingChange?.preserved?.length);
   const formTitle = getSurveyText(draft.properties.title).trim() || 'Éditeur de formulaires';
   const pageDescription = getSurveyText(page.properties.description);
+
+  useEffect(() => {
+    if (currentDocument === reportedDocument.current) return;
+    reportedDocument.current = currentDocument;
+    onChange?.(currentDocument);
+  }, [currentDocument, onChange]);
 
   useLayoutEffect(() => {
     if (pendingFocus.current === 'page') pageTitleInput.current?.focus();
@@ -165,10 +223,9 @@ export function QuestionEditor() {
         label: 'Remplacer le brouillon',
         destructive: true,
         confirm: () => {
-          nextPageNumber.current = counts.pages + 1;
-          nextQuestionNumber.current = counts.elements + 1;
-          setDraft(imported);
-          selectPage(imported.pages[0].id);
+          nextPageNumber.current = Math.max(nextPageNumber.current, counts.pages + 1);
+          nextQuestionNumber.current = Math.max(nextQuestionNumber.current, counts.elements + 1);
+          setHistory((previous) => recordDraftChange(previous, imported, { pageId: imported.pages[0].id }));
           setOpenPanel(undefined);
           setJsonFeedback({ message: `Formulaire importé depuis « ${file.name} ».` });
         },
@@ -194,13 +251,21 @@ export function QuestionEditor() {
     setJsonFeedback({ message: 'Le fichier formulaire.json est prêt à être téléchargé.' });
   }
 
-  function setPages(next: Page[]) {
-    setDraft((current) => ({ ...current, pages: next }));
+  function setPages(next: Page[], { selection, fromInput }: DraftChange = {}) {
+    const group = fromInput ? inputGroup.current : undefined;
+    setHistory((previous) => recordDraftChange(previous, { ...previous.current.draft, pages: next }, selection, group));
   }
 
-  function selectPage(id: number) {
-    setActivePageId(id);
-    setSelectedQuestionId(undefined);
+  function select(selection: EditorSelection) {
+    setHistory((previous) => ({ ...previous, current: { ...previous.current, selection } }));
+  }
+
+  function changeHistory(direction: HistoryDirection) {
+    if (history[direction].length === 0) return;
+    setHistory((previous) => restoreDraft(previous, direction));
+    setFieldsVersion((previous) => previous + 1);
+    setJsonFeedback(undefined);
+    setAnnouncement(direction === 'undo' ? 'Modification annulée.' : 'Modification rétablie.');
   }
 
   function addPage() {
@@ -210,12 +275,11 @@ export function QuestionEditor() {
     nextPageNumber.current = number + 1;
     const next: Page = { id: number, properties: { name: `page${number}`, title: `Page ${number}` }, elements: [], elementsKey: 'elements' };
     focusPageTitle();
-    setPages([...pages, next]);
-    selectPage(next.id);
+    setPages([...pages, next], { selection: { pageId: next.id } });
   }
 
-  function updatePage(next: Page) {
-    setPages(pages.map((current) => current.id === next.id ? next : current));
+  function updatePage(next: Page, options?: DraftChange) {
+    setPages(pages.map((current) => current.id === next.id ? next : current), options);
   }
 
   function getAffectedRules(sources: SurveyElement[], options?: {
@@ -237,8 +301,7 @@ export function QuestionEditor() {
     const rules = getAffectedRules(questions.map(({ definition }) => definition), { removingQuestions: true, removedPage: page });
     const confirm = () => {
       focusPageTitle();
-      setPages(applyQuestionChanges(remaining, clearAffectedConditions(rules.affected)));
-      selectPage(next.id);
+      setPages(applyQuestionChanges(remaining, clearAffectedConditions(rules.affected)), { selection: { pageId: next.id } });
     };
 
     if (!questions.length) {
@@ -277,8 +340,7 @@ export function QuestionEditor() {
   function insertQuestion(question: QuestionEntry, index: number) {
     const elements = [...questions];
     elements.splice(index, 0, question);
-    updatePage({ ...page, elements });
-    setSelectedQuestionId(question.id);
+    updatePage({ ...page, elements }, { selection: { pageId: page.id, questionId: question.id } });
   }
 
   function addQuestion(type: QuestionType) {
@@ -286,13 +348,13 @@ export function QuestionEditor() {
     insertQuestion(createQuestionEntry(id, createQuestion(type, name)), questions.length);
   }
 
-  function updateQuestion(definition: Question, nextChoiceNumber = selectedQuestion.nextChoiceNumber) {
+  function updateQuestion(definition: Question, fromInput = false, nextChoiceNumber = selectedQuestion.nextChoiceNumber) {
     updatePage({
       ...page,
       elements: questions.map((question) => question === selectedQuestion
         ? { ...question, definition, nextChoiceNumber }
         : question),
-    });
+    }, { fromInput });
   }
 
   function renameQuestion(name: string, onFinish: (confirmed: boolean) => void) {
@@ -321,7 +383,8 @@ export function QuestionEditor() {
   function addChoice() {
     if (!editableQuestion || !isChoiceQuestion(editableQuestion)) return;
     const { nextChoiceNumber } = selectedQuestion;
-    updateQuestion({ ...editableQuestion, choices: [...(editableQuestion.choices ?? []), createChoice(nextChoiceNumber)] }, nextChoiceNumber + 1);
+    const choices = [...(editableQuestion.choices ?? []), createChoice(nextChoiceNumber)];
+    updateQuestion({ ...editableQuestion, choices }, false, nextChoiceNumber + 1);
   }
 
   function removeChoice(choice: Choice, restoreFocus: () => void) {
@@ -373,8 +436,7 @@ export function QuestionEditor() {
       changes.set(definition, undefined);
       if (next) pendingFocus.current = 'question';
       else focusPageTitle();
-      setPages(applyQuestionChanges(pages, changes));
-      setSelectedQuestionId(next?.id);
+      setPages(applyQuestionChanges(pages, changes), { selection: { pageId: page.id, questionId: next?.id } });
     };
 
     if (!rules.affected.length && !rules.preserved.length) {
@@ -408,14 +470,12 @@ export function QuestionEditor() {
     const destinationElements = samePage ? sourceElements : [...destination.elements];
     destinationElements.splice(position, 0, question);
 
+    if (!samePage) pendingFocus.current = 'question';
     setPages(pages.map((current) => {
       if (current === destination) return { ...current, elements: destinationElements };
       if (current === page) return { ...current, elements: sourceElements };
       return current;
-    }));
-    if (!samePage) pendingFocus.current = 'question';
-    setActivePageId(destination.id);
-    setSelectedQuestionId(question.id);
+    }), { selection: { pageId: destination.id, questionId: question.id } });
     setAnnouncement(
       `Question « ${getQuestionTitle(question.definition)} » déplacée sur « ${getPageTitle(destination)} », `
       + `position ${position + 1} sur ${destinationElements.length}.`,
@@ -457,9 +517,12 @@ export function QuestionEditor() {
   }
 
   return (
-    <section className="fq-editor" aria-labelledby={headingId}>
+    <section className="fq-editor" aria-labelledby={headingId} onFocusCapture={() => { inputGroup.current += 1; }}>
       <header className="fq-editor-header">
-        <h1 id={headingId}>{formTitle}</h1>
+        <div className="fq-editor-heading">
+          <h1 id={headingId}>{formTitle}</h1>
+          {saveStatus && <SaveStatus status={saveStatus} />}
+        </div>
         <div className="fq-editor-actions">
           <button
             className="fq-editor-button fq-panel-toggle"
@@ -481,6 +544,14 @@ export function QuestionEditor() {
           >
             Propriétés
           </button>
+          <div className="fq-editor-actions" role="group" aria-label="Historique">
+            <button className="fq-editor-button" type="button" aria-disabled={!history.undo.length} onClick={() => changeHistory('undo')}>
+              Annuler
+            </button>
+            <button className="fq-editor-button" type="button" aria-disabled={!history.redo.length} onClick={() => changeHistory('redo')}>
+              Rétablir
+            </button>
+          </div>
           <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={importJson} />
           <button className="fq-editor-button" type="button" onClick={() => fileInput.current?.click()}>
             Importer le JSON
@@ -545,7 +616,7 @@ export function QuestionEditor() {
                   key={current.id}
                   page={current}
                   active={current === page}
-                  onSelect={() => selectPage(current.id)}
+                  onSelect={() => select({ pageId: current.id })}
                 />
               ))}
               <button className="fq-editor-button" type="button" onClick={addPage}>
@@ -558,7 +629,7 @@ export function QuestionEditor() {
               {selectedQuestion && (
                 <button className="fq-editor-button" type="button" onClick={() => {
                   focusPageTitle();
-                  selectPage(page.id);
+                  select({ pageId: page.id });
                 }}>
                   Modifier la page
                 </button>
@@ -575,10 +646,10 @@ export function QuestionEditor() {
                     id={id}
                     index={index}
                     question={definition}
-                    selected={id === selectedQuestionId}
-                    previewQuestions={id === selectedQuestionId ? previewQuestions : undefined}
-                    buttonRef={id === selectedQuestionId ? selectedCard : undefined}
-                    onSelect={() => setSelectedQuestionId(id)}
+                    selected={id === selection.questionId}
+                    previewQuestions={id === selection.questionId ? previewQuestions : undefined}
+                    buttonRef={id === selection.questionId ? selectedCard : undefined}
+                    onSelect={() => select({ pageId: page.id, questionId: id })}
                   />
                 ))}
               </ul>
@@ -599,7 +670,7 @@ export function QuestionEditor() {
               {editableQuestion && selectedDependents ? (
                 <>
                   <QuestionProperties
-                    key={selectedQuestion.id}
+                    key={`${selectedQuestion.id}-${fieldsVersion}`}
                     question={editableQuestion}
                     isNameUsed={(name) => isNameUsed(name, selectedQuestion.id)}
                     requiresRenameConfirmation={Boolean(selectedDependents.affected.length || selectedDependents.preserved.length)}
@@ -609,7 +680,7 @@ export function QuestionEditor() {
                     onRemoveChoice={removeChoice}
                   />
                   <ConditionSettings
-                    key={`condition-${selectedQuestion.id}`}
+                    key={`condition-${selectedQuestion.id}-${fieldsVersion}`}
                     question={editableQuestion}
                     condition={conditions.get(editableQuestion)?.editable}
                     sources={getConditionSources(editableQuestion)}
@@ -638,7 +709,10 @@ export function QuestionEditor() {
                   ref={pageTitleInput}
                   value={getSurveyText(page.properties.title)}
                   readOnly={!isEditableText(page.properties.title)}
-                  onChange={(event) => updatePage({ ...page, properties: { ...page.properties, title: event.target.value } })}
+                  onChange={(event) => updatePage(
+                    { ...page, properties: { ...page.properties, title: event.target.value } },
+                    { fromInput: true },
+                  )}
                 />
               </label>
               <label>
@@ -647,7 +721,10 @@ export function QuestionEditor() {
                   rows={2}
                   value={pageDescription}
                   readOnly={!isEditableText(page.properties.description)}
-                  onChange={(event) => updatePage({ ...page, properties: { ...page.properties, description: event.target.value } })}
+                  onChange={(event) => updatePage(
+                    { ...page, properties: { ...page.properties, description: event.target.value } },
+                    { fromInput: true },
+                  )}
                 />
               </label>
               <PreservedProperties names={Object.keys(page.properties).filter((key) => key !== 'name'
@@ -721,6 +798,23 @@ export function QuestionEditor() {
       </dialog>
       {previewSchema && <FormPreview schema={previewSchema} onClose={closePreview} />}
     </section>
+  );
+}
+
+function SaveStatus({ status }: { status: FormesquisseSaveStatus }) {
+  const messages = {
+    saving: 'Enregistrement en cours…',
+    saved: 'Brouillon enregistré',
+    error: 'Échec de l’enregistrement du brouillon.',
+  };
+
+  return (
+    <div className="fq-save-status" data-state={status.state}>
+      <span role="status">{status.state === 'error' ? status.message ?? messages.error : messages[status.state]}</span>
+      {status.state === 'error' && (
+        <button className="fq-editor-button" type="button" onClick={status.onRetry}>Réessayer</button>
+      )}
+    </div>
   );
 }
 

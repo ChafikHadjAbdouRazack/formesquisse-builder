@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Ouvrez l’adresse affichée par Vite. L’éditeur s’ouvre sur **Page 1**. Arrêtez le serveur avec Ctrl+C.
+Ouvrez l’adresse affichée par Vite. L’éditeur reprend le brouillon de ce navigateur ou s’ouvre sur **Page 1** lors de la première visite. Arrêtez le serveur avec Ctrl+C.
 
 ## Tester l’éditeur
 
@@ -70,6 +70,14 @@ Sur petit écran, ouvrez **Palette** pour ajouter des questions et **Propriété
 
 L’import accepte les formulaires avec `pages` ou avec une liste `elements` à la racine, ainsi que l’alias SurveyJS `questions`. Les éléments dont le type ou les réglages ne sont pas éditables restent visibles dans l’éditeur. Une expression en lecture seule qui référence une question peut bloquer le renommage, la suppression ou le retrait d’une option de cette question. L’export contient la définition du formulaire. L’aperçu filtre le HTML avant affichage et désactive l’envoi des réponses, les redirections et le cookie de fin de formulaire. [Documentation du rendu HTML SurveyJS](https://surveyjs.io/form-library/examples/add-html-form-field/documentation)
 
+## Vérifier le brouillon et l’historique
+
+1. Ajoutez une question **Texte**, puis saisissez « Nom complet » dans **Libellé**. Activez **Annuler** une fois pour retrouver le libellé initial. Activez **Rétablir** pour retrouver « Nom complet ».
+2. Ajoutez une page **Projet**. Revenez sur la première page, sélectionnez « Nom complet » et utilisez **Page de destination → Projet**, puis **Déplacer**. Au clavier, activez **Annuler** pour retrouver la question sélectionnée sur sa page de départ, puis **Rétablir** pour la retrouver sur **Projet**.
+3. Attendez le message **Brouillon enregistré** et actualisez la démo à la même adresse. Ouvrez **Projet** et vérifiez la présence de « Nom complet ». L’historique repart de la définition enregistrée à chaque chargement.
+
+Chaque saisie dans un même champ forme une étape d’historique jusqu’à la sortie du champ. Une modification après une annulation efface les étapes à rétablir. Un import confirmé peut aussi être annulé. La démo garde la définition du formulaire dans le stockage local de ce navigateur. Si l’enregistrement échoue, le brouillon reste ouvert et le bouton **Réessayer** relance la sauvegarde.
+
 ## Tester l’exemple SurveyJS
 
 Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l’exemple sur **Vos coordonnées**.
@@ -89,7 +97,7 @@ node --test packages/builder/test/*.test.mjs
 npm run preview
 ```
 
-La première commande vérifie les types du paquet et de la démo. La compilation génère le JavaScript et les déclarations TypeScript dans `packages/builder/dist/`, puis utilise ce paquet compilé pour produire la démo dans `apps/demo/dist/`. Le fichier `apps/demo/dist/licenses.md` rassemble les licences des dépendances distribuées avec la démo. Les tests vérifient les expressions avec le moteur SurveyJS et la conservation du JSON à l’import et à l’export. La dernière commande sert la démo compilée à l’adresse affichée par Vite. GitHub Actions exécute ces contrôles après l’installation des dépendances sur chaque PR vers `main`.
+La première commande vérifie les types du paquet et de la démo. La compilation génère le JavaScript et les déclarations TypeScript dans `packages/builder/dist/`, puis utilise ce paquet compilé pour produire la démo dans `apps/demo/dist/`. Le fichier `apps/demo/dist/licenses.md` rassemble les licences des dépendances distribuées avec la démo. Les tests vérifient l’historique, les expressions avec le moteur SurveyJS et la conservation du JSON à l’import et à l’export. La dernière commande sert la démo compilée à l’adresse affichée par Vite. GitHub Actions exécute ces contrôles après l’installation des dépendances sur chaque PR vers `main`.
 
 ## Structure
 
@@ -99,6 +107,24 @@ La première commande vérifie les types du paquet et de la démo. La compilatio
 ## Intégration React
 
 Importez `formesquisse-builder/editor.css` et montez `<FormesquisseBuilder />` pour ouvrir un brouillon vide.
+
+Pour intégrer la sauvegarde, fournissez le document SurveyJS courant dans `document`. Le composant appelle `onChange` après les modifications, les imports confirmés et les actions **Annuler** ou **Rétablir**. Reportez le document reçu dans l’état React de l’application, puis reliez-le à sa sauvegarde. Fournir un document différent du brouillon courant démarre un nouvel historique. `parseFormesquisseDocument(texte)` vérifie la structure d’un document reçu sous forme de texte JSON.
+
+L’application pilote `saveStatus` avec `{ state: 'saving' }` pendant l’enregistrement, `{ state: 'saved' }` après réussite ou `{ state: 'error', onRetry }` en cas d’échec. Le bouton **Réessayer** appelle `onRetry` pour enregistrer le brouillon courant. Un `message` facultatif permet de préciser l’erreur. Omettez `saveStatus` si l’application affiche la sauvegarde ailleurs.
+
+```tsx
+import { FormesquisseBuilder } from 'formesquisse-builder';
+import type { FormesquisseDocument, FormesquisseSaveStatus } from 'formesquisse-builder';
+import 'formesquisse-builder/editor.css';
+
+export function Editeur({ document, onChange, saveStatus }: {
+  document?: FormesquisseDocument;
+  onChange: (document: FormesquisseDocument) => void;
+  saveStatus?: FormesquisseSaveStatus;
+}) {
+  return <FormesquisseBuilder document={document} onChange={onChange} saveStatus={saveStatus} />;
+}
+```
 
 Pour afficher un formulaire SurveyJS interactif, importez `formesquisse-builder/survey.css` et passez le schéma JSON à `FormesquisseBuilder`. Gardez le même objet `schema` pendant la saisie. Le remplacer redémarre le formulaire. [Documentation des schémas SurveyJS](https://surveyjs.io/form-library/documentation/get-started-react#create-a-model)
 

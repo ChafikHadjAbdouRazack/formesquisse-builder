@@ -100,7 +100,7 @@ export function QuestionProperties({
   question: Question;
   isNameUsed: (name: string) => boolean;
   requiresRenameConfirmation: boolean;
-  onChange: (question: Question) => void;
+  onChange: (question: Question, fromInput?: boolean) => void;
   onRename: (name: string, onFinish: (confirmed: boolean) => void) => void;
   onAddChoice: () => void;
   onRemoveChoice: (choice: Choice, restoreFocus: () => void) => void;
@@ -110,6 +110,10 @@ export function QuestionProperties({
   const [nameInput, setNameInput] = useState(question.name);
   const nameError = getNameError(nameInput);
   const renamePending = requiresRenameConfirmation && nameInput.trim() !== question.name;
+
+  function updateInput(question: Question) {
+    onChange(question, true);
+  }
 
   function getNameError(value: string) {
     const name = value.trim();
@@ -125,7 +129,7 @@ export function QuestionProperties({
     setNameInput(value);
 
     if (!requiresRenameConfirmation && !getNameError(value)) {
-      onChange({ ...question, name: value.trim() });
+      updateInput({ ...question, name: value.trim() });
     }
   }
 
@@ -146,7 +150,7 @@ export function QuestionProperties({
         <input
           value={getSurveyText(question.title)}
           readOnly={!isEditableText(question.title)}
-          onChange={(event) => onChange({ ...question, title: event.target.value })}
+          onChange={(event) => updateInput({ ...question, title: event.target.value })}
         />
       </label>
       <label>
@@ -155,7 +159,7 @@ export function QuestionProperties({
           rows={2}
           value={getSurveyText(question.description)}
           readOnly={!isEditableText(question.description)}
-          onChange={(event) => onChange({ ...question, description: event.target.value })}
+          onChange={(event) => updateInput({ ...question, description: event.target.value })}
         />
       </label>
       <div className="fq-name-property">
@@ -193,10 +197,10 @@ export function QuestionProperties({
         />
         Réponse obligatoire
       </label>
-      {question.type === 'comment' && <CommentSettings question={question} onChange={onChange} />}
-      {isRangeQuestion(question) && <RangeSettings question={question} onChange={onChange} />}
+      {question.type === 'comment' && <CommentSettings question={question} onChange={updateInput} />}
+      {isRangeQuestion(question) && <RangeSettings question={question} onChange={updateInput} />}
       {isChoiceQuestion(question) && (
-        <ChoiceSettings question={question} onChange={onChange} onAddChoice={onAddChoice} onRemoveChoice={onRemoveChoice} />
+        <ChoiceSettings question={question} onChange={updateInput} onAddChoice={onAddChoice} onRemoveChoice={onRemoveChoice} />
       )}
       <PreservedProperties names={getPreservedQuestionProperties(question)} />
     </div>
