@@ -3,6 +3,7 @@ import { createRuleExpression, getReferencedQuestion, inspectConditionExpression
 import type { ConditionScope, QuestionCondition } from './question-conditions.js';
 import { isSurveyObject } from './question-types.js';
 import type { Question, SurveyElement, SurveyObject } from './question-types.js';
+import type { PanelEntry } from './survey-document.js';
 import type { SurveyRuleTarget } from './survey-expressions.js';
 
 export const triggerActions = {
@@ -21,6 +22,14 @@ export function getTriggerType(definition: unknown): TriggerType | undefined {
   if (Object.hasOwn(triggerActions, type)) return type as TriggerType;
 }
 
+export function getTriggerVariableNames(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  return (list as unknown[]).flatMap((item) => (
+    isSurveyObject(item) && getTriggerType(item) === 'setvalue' && item.isVariable === true && typeof item.setToName === 'string'
+      ? [item.setToName.toLowerCase()] : []
+  ));
+}
+
 interface TriggerQuestion {
   definition: SurveyElement;
   name: string;
@@ -29,10 +38,10 @@ interface TriggerQuestion {
   path?: string;
 }
 
-export function getTriggerQuestions(targets: SurveyRuleTarget[]): TriggerQuestion[] {
+export function getTriggerQuestions(targets: SurveyRuleTarget[], inTemplate?: PanelEntry): TriggerQuestion[] {
   return targets.flatMap(({ definition, template, title, parentPath }) => {
     const { name, valueName, type } = definition;
-    if (template || typeof name !== 'string' || typeof type !== 'string' || !Serializer.isDescendantOf(type, 'question')) return [];
+    if (template !== inTemplate || typeof name !== 'string' || typeof type !== 'string' || !Serializer.isDescendantOf(type, 'question')) return [];
     return [{ definition: definition as SurveyElement, name, valueName: typeof valueName === 'string' && valueName ? valueName : name, title, path: parentPath }];
   });
 }
@@ -64,12 +73,7 @@ export function inspectSurveyTriggers(list: unknown, questions: TriggerQuestion[
   if (!Array.isArray(list)) return [];
   const byAnswer = new Map(questions.map((question) => [question.valueName.toLowerCase(), question.definition]));
   const byDefinition = new Map(questions.map((question) => [question.definition, question]));
-  const knownReferences = new Set(conditionScope.knownReferences);
-  for (const item of list as unknown[]) {
-    if (isSurveyObject(item) && getTriggerType(item) === 'setvalue' && item.isVariable === true && typeof item.setToName === 'string') {
-      knownReferences.add(item.setToName.toLowerCase());
-    }
-  }
+  const knownReferences = new Set([...conditionScope.knownReferences, ...getTriggerVariableNames(list)]);
   const scope = { ...conditionScope, knownReferences };
 
   function inspectReference(definition: SurveyObject, property: TriggerFieldName, required: boolean, variable = false): TriggerReference | undefined {

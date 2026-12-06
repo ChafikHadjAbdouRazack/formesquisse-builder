@@ -7,9 +7,12 @@ import { isDynamicPanel, isPanel } from './survey-document.js';
 import type { PanelEntry } from './survey-document.js';
 import { getContainerId, getContainerPath } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
+import { SurveyReferenceField } from './survey-reference-field.js';
+import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
-export function PanelProperties({ panel, onChange }: {
+export function PanelProperties({ panel, references, onChange }: {
   panel: PanelEntry;
+  references: SurveyReferenceOptions;
   onChange: (panel: SurveyElement, fromInput: boolean) => void;
 }) {
   const { definition } = panel;
@@ -29,23 +32,14 @@ export function PanelProperties({ panel, onChange }: {
 
   return (
     <div className="fq-editor-fields">
-      <label>
-        Titre du panneau
-        <input
-          value={getSurveyText(definition.title)}
-          readOnly={!isEditableText(definition.title)}
-          onChange={(event) => onChange({ ...definition, title: event.target.value }, true)}
-        />
-      </label>
-      <label>
-        Description du panneau
-        <textarea
-          rows={2}
-          value={getSurveyText(definition.description)}
-          readOnly={!isEditableText(definition.description)}
-          onChange={(event) => onChange({ ...definition, description: event.target.value }, true)}
-        />
-      </label>
+      <SurveyReferenceField
+        label="Titre du panneau" value={getSurveyText(definition.title)} readOnly={!isEditableText(definition.title)} references={references}
+        onChange={(title, fromInput) => onChange({ ...definition, title }, fromInput)}
+      />
+      <SurveyReferenceField
+        label="Description du panneau" rows={2} value={getSurveyText(definition.description)} readOnly={!isEditableText(definition.description)}
+        references={references} onChange={(description, fromInput) => onChange({ ...definition, description }, fromInput)}
+      />
       {dynamic && (editableCounts ? <PanelCounts panel={definition} limit={limit} onChange={onChange} /> : (
         <p className="fq-editor-hint">Les réglages d’occurrences importés sont conservés dans l’onglet JSON.</p>
       ))}

@@ -26,8 +26,12 @@ import {
   isDynamicPanel, isPanel, parseSurveyDocument, toSurveySchema,
 } from './survey-document.js';
 import type { Container, ElementEntry, Page, PanelEntry, SurveyDraft } from './survey-document.js';
-import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from './survey-expressions.js';
+import { canInsertReference, getCalculationScope, inspectSurveyCalculations } from './survey-calculations.js';
+import { SurveyCalculationsEditor } from './survey-calculations-editor.js';
+import { getAffectedPreservedExpressions, getCalculationUsages, inspectPreservedExpressions, inspectSurveyConditions } from './survey-expressions.js';
 import { SurveyJsonEditor } from './survey-json-editor.js';
+import { SurveyReferenceField } from './survey-reference-field.js';
+import type { SurveyReferenceOptions } from './survey-reference-field.js';
 import { SurveyRulesEditor } from './survey-rules-editor.js';
 import type { RuleSelection } from './survey-rules-editor.js';
 import { canMoveInto, getContainerId, getContainerPath, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
@@ -165,7 +169,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const [fieldsVersion, setFieldsVersion] = useState(0);
   const [announcement, setAnnouncement] = useState('');
   const [activeTab, setActiveTab] = useState<EditorTab>('designer');
-  const [ruleView, setRuleView] = useState<'conditions' | 'triggers'>('conditions');
+  const [ruleView, setRuleView] = useState<'conditions' | 'triggers' | 'calculations'>('conditions');
   const [ruleSelection, setRuleSelection] = useState<RuleSelection>();
   const [pendingChange, setPendingChange] = useState<PendingChange>();
   const [openPanel, setOpenPanel] = useState<SidePanelName>();
@@ -198,6 +202,9 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const triggerList = draft.properties.triggers;
   const triggerQuestions = useMemo(() => getTriggerQuestions(ruleTargets), [ruleTargets]);
   const triggers = useMemo(() => inspectSurveyTriggers(triggerList, triggerQuestions, globalScope), [triggerList, triggerQuestions, globalScope]);
+  const calculationList = draft.properties.calculatedValues;
+  const calculationScope = useMemo(() => getCalculationScope(triggerQuestions, triggerList), [triggerQuestions, triggerList]);
+  const calculations = useMemo(() => inspectSurveyCalculations(calculationList, calculationScope), [calculationList, calculationScope]);
   const previewQuestions = useMemo(() => editableQuestion && !selectedTemplate && getConditionQuestions(editableQuestion, conditions),
     [editableQuestion, selectedTemplate, conditions]);
   const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions, elements), [draft, conditions, elements]);
@@ -207,6 +214,8 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const hasComplexConditions = Boolean(pendingChange?.preserved?.length);
   const formTitle = getSurveyText(draft.properties.title);
   const pageDescription = getSurveyText(page.properties.description);
+  const globalReferences = getReferences();
+  const selectedReferences = selectedTemplate ? getReferences(selectedTemplate) : globalReferences;
 
   useEffect(() => {
     if (currentDocument === reportedDocument.current) return;
@@ -368,10 +377,10 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     }, selection, group));
   }
 
-  function changeTrigger(index: number | undefined, definition?: SurveyObject) {
+  function changeRuleList(property: 'triggers' | 'calculatedValues', index: number | undefined, definition?: SurveyObject) {
     setHistory((previous) => {
       const { draft: current } = previous.current;
-      const list = current.properties.triggers;
+      const list = current.properties[property];
       if (list !== undefined && !Array.isArray(list)) return previous;
       const next: unknown[] = [...(list ?? [])];
       if (index === undefined) {
@@ -382,9 +391,10 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
       } else {
         next.splice(index, 1);
       }
-      return recordDraftChange(previous, { ...current, properties: { ...current.properties, triggers: next } });
+      return recordDraftChange(previous, { ...current, properties: { ...current.properties, [property]: next } });
     });
-    setAnnouncement(definition ? 'Déclencheur appliqué.' : 'Déclencheur retiré.');
+    const noun = property === 'triggers' ? 'Déclencheur' : 'Calcul';
+    setAnnouncement(noun + (definition ? ' appliqué.' : ' retiré.'));
   }
 
   function select(selection: EditorSelection) {
@@ -474,6 +484,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
 
   function isNameUsed(name: string, edited?: ElementLocation) {
     const normalizedName = name.trim().toLowerCase();
+    if (!edited?.parent.templates.length && calculations.some(({ name }) => name.trim().toLowerCase() === normalizedName)) return true;
     return elements.some(({ entry, parent }) => (
       (!edited || entry !== edited.entry && parent.templates.at(-1) === edited.parent.templates.at(-1))
       && getElementNames(entry.definition).some((used) => used.trim().toLowerCase() === normalizedName)
@@ -746,6 +757,25 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     });
   }
 
+  function getReferences(template?: PanelEntry): SurveyReferenceOptions {
+    const answers = new Map<string, { name: string; title: string }>();
+    function addAnswer(name: string, title: string) {
+      if (canInsertReference(name) && !answers.has(name.toLowerCase())) answers.set(name.toLowerCase(), { name, title });
+    }
+    for (const { valueName, title, definition } of triggerQuestions) {
+      if (definition.type !== 'html') addAnswer(valueName, title);
+    }
+    if (template) {
+      for (const { valueName, title, definition } of getTriggerQuestions(ruleTargets, template)) {
+        if (definition.type !== 'html') addAnswer('panel.' + valueName, title);
+      }
+    }
+    return {
+      answers: [...answers.values()],
+      calculations: calculations.filter(({ nameError }) => !nameError).map(({ name }) => name),
+    };
+  }
+
   function openRule(elementId: number, property: QuestionConditionProperty) {
     setRuleView('conditions');
     setRuleSelection({ targetId: 'element-' + elementId, property });
@@ -763,7 +793,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           {activeTab === 'designer' && (
             <>
               {isEditableText(draft.properties.title) && (
-                <FormTitleEditor title={formTitle} onSave={updateFormTitle} />
+                <FormTitleEditor title={formTitle} references={globalReferences} onSave={updateFormTitle} />
               )}
               <button
                 className="fq-editor-button fq-panel-toggle"
@@ -939,11 +969,15 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           {selected && selectedDefinition ? (
             <>
               {selectedPanel ? (
-                <PanelProperties key={`${selectedPanel.id}-${fieldsVersion}`} panel={selectedPanel} onChange={updateElement} />
+                <PanelProperties
+                  key={`${selectedPanel.id}-${fieldsVersion}`} panel={selectedPanel}
+                  references={selectedReferences} onChange={updateElement}
+                />
               ) : editableQuestion && selectedDependents ? (
                 <QuestionProperties
                   key={`${selected.entry.id}-${fieldsVersion}`}
                   question={editableQuestion}
+                  references={selectedReferences}
                   isNameUsed={(name) => isNameUsed(name, selected)}
                   requiresRenameConfirmation={Boolean(
                     selectedDependents.affected.length || selectedDependents.preserved.length || selectedDependents.triggers.length,
@@ -1017,30 +1051,20 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
             </>
           ) : (
             <div className="fq-editor-fields">
-              <label>
-                Titre de la page
-                <input
-                  ref={pageTitleInput}
-                  value={getSurveyText(page.properties.title)}
-                  readOnly={!isEditableText(page.properties.title)}
-                  onChange={(event) => updatePage(
-                    { ...page, properties: { ...page.properties, title: event.target.value } },
-                    { fromInput: true },
-                  )}
-                />
-              </label>
-              <label>
-                Description de la page
-                <textarea
-                  rows={2}
-                  value={pageDescription}
-                  readOnly={!isEditableText(page.properties.description)}
-                  onChange={(event) => updatePage(
-                    { ...page, properties: { ...page.properties, description: event.target.value } },
-                    { fromInput: true },
-                  )}
-                />
-              </label>
+              <SurveyReferenceField
+                label="Titre de la page" inputRef={pageTitleInput} references={globalReferences}
+                value={getSurveyText(page.properties.title)} readOnly={!isEditableText(page.properties.title)}
+                onChange={(title, fromInput) => updatePage(
+                  { ...page, properties: { ...page.properties, title } }, { fromInput },
+                )}
+              />
+              <SurveyReferenceField
+                label="Description de la page" rows={2} references={globalReferences}
+                value={getSurveyText(page.properties.description)} readOnly={!isEditableText(page.properties.description)}
+                onChange={(description, fromInput) => updatePage(
+                  { ...page, properties: { ...page.properties, description } }, { fromInput },
+                )}
+              />
               <PreservedProperties names={Object.keys(page.properties).filter((key) => key !== 'name'
                 && (!(key === 'title' || key === 'description') || !isEditableText(page.properties[key])))} />
               <button
@@ -1059,6 +1083,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
         <div className="fq-editor-actions fq-rule-views" role="group" aria-label="Types de règles">
           <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'conditions'} onClick={() => setRuleView('conditions')}>Conditions</button>
           <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'triggers'} onClick={() => setRuleView('triggers')}>Déclencheurs</button>
+          <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'calculations'} onClick={() => setRuleView('calculations')}>Calculs</button>
         </div>
         <div hidden={ruleView !== 'conditions'}>
           <SurveyRulesEditor
@@ -1080,7 +1105,14 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           <SurveyTriggersEditor
             triggers={triggers} invalidList={triggerList !== undefined && !Array.isArray(triggerList)}
             questions={triggerQuestions} sources={getConditionSources()} scope={globalScope} version={fieldsVersion}
-            onChange={changeTrigger} onOpenJson={() => focusTab('json')}
+            onChange={(index, definition) => changeRuleList('triggers', index, definition)} onOpenJson={() => focusTab('json')}
+          />
+        </div>
+        <div hidden={ruleView !== 'calculations'}>
+          <SurveyCalculationsEditor
+            list={calculationList} calculations={calculations} scope={calculationScope} references={globalReferences} version={fieldsVersion}
+            getUsages={(name, index) => getCalculationUsages(preservedExpressions, triggerList, name, index)}
+            onChange={(index, definition) => changeRuleList('calculatedValues', index, definition)} onOpenJson={() => focusTab('json')}
           />
         </div>
       </div>
@@ -1158,38 +1190,43 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   );
 }
 
-function FormTitleEditor({ title, onSave }: { title: string; onSave: (title: string) => void }) {
+function FormTitleEditor({ title, references, onSave }: {
+  title: string;
+  references: SurveyReferenceOptions;
+  onSave: (title: string) => void;
+}) {
   const headingId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState(title);
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    if (dialogOpen) {
+      dialog.current?.showModal();
+      input.current?.select();
+    }
+  }, [dialogOpen]);
 
   function open() {
-    if (!dialog.current || !input.current) return;
-    input.current.value = title;
-    dialog.current.showModal();
-    input.current.select();
+    setText(title);
+    setDialogOpen(true);
   }
 
   function save() {
-    if (!input.current) return;
-    onSave(input.current.value.trim());
+    onSave(text.trim());
     dialog.current?.close();
   }
 
   return (
     <>
       <button className="fq-editor-button" type="button" aria-haspopup="dialog" onClick={open}>Modifier le titre</button>
-      <dialog className="fq-delete-dialog" ref={dialog} aria-labelledby={headingId}>
+      <dialog className="fq-delete-dialog" ref={dialog} aria-labelledby={headingId} onClose={() => setDialogOpen(false)}>
         <div className="fq-editor-fields">
           <h2 id={headingId}>Modifier le titre</h2>
-          <label>
-            Titre du formulaire
-            <input ref={input} onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              save();
-            }} />
-          </label>
+          <SurveyReferenceField
+            label="Titre du formulaire" inputRef={input} value={text} onChange={setText} references={references} onEnter={save}
+          />
           <div className="fq-editor-actions">
             <button className="fq-editor-button" type="button" onClick={() => dialog.current?.close()}>Annuler</button>
             <button className="fq-editor-button fq-editor-primary" type="button" onClick={save}>Appliquer</button>

@@ -7,11 +7,14 @@ import {
   getPreservedQuestionProperties, getSurveyText, hasRequiredCondition, isChoiceQuestion, isEditableText, isRangeQuestion,
 } from './question-types.js';
 import type { Choice, Question, TextItem } from './question-types.js';
+import { SurveyReferenceField } from './survey-reference-field.js';
+import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
 export function QuestionProperties({
-  question, isNameUsed, requiresRenameConfirmation, onChange, onRename, onAddChoice, onRemoveChoice, onAddTextItem, onRemoveTextItem, children,
+  question, references, isNameUsed, requiresRenameConfirmation, onChange, onRename, onAddChoice, onRemoveChoice, onAddTextItem, onRemoveTextItem, children,
 }: {
   question: Question;
+  references: SurveyReferenceOptions;
   isNameUsed: (name: string) => boolean;
   requiresRenameConfirmation: boolean;
   onChange: (question: Question, fromInput?: boolean) => void;
@@ -64,23 +67,14 @@ export function QuestionProperties({
 
   return (
     <div className="fq-editor-fields">
-      <label>
-        Libellé
-        <input
-          value={getSurveyText(question.title)}
-          readOnly={!isEditableText(question.title)}
-          onChange={(event) => updateInput({ ...question, title: event.target.value })}
-        />
-      </label>
-      <label>
-        Texte d’aide
-        <textarea
-          rows={2}
-          value={getSurveyText(question.description)}
-          readOnly={!isEditableText(question.description)}
-          onChange={(event) => updateInput({ ...question, description: event.target.value })}
-        />
-      </label>
+      <SurveyReferenceField
+        label="Libellé" value={getSurveyText(question.title)} readOnly={!isEditableText(question.title)} references={references}
+        onChange={(title, fromInput) => onChange({ ...question, title }, fromInput)}
+      />
+      <SurveyReferenceField
+        label="Texte d’aide" rows={2} value={getSurveyText(question.description)} readOnly={!isEditableText(question.description)} references={references}
+        onChange={(description, fromInput) => onChange({ ...question, description }, fromInput)}
+      />
       <div className="fq-name-property">
         <label>
           Nom technique
