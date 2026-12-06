@@ -8,17 +8,26 @@ on:
   workflow_dispatch:
     inputs:
       publier_demo:
-        description: Déployer la démo sur GitHub Pages depuis main
+        description: Déployer le guide et la démo sur GitHub Pages depuis main
         type: boolean
         default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publier_demo) && 'ci-publication-pages' || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     name: Installation, types et compilation
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      publier_pages: ${{ steps.pages.outputs.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,6 +39,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
+      - run: npm run build:pages
       - run: npm test
       - run: npm run test:package
       - run: npx playwright install --with-deps --only-shell chromium
@@ -44,15 +54,34 @@ jobs:
           name: sites-compiles
           path: dist/verification/
           if-no-files-found: error
-      - name: Préparer la démo pour GitHub Pages
-        if: github.event_name == 'workflow_dispatch' && inputs.publier_demo && github.ref == 'refs/heads/main'
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: site-github-pages
+          path: dist/pages/
+          if-no-files-found: error
+      - name: Vérifier la source GitHub Pages
+        id: pages
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publier_demo)
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            try {
+              const { data } = await github.rest.repos.getPages(context.repo);
+              if (data.build_type === 'workflow') return true;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+            core.notice('Sélectionnez GitHub Actions comme source dans Settings → Pages pour déployer le site.');
+            return false;
+      - name: Préparer le site pour GitHub Pages
+        if: steps.pages.outputs.result == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: dist/verification/formesquisse-builder
+          path: dist/pages/formesquisse-builder
 
   deploy:
-    name: Déploiement de la démo
-    if: github.event_name == 'workflow_dispatch' && inputs.publier_demo && github.ref == 'refs/heads/main'
+    name: Déploiement du guide et de la démo
+    if: github.ref == 'refs/heads/main' && needs.verify.outputs.publier_pages == 'true'
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -61,9 +90,6 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    concurrency:
-      group: github-pages
-      cancel-in-progress: false
     steps:
       - id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

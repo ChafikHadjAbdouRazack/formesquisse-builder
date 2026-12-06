@@ -251,7 +251,7 @@ npm run test:e2e
 
 La compilation génère le JavaScript et les déclarations TypeScript dans `packages/builder/dist/`, puis produit la démo dans `apps/demo/dist/`. Vitest vérifie l’historique, les expressions avec le moteur SurveyJS et la conservation du JSON. `npm run test:package` crée l’archive dans `dist/npm/`, l’installe dans une copie de l’exemple React située hors du dépôt et compile cette application. Playwright utilise Chromium pour tester l’aller-retour JSON, le clavier, l’aperçu mobile et l’intégration du paquet.
 
-Le job **Installation, types et compilation** exécute ces contrôles à chaque PR vers `main`. Une exécution réussie fournit les artefacts `paquet-npm` et `sites-compiles`. Le second contient la démo et l’exemple React compilés, avec leurs fichiers `licenses.md`. Pour tester la démo locale seule, lancez `npm run preview` et ouvrez l’adresse affichée.
+Le job **Installation, types et compilation** exécute ces contrôles à chaque PR vers `main`. Une exécution réussie fournit les artefacts `paquet-npm`, `sites-compiles` et `site-github-pages`. `sites-compiles` contient la démo et l’exemple React compilés, avec leurs fichiers `licenses.md`. Pour tester la démo locale seule, lancez `npm run preview` et ouvrez l’adresse affichée.
 
 Les parcours **Inscription à un atelier** et **Demande de devis** vérifient le paquet installé dans l’application React indépendante. [Valider l’archive de la CI](docs/validation-livraison.md) · [Notes de version](docs/notes-de-version.md)
 
@@ -432,6 +432,21 @@ Les aperçus de l’éditeur utilisent la mémoire du navigateur pour les deux m
 - La grille de compatibilité détaille les réglages éditables, la conservation du JSON et le rendu en aperçu. Elle fournit les fichiers d’exemple et les parcours de validation. [Compatibilité JSON](docs/compatibilite-json.md)
 - La démo conserve le brouillon dans le navigateur. Dans votre application, reliez `onChange` à votre propre stockage. Les modifications en attente peuvent rester dans l’état React pendant que l’application affiche `saving` ou propose `onRetry`.
 
+## Site GitHub Pages
+
+Le site regroupe le guide d’installation React, l’API, la grille de compatibilité JSON et la démo. Pour essayer le site avec le même préfixe qu’en production, exécutez les commandes suivantes depuis la racine du dépôt.
+
+```sh
+npm ci
+npm run build
+npm run build:pages
+python3 -m http.server 4176 --bind 127.0.0.1 --directory dist/pages
+```
+
+Ouvrez `http://127.0.0.1:4176/formesquisse-builder/`. Vous pouvez aussi télécharger l’artefact **site-github-pages** de la CI, l’extraire et servir le dossier qui contient `formesquisse-builder/` avec la même commande. Depuis le guide, ouvrez **API**, **Compatibilité JSON**, puis **Ouvrir la démo**. Actualisez la démo. Ajoutez un champ **Texte**, ouvrez **Aperçu**, exportez le JSON et réimportez-le pour retrouver le champ.
+
+Après fusion, choisissez **Settings → Pages → Build and deployment → Source → GitHub Actions**. Pour le premier déploiement, allez dans **Actions → CI → Run workflow**, sélectionnez `main` et cochez **Déployer le guide et la démo sur GitHub Pages depuis main**. Une fois la source configurée, la CI déploie automatiquement les modifications intégrées à `main`. Ouvrez l’URL fournie par le job de déploiement dans une fenêtre privée et rejouez le parcours de la démo. Une offre GitHub compatible avec Pages est nécessaire pour publier depuis un dépôt privé. [Documentation GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+
 ## Publication
 
 Après fusion et accord de publication, prenez les artefacts de la CI réussie sur `main`. Décompressez `paquet-npm`, puis contrôlez et publiez l’archive depuis ce dossier avec un compte npm autorisé. [Documentation npm publish](https://docs.npmjs.com/cli/v11/commands/npm-publish/)
@@ -442,7 +457,5 @@ npm login --registry=https://registry.npmjs.org/
 npm publish ./formesquisse-builder-0.1.0.tgz --access public
 npm view formesquisse-builder@0.1.0 version
 ```
-
-Pour la démo, choisissez **Settings → Pages → Build and deployment → Source → GitHub Actions**. Dans **Actions → CI → Run workflow**, sélectionnez `main` et cochez **Déployer la démo sur GitHub Pages depuis main**. Le job de déploiement fournit l’URL à ouvrir dans une session privée pour vérifier l’accès public. Sur un dépôt privé, GitHub Pages exige une offre compatible. Vous pouvez aussi servir le dossier `formesquisse-builder` de `sites-compiles` sur un hébergement statique public. [Documentation GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
 Le projet est distribué sous [licence MIT](LICENSE).
