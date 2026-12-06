@@ -79,6 +79,14 @@ Sur petit écran, ouvrez **Palette** pour ajouter des questions et **Propriété
 
 L’import accepte les formulaires avec `pages` ou avec une liste `elements` à la racine, ainsi que l’alias SurveyJS `questions`. Les éléments dont le type ou les réglages ne sont pas éditables restent visibles dans l’éditeur. Une expression en lecture seule qui référence une question peut bloquer le renommage, la suppression ou le retrait d’une option de cette question. L’export contient la définition du formulaire. L’aperçu filtre le HTML avant affichage et désactive l’envoi des réponses, les redirections et le cookie de fin de formulaire. [Documentation du rendu HTML SurveyJS](https://surveyjs.io/form-library/examples/add-html-form-field/documentation)
 
+## Modifier le brouillon dans l’onglet JSON
+
+1. Ouvrez la démo dans une fenêtre privée et passez à l’onglet **JSON**. Remplacez le texte par `{`. Le diagnostic indique une erreur de syntaxe. Saisissez ensuite `{"pages":[]}` pour obtenir une erreur de structure. Revenez au **Concepteur** et vérifiez que **Page 1** est disponible.
+2. Rouvrez **JSON**, collez l’exemple « Demande de rappel » et cliquez sur **Appliquer le JSON**. Retrouvez les deux questions dans le **Concepteur**. En **Aperçu**, choisissez **Par téléphone** pour afficher **Numéro de téléphone**, puis **Par courriel** pour le masquer. [Exemple à coller](docs/exemples/demande-de-rappel.json) · [Conditions d’affichage SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic)
+3. Fermez l’aperçu et cliquez une fois sur **Annuler** dans l’historique. Le brouillon de départ revient. Cliquez sur **Rétablir**, exportez le JSON et réimportez le fichier dans une nouvelle session. Rejouez les deux choix en aperçu et vérifiez que le fichier exporté contient `referenceExterne` avec la valeur `RAPPEL-001`.
+
+L’onglet conserve le texte saisi pendant la navigation entre **Concepteur** et **JSON**. L’aperçu, l’export et la sauvegarde utilisent le brouillon appliqué. Si le brouillon change pendant la saisie, **Recharger depuis le brouillon** remplace le texte de l’onglet par la version courante. Une application du JSON forme une seule étape d’historique.
+
 ## Vérifier le brouillon et l’historique
 
 1. Ajoutez une question **Texte**, puis saisissez « Nom complet » dans **Libellé**. Activez **Annuler** une fois pour retrouver le libellé initial. Activez **Rétablir** pour retrouver « Nom complet ».
@@ -138,7 +146,7 @@ Ouvrez l’adresse affichée par Vite. Ajoutez une question, vérifiez **Brouill
 
 Importez `formesquisse-builder/editor.css` et montez `<FormesquisseBuilder />` pour ouvrir un brouillon vide. Le paquet exporte aussi les types `FormesquisseBuilderProps`, `FormesquisseDocument` et `FormesquisseSaveStatus`.
 
-Pour intégrer la sauvegarde, fournissez le document SurveyJS courant dans `document`. Le composant appelle `onChange` après les modifications, les imports confirmés et les actions **Annuler** ou **Rétablir**. Reportez le document reçu dans l’état React de l’application, puis reliez-le à sa sauvegarde. Fournir un document différent du brouillon courant démarre un nouvel historique. `parseFormesquisseDocument(texte)` vérifie la structure d’un document reçu sous forme de texte JSON.
+Pour intégrer la sauvegarde, fournissez le document SurveyJS courant dans `document`. Le composant appelle `onChange` après les modifications dans le concepteur, les imports confirmés, l’application du JSON et les actions **Annuler** ou **Rétablir**. Reportez le document reçu dans l’état React de l’application, puis reliez-le à sa sauvegarde. Fournir un document différent du brouillon courant démarre un nouvel historique. `parseFormesquisseDocument(texte)` vérifie la structure d’un document reçu sous forme de texte JSON.
 
 L’application pilote `saveStatus` avec `{ state: 'saving' }` pendant l’enregistrement, `{ state: 'saved' }` après réussite ou `{ state: 'error', onRetry }` en cas d’échec. Le bouton **Réessayer** appelle `onRetry` pour enregistrer le brouillon courant. Un `message` facultatif permet de préciser l’erreur. Omettez `saveStatus` si l’application affiche la sauvegarde ailleurs.
 

@@ -17,6 +17,7 @@ test.each([
   'proprietes-supplementaires',
   'questions-a-la-racine',
   'inscription-atelier',
+  'demande-de-rappel',
 ])('exports %s without losing any SurveyJS properties', (name) => {
   const json = example(name);
   const exported = JSON.stringify(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)));
@@ -50,8 +51,8 @@ test('editing a label preserves the custom settings, opaque elements and complex
 });
 
 test('reports malformed JSON, invalid structures and duplicate names across pages and panels', () => {
-  assert.throws(() => parseSurveyDocument('{'), /JSON invalide/);
-  assert.throws(() => parseSurveyDocument('[]'), /objet JSON SurveyJS/);
+  assert.throws(() => parseSurveyDocument('{'), { kind: 'syntax', message: /JSON invalide/ });
+  assert.throws(() => parseSurveyDocument('[]'), { kind: 'structure', message: /objet JSON SurveyJS/ });
   assert.throws(() => parseSurveyDocument('{"title":"Titre"}'), /liste « pages » ou/);
   assert.throws(() => parseSurveyDocument('{"pages":[]}'), /au moins une page/);
   assert.throws(() => parseSurveyDocument('{"pages":[null]}'), /page 1 doit être un objet/);

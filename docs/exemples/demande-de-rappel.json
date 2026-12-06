@@ -1,0 +1,24 @@
+{
+  "title": "Demande de rappel",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "referenceExterne": "RAPPEL-001",
+  "elements": [
+    {
+      "type": "radiogroup",
+      "name": "mode_contact",
+      "title": "Comment souhaitez-vous être contacté ?",
+      "choices": [
+        { "value": "courriel", "text": "Par courriel" },
+        { "value": "telephone", "text": "Par téléphone" }
+      ]
+    },
+    {
+      "type": "text",
+      "name": "telephone",
+      "title": "Numéro de téléphone",
+      "inputType": "tel",
+      "visibleIf": "{mode_contact} = 'telephone'"
+    }
+  ]
+}
