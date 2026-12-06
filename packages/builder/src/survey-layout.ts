@@ -1,11 +1,12 @@
 import { getQuestionTitle } from './question-types.js';
-import { getPageTitle, isPanel } from './survey-document.js';
+import { getPageTitle, isDynamicPanel, isPanel } from './survey-document.js';
 import type { Container, ElementEntry, Page, PanelEntry } from './survey-document.js';
 
 export interface ContainerLocation {
   container: Container;
   page: Page;
   panels: PanelEntry[];
+  templates: PanelEntry[];
 }
 
 export interface ElementLocation {
@@ -22,11 +23,16 @@ export function getSurveyLayout(pages: Page[]) {
     containers.push(parent);
     parent.container.elements.forEach((entry, index) => {
       elements.push({ entry, index, parent });
-      if (isPanel(entry)) visit({ container: entry, page: parent.page, panels: [...parent.panels, entry] });
+      if (isPanel(entry)) visit({
+        container: entry,
+        page: parent.page,
+        panels: [...parent.panels, entry],
+        templates: isDynamicPanel(entry) ? [...parent.templates, entry] : parent.templates,
+      });
     });
   }
 
-  for (const page of pages) visit({ container: page, page, panels: [] });
+  for (const page of pages) visit({ container: page, page, panels: [], templates: [] });
   return { containers, elements };
 }
 
@@ -60,8 +66,8 @@ export function mapSurveyContainers(pages: Page[], update: (container: Container
   return pages.map(visit);
 }
 
-export function canMoveInto({ entry }: ElementLocation, { panels }: ContainerLocation) {
-  return panels.every((panel) => panel !== entry);
+export function canMoveInto({ entry, parent }: ElementLocation, destination: ContainerLocation) {
+  return parent.templates.at(-1) === destination.templates.at(-1) && destination.panels.every((panel) => panel !== entry);
 }
 
 export function moveSurveyElement(pages: Page[], source: ElementLocation, destination: ContainerLocation, position: number) {

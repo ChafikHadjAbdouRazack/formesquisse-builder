@@ -2,7 +2,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { Ref } from 'react';
 import { getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isEditableQuestion } from './question-types.js';
 import type { Question, SurveyElement } from './question-types.js';
-import { isPanel } from './survey-document.js';
+import { isDynamicPanel, isPanel } from './survey-document.js';
 import type { Container, ElementEntry, PanelEntry } from './survey-document.js';
 import { getContainerId, getElementRows } from './survey-layout.js';
 import { QuestionPreview } from './survey-view.js';
@@ -45,11 +45,12 @@ function ElementCard({ entry, index, parentId, selection }: {
   const title = getQuestionTitle(definition);
   const description = getSurveyText(definition.description);
   const panel = isPanel(entry);
+  const panelLabel = isDynamicPanel(entry) ? 'Panneau répétable' : 'Panneau';
   const editable = isEditableQuestion(definition);
   const required = definition.isRequired === true;
   const selected = id === selection.selectedId;
   let label = title;
-  if (panel) label = `${title}, panneau`;
+  if (panel) label = `${title}, ${panelLabel.toLowerCase()}`;
   else if (!editable) label = `${title}, élément en lecture seule`;
   else if (required) label = `${title}, obligatoire`;
 
@@ -84,7 +85,7 @@ function ElementCard({ entry, index, parentId, selection }: {
               {required && !panel && <span className="fq-required" aria-hidden="true"> *</span>}
             </span>
             {description && <span className="fq-editor-hint">{description}</span>}
-            {panel ? <span className="fq-editor-hint">Panneau</span> : editable ? <QuestionSummary question={definition} /> : (
+            {panel ? <span className="fq-editor-hint">{panelLabel}</span> : editable ? <QuestionSummary question={definition} /> : (
               <span className="fq-editor-hint">
                 {definition.name && definition.name !== title && `${definition.name} · `}{definition.type} · Lecture seule
               </span>
@@ -100,10 +101,13 @@ function ElementCard({ entry, index, parentId, selection }: {
 
 function PanelContents({ panel, title, selection }: { panel: PanelEntry; title: string; selection: ElementListSelection }) {
   const { isOver, setNodeRef } = useDroppable({ id: getContainerId(panel) });
+  const dynamic = isDynamicPanel(panel);
   return (
-    <div className="fq-panel-contents" ref={setNodeRef} data-drop-target={isOver || undefined} role="group" aria-label={title}>
+    <div className="fq-panel-contents" ref={setNodeRef} data-drop-target={isOver || undefined} role="group" aria-label={dynamic ? `Modèle de ${title}` : title}>
+      {dynamic && <p className="fq-editor-hint fq-empty-panel">Modèle répété à chaque occurrence</p>}
       {panel.elements.length > 0 ? <ElementList container={panel} selection={selection} /> : (
-        <p className="fq-editor-hint fq-empty-panel">Déposez un élément ici ou ajoutez-le depuis la palette.</p>
+        <p className="fq-editor-hint fq-empty-panel">{dynamic ? 'Ajoutez une question depuis la palette.'
+          : 'Déposez un élément ici ou ajoutez-le depuis la palette.'}</p>
       )}
     </div>
   );

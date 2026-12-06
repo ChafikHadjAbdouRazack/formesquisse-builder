@@ -6,7 +6,7 @@ import 'survey-core/i18n/french';
 import { getConditionOperators, inspectQuestionConditions } from '../dist/question-conditions.js';
 import { canEditRatingScale, createQuestion, isEditableQuestion } from '../dist/question-types.js';
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
-import { getAffectedPreservedExpressions, inspectPreservedExpressions } from '../dist/survey-expressions.js';
+import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from '../dist/survey-expressions.js';
 import { getElementRows, getSurveyLayout, moveSurveyElement } from '../dist/survey-layout.js';
 
 function example(name) {
@@ -23,10 +23,83 @@ test.each([
   'coordonnees-en-panneaux',
   'champs-enrichis',
   'matrices',
+  'contacts-repetables',
 ])('exports %s without losing any SurveyJS properties', (name) => {
   const json = example(name);
   const exported = JSON.stringify(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)));
   assert.deepEqual(JSON.parse(exported), JSON.parse(json));
+});
+
+test('keeps template names, scoped rules and SurveyJS occurrence limits after JSON round trips', () => {
+  const draft = parseSurveyDocument(example('contacts-repetables'));
+  assert.deepEqual(describeSurveyDocument(draft), { pages: 1, elements: 4, readOnly: 0 });
+  const schema = toSurveySchema(draft);
+  for (const definition of [schema, toSurveySchema(parseSurveyDocument(JSON.stringify(schema)))]) {
+    const survey = new Model(definition);
+    const contacts = survey.getQuestionByName('contacts');
+    assert.equal(contacts.panelCount, 1);
+    assert.equal(contacts.canRemovePanel, false);
+    contacts.addPanel();
+    contacts.addPanel();
+    assert.equal(contacts.panelCount, 3);
+    assert.equal(contacts.canAddPanel, false);
+
+    const [first, second] = contacts.panels;
+    const firstPhone = first.getQuestionByName('telephone');
+    const secondPhone = second.getQuestionByName('telephone');
+    first.getQuestionByName('canal').value = 'telephone';
+    second.getQuestionByName('canal').value = 'courriel';
+    assert.equal(firstPhone.isVisible, true);
+    assert.equal(firstPhone.isRequired, false);
+    assert.equal(secondPhone.isVisible, false);
+    first.getQuestionByName('nom').value = 'Amina';
+    assert.equal(firstPhone.isRequired, true);
+    firstPhone.value = '01 23 45 67';
+    contacts.removePanel(2);
+    contacts.removePanel(1);
+    assert.equal(contacts.canRemovePanel, false);
+    assert.deepEqual(survey.data, { contacts: [{ nom: 'Amina', canal: 'telephone', telephone: '01 23 45 67' }] });
+    survey.dispose();
+  }
+});
+
+test('keeps template references in their scope and preserves older opaque definitions', () => {
+  const schema = { elements: [
+    { type: 'text', name: 'nom' },
+    { type: 'paneldynamic', name: 'contacts', templateTitle: 'Contact {panel.nom}', questions: [
+      { type: 'panel', name: 'identite', elements: [{ type: 'text', name: 'nom' }] },
+      { type: 'text', name: 'detail', visibleIf: "{panel.nom} = 'A'" },
+      { type: 'paneldynamic', name: 'adresses', templateElements: [
+        { type: 'text', name: 'nom', enableIf: '{parentPanel.nom} notempty' },
+      ] },
+    ] },
+    { type: 'paneldynamic', name: 'autres', templateElements: [{ type: 'text', name: 'nom' }] },
+    { type: 'text', name: 'suivi', requiredIf: '{contacts[0].nom} notempty' },
+    { type: 'paneldynamic', name: 'ancien', templateElements: [{ type: 'text', name: 'a' }, { type: 'text', name: 'A' }] },
+  ] };
+  const draft = parseSurveyDocument(JSON.stringify(schema));
+  const { elements, containers } = getSurveyLayout(draft.pages);
+  const [rootName, contacts, , contactName, detail, , , other, otherName] = elements;
+  const conditions = inspectSurveyConditions(elements);
+  assert.equal(conditions.get(detail.entry.definition).editable.source, contactName.entry.definition);
+  assert.equal(conditions.get(detail.entry.definition).editable.localToPanel, true);
+  const expressions = inspectPreservedExpressions(draft, conditions);
+  assert.deepEqual(getAffectedPreservedExpressions(expressions, [contactName.entry.definition]), [
+    'contacts (templateTitle)', 'contacts › adresses › nom (enableIf)', 'suivi (requiredIf)',
+  ]);
+  assert.deepEqual(getAffectedPreservedExpressions(expressions, [rootName.entry.definition, otherName.entry.definition]), []);
+  assert.equal(describeSurveyDocument(draft).readOnly, 1);
+  assert.deepEqual(toSurveySchema(draft), schema);
+
+  const model = containers.find(({ container }) => container === contacts.entry);
+  const otherModel = containers.find(({ container }) => container === other.entry);
+  assert.equal(moveSurveyElement(draft.pages, rootName, model, 1), undefined);
+  assert.equal(moveSurveyElement(draft.pages, contactName, otherModel, 1), undefined);
+  const moved = moveSurveyElement(draft.pages, contactName, model, 1);
+  const expected = structuredClone(schema);
+  const children = expected.elements[1].questions;
+  children.splice(1, 0, children[0].elements.pop());
+  assert.deepEqual(toSurveySchema({ ...draft, pages: moved.pages }), expected);
 });
 
 test('creates enriched questions and keeps their native SurveyJS answer values through export and import', () => {

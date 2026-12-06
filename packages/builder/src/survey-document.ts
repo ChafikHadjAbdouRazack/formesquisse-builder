@@ -13,14 +13,16 @@ export interface ElementEntry {
 interface ElementContainer {
   id: number;
   elements: ElementEntry[];
-  elementsKey?: ElementsKey;
 }
 
 export interface Page extends ElementContainer {
   properties: SurveyObject;
+  elementsKey?: ElementsKey;
 }
 
-export interface PanelEntry extends ElementEntry, ElementContainer {}
+export interface PanelEntry extends ElementEntry, ElementContainer {
+  elementsKey?: ElementsKey | 'templateElements';
+}
 
 export type Container = Page | PanelEntry;
 
@@ -58,6 +60,10 @@ function getElementList(object: SurveyObject, location: string) {
 
 export function isPanel(entry: ElementEntry | Page): entry is PanelEntry {
   return 'definition' in entry && 'elements' in entry;
+}
+
+export function isDynamicPanel(entry: ElementEntry | Page): entry is PanelEntry & { definition: { type: 'paneldynamic' } } {
+  return isPanel(entry) && entry.definition.type === 'paneldynamic';
 }
 
 export function getElementNames({ name, valueName }: SurveyElement): string[] {
@@ -120,7 +126,7 @@ export function parseSurveyDocument(text: string): SurveyDraft {
   const names = new Set<string>();
   let nextId = 1;
 
-  function readElements(value: unknown, location: string): ElementEntry[] {
+  function readElements(value: unknown, location: string, namesInScope: Set<string>): ElementEntry[] {
     if (!Array.isArray(value)) throw new SurveyImportError(`${location} doit contenir une liste d’éléments.`);
 
     return value.map((element: unknown, index) => {
@@ -135,17 +141,36 @@ export function parseSurveyDocument(text: string): SurveyDraft {
       }
       if (name) {
         const normalized = name.trim().toLowerCase();
-        if (names.has(normalized)) throw new SurveyImportError(`Le nom technique « ${name} » est utilisé plusieurs fois.`);
-        names.add(normalized);
+        if (namesInScope.has(normalized)) throw new SurveyImportError(`Le nom technique « ${name} » est utilisé plusieurs fois.`);
+        namesInScope.add(normalized);
       }
 
       const id = nextId++;
+      if (type === 'paneldynamic') {
+        const { templateElements, questions, ...definition } = element;
+        const list = templateElements !== undefined ? 'templateElements' : questions !== undefined ? 'questions' : undefined;
+        if (templateElements !== undefined && questions !== undefined) return createElementEntry(id, element as SurveyElement);
+
+        try {
+          const panel: PanelEntry = {
+            ...createElementEntry(id, definition as SurveyElement),
+            elements: list ? readElements(element[list], `${label}, modèle du panneau`, new Set()) : [],
+            elementsKey: list,
+          };
+          return panel;
+        } catch (error) {
+          // Older drafts could contain an opaque template. Keep it intact if it cannot be edited safely.
+          if (!(error instanceof SurveyImportError)) throw error;
+          nextId = id + 1;
+          return createElementEntry(id, element as SurveyElement);
+        }
+      }
       if (type !== 'panel') return createElementEntry(id, element as SurveyElement);
 
       const children = getElementList(element, label);
       const panel: PanelEntry = {
         ...createElementEntry(id, children.properties as SurveyElement),
-        elements: children.key ? readElements(children.value, label) : [],
+        elements: children.key ? readElements(children.value, label, namesInScope) : [],
         elementsKey: children.key,
       };
       return panel;
@@ -160,7 +185,7 @@ export function parseSurveyDocument(text: string): SurveyDraft {
     return {
       id,
       properties: list.properties,
-      elements: list.key ? readElements(list.value, `La page ${id}`) : [],
+      elements: list.key ? readElements(list.value, `La page ${id}`, names) : [],
       elementsKey: list.key,
     };
   });
@@ -183,11 +208,13 @@ export function describeSurveyDocument({ pages }: SurveyDraft) {
   return counts;
 }
 
-function withElementList(properties: SurveyObject, { elements, elementsKey }: Container): SurveyObject {
+function withElementList(properties: SurveyObject, container: Container): SurveyObject {
+  const { elements, elementsKey } = container;
   if (!elementsKey && elements.length === 0) return properties;
+  const key = elementsKey ?? (isDynamicPanel(container) ? 'templateElements' : 'elements');
   return {
     ...properties,
-    [elementsKey ?? 'elements']: elements.map((entry) => isPanel(entry)
+    [key]: elements.map((entry) => isPanel(entry)
       ? withElementList(entry.definition, entry)
       : entry.definition),
   };

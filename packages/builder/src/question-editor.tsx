@@ -11,7 +11,7 @@ import { ElementActions, ElementLayout, PanelProperties } from './element-settin
 import { FormPreview } from './form-preview.js';
 import { MatrixSettings } from './matrix-settings.js';
 import {
-  canReferenceName, createVisibilityExpression, getAffectedConditions, getConditionOperators, getConditionQuestions, inspectQuestionConditions,
+  canReferenceName, createVisibilityExpression, getAffectedConditions, getConditionOperators, getConditionQuestions,
 } from './question-conditions.js';
 import { PreservedProperties, QuestionProperties } from './question-fields.js';
 import {
@@ -21,10 +21,10 @@ import {
 import type { Choice, MatrixQuestion, Question, QuestionType, SurveyElement, SurveyObject, TextItem } from './question-types.js';
 import {
   SurveyImportError, createElementEntry, describeSurveyDocument, emptyDraft, getElementNames, getPageTitle,
-  isPanel, parseSurveyDocument, toSurveySchema,
+  isDynamicPanel, isPanel, parseSurveyDocument, toSurveySchema,
 } from './survey-document.js';
 import type { Container, ElementEntry, Page, PanelEntry, SurveyDraft } from './survey-document.js';
-import { getAffectedPreservedExpressions, inspectPreservedExpressions } from './survey-expressions.js';
+import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from './survey-expressions.js';
 import { SurveyJsonEditor } from './survey-json-editor.js';
 import { canMoveInto, getContainerId, getContainerPath, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
@@ -36,6 +36,11 @@ const editorTabs = [
   { name: 'json', label: 'JSON' },
 ] as const;
 type EditorTab = (typeof editorTabs)[number]['name'];
+const panelTypes = {
+  panel: { label: 'Panneau', title: 'Nouveau panneau', description: 'Regrouper des éléments', icon: '▣' },
+  paneldynamic: { label: 'Panneau répétable', title: 'Nouveau panneau répétable', description: 'Répéter un modèle de questions', icon: '⧉' },
+} as const;
+type PanelType = keyof typeof panelTypes;
 
 export type FormesquisseSaveStatus =
   | { state: 'saving' | 'saved' }
@@ -146,14 +151,13 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const selected = elements.find(({ entry }) => entry.id === selection.elementId);
   const selectedDefinition = selected?.entry.definition;
   const selectedPanel = selected && isPanel(selected.entry) ? selected.entry : undefined;
+  const selectedTemplate = selected?.parent.templates.at(-1);
   const insertInto = selectedPanel ?? selected?.parent.container ?? page;
   const editableQuestion = selectedDefinition && isEditableQuestion(selectedDefinition) ? selectedDefinition : undefined;
-  const conditions = useMemo(() => inspectQuestionConditions(
-    elements.map(({ entry }) => entry.definition),
-  ), [elements]);
-  const previewQuestions = useMemo(() => editableQuestion && getConditionQuestions(editableQuestion, conditions),
-    [editableQuestion, conditions]);
-  const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions), [draft, conditions]);
+  const conditions = useMemo(() => inspectSurveyConditions(elements), [elements]);
+  const previewQuestions = useMemo(() => editableQuestion && !selectedTemplate && getConditionQuestions(editableQuestion, conditions),
+    [editableQuestion, selectedTemplate, conditions]);
+  const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions, elements), [draft, conditions, elements]);
   const selectedDependents = editableQuestion && getAffectedRules([editableQuestion]);
   const hasComplexConditions = Boolean(pendingChange?.preserved?.length);
   const formTitle = getSurveyText(draft.properties.title);
@@ -243,8 +247,12 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
 
   function applyJson(next: SurveyDraft) {
     const selectedName = selectedDefinition?.name;
+    const selectedScope = selected?.parent.templates.map(({ definition }) => definition.name) ?? [];
     const pageName = page.properties.name;
-    const matchingElement = selectedName && getSurveyLayout(next.pages).elements.find(({ entry }) => entry.definition.name === selectedName);
+    const matchingElement = selectedName && getSurveyLayout(next.pages).elements.find(({ entry, parent }) => (
+      entry.definition.name === selectedName && parent.templates.length === selectedScope.length
+      && parent.templates.every(({ definition }, index) => definition.name === selectedScope[index])
+    ));
     const matchingPage = typeof pageName === 'string' && next.pages.find(({ properties }) => properties.name === pageName);
     const nextPage = (matchingElement && matchingElement.parent.page) || matchingPage || next.pages[pages.indexOf(page)] || next.pages[0];
 
@@ -381,10 +389,11 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     });
   }
 
-  function isNameUsed(name: string, exceptId?: number) {
+  function isNameUsed(name: string, edited?: ElementLocation) {
     const normalizedName = name.trim().toLowerCase();
-    return elements.some(({ entry: { id, definition } }) => (
-      id !== exceptId && getElementNames(definition).some((used) => used.trim().toLowerCase() === normalizedName)
+    return elements.some(({ entry, parent }) => (
+      (!edited || entry !== edited.entry && parent.templates.at(-1) === edited.parent.templates.at(-1))
+      && getElementNames(entry.definition).some((used) => used.trim().toLowerCase() === normalizedName)
     ));
   }
 
@@ -411,12 +420,14 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     insertElement(createElementEntry(id, createQuestion(type, name)), insertInto);
   }
 
-  function addPanel() {
+  function addPanel(type: PanelType) {
     const { id, name } = nextElementIdentity('panel');
+    const definition = { type, name, title: panelTypes[type].title };
+    const dynamic = type === 'paneldynamic';
     const panel: PanelEntry = {
-      ...createElementEntry(id, { type: 'panel', name, title: 'Nouveau panneau' }),
+      ...createElementEntry(id, dynamic ? { ...definition, panelCount: 1 } : definition),
       elements: [],
-      elementsKey: 'elements',
+      elementsKey: dynamic ? 'templateElements' : 'elements',
     };
     insertElement(panel, insertInto);
   }
@@ -621,6 +632,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
 
   function getConditionSources(target: Question): ConditionSource[] {
     return elements.flatMap(({ entry: { definition }, parent }) => {
+      if (parent.templates.at(-1) !== selectedTemplate) return [];
       if (!isEditableQuestion(definition) || definition === target || !getConditionOperators(definition).length) return [];
       let unavailable: string | undefined;
       if (getConditionQuestions(definition, conditions).includes(target)) {
@@ -733,7 +745,11 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           closeRef={panelClose}
           onClose={closePanel}
         >
-          {isPanel(insertInto) && <p className="fq-editor-hint fq-insertion-context">Ajouter dans « {getQuestionTitle(insertInto.definition)} »</p>}
+          {isPanel(insertInto) && (
+            <p className="fq-editor-hint fq-insertion-context">
+              {isDynamicPanel(insertInto) ? 'Ajouter au modèle de' : 'Ajouter dans'} « {getQuestionTitle(insertInto.definition)} »
+            </p>
+          )}
           <div className="fq-editor-palette">
             {(Object.keys(questionTypes) as QuestionType[]).map((type) => (
               <button className="fq-palette-button" key={type} type="button" onClick={() => addQuestion(type)}>
@@ -745,11 +761,13 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                 <span className="fq-palette-add" aria-hidden="true">+</span>
               </button>
             ))}
-            <button className="fq-palette-button" type="button" onClick={addPanel}>
-              <span className="fq-type-icon" aria-hidden="true">▣</span>
-              <span><strong>Panneau</strong><small>Regrouper des éléments</small></span>
-              <span className="fq-palette-add" aria-hidden="true">+</span>
-            </button>
+            {(Object.keys(panelTypes) as PanelType[]).map((type) => (
+              <button className="fq-palette-button" key={type} type="button" onClick={() => addPanel(type)}>
+                <span className="fq-type-icon" aria-hidden="true">{panelTypes[type].icon}</span>
+                <span><strong>{panelTypes[type].label}</strong><small>{panelTypes[type].description}</small></span>
+                <span className="fq-palette-add" aria-hidden="true">+</span>
+              </button>
+            ))}
           </div>
         </SidePanel>
 
@@ -817,12 +835,12 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           {selected && selectedDefinition ? (
             <>
               {selectedPanel ? (
-                <PanelProperties panel={selectedDefinition} onChange={updateElement} />
+                <PanelProperties key={`${selectedPanel.id}-${fieldsVersion}`} panel={selectedPanel} onChange={updateElement} />
               ) : editableQuestion && selectedDependents ? (
                 <QuestionProperties
                   key={`${selected.entry.id}-${fieldsVersion}`}
                   question={editableQuestion}
-                  isNameUsed={(name) => isNameUsed(name, selected.entry.id)}
+                  isNameUsed={(name) => isNameUsed(name, selected)}
                   requiresRenameConfirmation={Boolean(selectedDependents.affected.length || selectedDependents.preserved.length)}
                   onChange={updateElement}
                   onRename={renameQuestion}
@@ -857,6 +875,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
                   question={editableQuestion}
                   condition={conditions.get(editableQuestion)?.editable}
                   sources={getConditionSources(editableQuestion)}
+                  localToPanel={Boolean(selectedTemplate)}
                   onChange={(visibleIf) => updateElement({ ...editableQuestion, visibleIf })}
                 />
               )}
@@ -933,7 +952,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
               {(pendingChange.affected.length > 0 || hasComplexConditions) && (
                 <>
                   <p>{hasComplexConditions
-                    ? 'Les expressions en lecture seule signalées ci-dessous empêchent cette modification.'
+                    ? 'Les références en lecture seule signalées ci-dessous empêchent cette modification.'
                     : pendingChange.destructive
                       ? 'Les conditions d’affichage des questions suivantes seront retirées.'
                       : 'Le nouveau nom technique sera reporté dans les conditions des questions suivantes.'}

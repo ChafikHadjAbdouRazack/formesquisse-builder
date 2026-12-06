@@ -12,10 +12,11 @@ export interface ConditionSource {
 
 const emptyDraft = { sourceName: '', operator: 'equal' as ConditionOperator, value: '' };
 
-export function ConditionSettings({ question, condition, sources, onChange }: {
+export function ConditionSettings({ question, condition, sources, localToPanel, onChange }: {
   question: Question;
   condition?: EditableCondition;
   sources: ConditionSource[];
+  localToPanel?: boolean;
   onChange: (expression?: string) => void;
 }) {
   const errorId = useId();
@@ -25,7 +26,7 @@ export function ConditionSettings({ question, condition, sources, onChange }: {
   const sourceOption = sources.find(({ question: source }) => source.name === draft.sourceName);
   const source = sourceOption?.question;
   const expression = source && !sourceOption.unavailable
-    ? createVisibilityExpression({ source, operator: draft.operator, value: draft.value })
+    ? createVisibilityExpression({ source, operator: draft.operator, value: draft.value, localToPanel })
     : undefined;
   const savedExpression = condition && createVisibilityExpression(condition);
   const hasInvalidValue = Boolean(draft.value.trim() && !expression && !sourceOption?.unavailable);

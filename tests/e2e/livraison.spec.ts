@@ -265,7 +265,7 @@ test('préserve le JSON avancé et son comportement après édition et réimport
   const pages = page.getByRole('navigation', { name: 'Pages du formulaire' });
   await pages.getByRole('button', { name: 'Préférences' }).click();
   await expect(page.getByRole('button', { name: 'Choix d’ateliers', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Participants du groupe, élément en lecture seule' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Participants du groupe, panneau répétable' })).toBeVisible();
   await verifyWorkshopPreview(page, 'Nom du contact');
 
   await pages.getByRole('button', { name: 'Inscription', exact: true }).click();
@@ -349,6 +349,122 @@ test('configure les matrices et retrouve leurs réponses après réimport', asyn
     await imported.goto(page.url());
     await confirmImport(imported, path);
     await verifyMatrixPreview(imported, 'Qualité de l’accueil');
+  } finally {
+    await imported.close();
+  }
+});
+
+test('crée un panneau répétable et valide ses occurrences et sa condition locale', async ({ page }, testInfo) => {
+  await page.goto(demo);
+  const palette = page.getByRole('complementary', { name: 'Types de questions' });
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  await palette.getByText('Panneau répétable', { exact: true }).click();
+  await properties.getByLabel('Titre du panneau').fill('Contact');
+  const minimum = properties.getByLabel('Nombre minimal d’occurrences');
+  const initial = properties.getByLabel('Nombre initial d’occurrences');
+  const maximum = properties.getByLabel('Nombre maximal d’occurrences');
+  const apply = properties.getByRole('button', { name: 'Appliquer les occurrences' });
+  await minimum.fill('1');
+  await maximum.fill('3');
+  await initial.fill('4');
+  await expect(apply).toBeDisabled();
+  await expect(initial).toHaveAttribute('aria-invalid', 'true');
+  await initial.fill('2');
+  await apply.click();
+
+  const history = page.getByRole('group', { name: 'Historique' });
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(initial).toHaveValue('1');
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(initial).toHaveValue('2');
+
+  await addQuestion(page, 'Texte', 'Nom');
+  await addQuestion(page, 'Choix unique', 'Canal');
+  const channel = await properties.getByLabel('Nom technique').inputValue();
+  await properties.getByLabel('Option 1', { exact: true }).fill('Téléphone');
+  await properties.getByLabel('Option 2', { exact: true }).fill('Courriel');
+  await addQuestion(page, 'Texte', 'Numéro de téléphone');
+  await properties.getByLabel('Question source').selectOption(channel);
+  await properties.getByRole('combobox', { name: 'Valeur', exact: true }).selectOption({ label: 'Téléphone' });
+  await properties.getByRole('button', { name: 'Appliquer la condition' }).click();
+  const template = page.getByRole('group', { name: 'Modèle de Contact' });
+  await expect(template.getByRole('button', { name: 'Numéro de téléphone' })).toBeVisible();
+  await template.getByRole('button', { name: 'Canal', exact: true }).click();
+  await properties.getByLabel('Nom technique').fill('mode_contact');
+  await properties.getByRole('button', { name: 'Vérifier le renommage' }).click();
+  const rename = page.getByRole('dialog', { name: 'Renommer « Canal » ?' });
+  await expect(rename.getByText('Numéro de téléphone')).toBeVisible();
+  await rename.getByRole('button', { name: 'Renommer la question' }).click();
+  const { definition } = await exportForm(page, testInfo);
+  expect(definition.pages[0].elements).toMatchObject([{
+    type: 'paneldynamic', title: 'Contact', minPanelCount: 1, panelCount: 2, maxPanelCount: 3,
+    templateElements: [{ title: 'Nom' }, { name: 'mode_contact' }, { visibleIf: "{panel.mode_contact} = 'option_1'" }],
+  }]);
+
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const names = preview.getByRole('textbox', { name: 'Nom', exact: true });
+  const phone = preview.getByRole('textbox', { name: 'Numéro de téléphone' });
+  const add = preview.getByRole('button', { name: 'Ajouter', exact: true });
+  const remove = preview.getByRole('button', { name: 'Supprimer', exact: true });
+  await expect(names).toHaveCount(2);
+  await add.click();
+  await expect(names).toHaveCount(3);
+  await expect(add).toBeHidden();
+  await preview.getByText('Téléphone', { exact: true }).first().click();
+  await preview.getByText('Courriel', { exact: true }).nth(1).click();
+  await expect(phone).toHaveCount(1);
+  await remove.last().click();
+  await expect(names).toHaveCount(2);
+  await remove.last().click();
+  await expect(names).toHaveCount(1);
+  await expect(remove).toBeHidden();
+});
+
+test('conserve les références d’un modèle répétable en modifiant et réimportant ses champs', async ({ page, browser }, testInfo) => {
+  await page.goto(demo);
+  const fixture = 'docs/exemples/contacts-repetables.json';
+  const expected = JSON.parse(await readFile(fixture, 'utf8'));
+  await confirmImport(page, fixture);
+
+  const template = page.getByRole('group', { name: 'Modèle de Contact' });
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  await template.getByRole('button', { name: 'Nom, obligatoire' }).click();
+  const name = properties.getByLabel('Nom technique');
+  await name.fill('nom_complet');
+  await properties.getByRole('button', { name: 'Vérifier le renommage' }).click();
+  const blocked = page.getByRole('dialog', { name: 'Renommer « Nom » ?' });
+  await expect(blocked.getByText(/Contact \(keyName\)/)).toBeVisible();
+  await expect(blocked.getByText(/Numéro de téléphone \(requiredIf\)/)).toBeVisible();
+  await blocked.getByRole('button', { name: 'Fermer' }).click();
+  await expect(name).toHaveValue('nom');
+
+  await properties.getByLabel('Libellé', { exact: true }).fill('Nom complet');
+  await properties.getByRole('button', { name: 'Descendre' }).click();
+  const [first, second] = expected.elements[0].templateElements;
+  first.title = 'Nom complet';
+  expected.elements[0].templateElements.splice(0, 2, second, first);
+
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition).toEqual(expected);
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await confirmImport(imported, path);
+    await imported.getByRole('button', { name: 'Aperçu', exact: true }).click();
+    const preview = imported.getByRole('dialog', { name: 'Aperçu du formulaire' });
+    await preview.getByRole('button', { name: 'Mobile' }).click();
+    const names = preview.getByRole('textbox', { name: 'Nom complet' });
+    const phone = preview.getByRole('textbox', { name: 'Numéro de téléphone' });
+    const add = preview.getByRole('button', { name: 'Ajouter un contact' });
+    await expect(names).toHaveCount(1);
+    await add.click();
+    await add.click();
+    await expect(names).toHaveCount(3);
+    await expect(add).toBeHidden();
+    await preview.getByText('Téléphone', { exact: true }).first().click();
+    await preview.getByText('Courriel', { exact: true }).nth(1).click();
+    await expect(phone).toHaveCount(1);
   } finally {
     await imported.close();
   }
@@ -468,4 +584,16 @@ test('intègre le paquet et les styles dans un projet React indépendant', async
   const quantity = preview.getByRole('spinbutton', { name: 'ligne 1, colonne Quantité' });
   await quantity.fill('3');
   await expect(quantity).toHaveValue('3');
+
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+  await confirmImport(page, 'docs/exemples/contacts-repetables.json');
+  await page.getByRole('button', { name: 'Contact, panneau répétable' }).click();
+  await page.getByLabel('Nombre maximal d’occurrences').fill('2');
+  await page.getByRole('button', { name: 'Appliquer les occurrences' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const addContact = preview.getByRole('button', { name: 'Ajouter un contact' });
+  await addContact.click();
+  await expect(preview.getByRole('textbox', { name: /^Nom/ })).toHaveCount(2);
+  await expect(addContact).toBeHidden();
 });
