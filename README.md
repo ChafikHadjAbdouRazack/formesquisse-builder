@@ -219,6 +219,15 @@ Le CSV est encodé en UTF-8. L’éditeur exporte avec des virgules et accepte a
 
 Le sélecteur propose les pages visibles pour les réponses saisies. Pour tester les validations et les embranchements, utilisez la navigation du formulaire. Les dimensions du cadre s’adaptent à l’espace disponible. Les réponses suivent le résultat SurveyJS et restent dans l’aperçu. La réinitialisation recharge le formulaire avec ses éventuelles valeurs par défaut. [Modèle de formulaire SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/survey-data-model)
 
+## Vérifier les fichiers et la signature
+
+1. Importez **Dossier d’inscription** depuis **Importer le JSON**, puis cliquez sur **Remplacer le brouillon**. Dans **Concepteur → Propriétés**, sélectionnez **Justificatifs**. Le panneau **Téléversement** indique une taille maximale de 1 024 octets et permet jusqu’à deux fichiers. Dans **Signature du demandeur → Pavé de signature**, retrouvez le format JPEG, les dimensions 420 × 150 px et l’effacement activé. [Formulaire à importer](docs/exemples/fichiers-signature.json)
+2. Préparez `justificatif.txt` avec une ligne de texte et `trop-lourd.txt` dépassant 1 024 octets. Ouvrez **Aperçu**. Sélectionnez d’abord `trop-lourd.txt` et vérifiez le message de taille. Ajoutez ensuite `justificatif.txt` et retrouvez-le dans le champ et dans **Réponses de test**.
+3. Tracez une signature, puis cliquez sur **Réponses de test** pour quitter le pavé et lire la réponse `signature`. Le bouton **Vider** retire la signature. **Terminer** signale alors que la signature est obligatoire. Essayez aussi le profil **Mobile**. Réinitialisez les réponses, puis revenez à l’éditeur.
+4. Changez la taille maximale à 2 048 octets. Vérifiez avec **Annuler** puis **Rétablir** que la limite passe de 1 024 à 2 048. Exportez le JSON et réimportez-le dans une session neuve. Vérifiez la limite, le format JPEG, le mode de stockage et la propriété `referenceExterne`. Rejouez l’aperçu avec de nouvelles réponses. [Contrat de stockage](#fichiers-et-signatures-dans-lapplication-hôte)
+
+La palette propose **Fichier** et **Signature**. Pour un fichier, une taille de `0` désactive la limite par fichier. En sélection multiple, un nombre maximal de `0` désactive la limite de nombre. Revenir à un fichier unique retire le plafond de la sélection multiple. Le filtre du sélecteur utilise les extensions et types MIME séparés par des virgules. Le pavé de signature peut s’adapter à la largeur disponible tout en conservant les dimensions configurées pour l’image. [Téléversement SurveyJS](https://surveyjs.io/form-library/examples/file-upload/documentation) · [Pavé de signature SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/signature-pad-model)
+
 ## Tester l’exemple SurveyJS
 
 Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l’exemple sur **Vos coordonnées**.
@@ -304,10 +313,63 @@ En mode `schema`, le composant lit `formesquisseTheme` dans un document exporté
 
 Le rendu `schema` suit la propriété `locale` du document et les traductions qu’il contient. Le sélecteur de langue de l’aperçu intégré permet de tester les autres langues tout en conservant les réponses de test. [Formats JSON et CSV](#formats-json-et-csv)
 
+### Fichiers et signatures dans l’application hôte
+
+**Contenu dans les réponses** correspond à `storeDataAsText: true`, la valeur par défaut de SurveyJS. Un champ fichier produit un tableau d’objets `{ name, type, content }` avec le contenu encodé dans `content`. Une signature produit une URL `data:` dans le format choisi. **Application hôte** correspond à `storeDataAsText: false`. Le champ fichier conserve le même tableau, avec les identifiants ou liens fournis par l’hôte dans `content`. La signature contient uniquement l’identifiant ou le lien. Pour une signature stockée par l’hôte, SurveyJS déclenche le dépôt lorsque le répondant quitte le pavé. [API fichier](https://surveyjs.io/form-library/documentation/api-reference/file-model) · [API signature](https://surveyjs.io/form-library/documentation/api-reference/signature-pad-model)
+
+En mode `schema`, passez `attachmentHandlers` au composant avec les gestionnaires SurveyJS ci-dessous. Conservez les mêmes fonctions pendant la saisie, par exemple en les déclarant hors du composant, car un changement de gestionnaire redémarre le modèle. **Attendre la fin du téléversement** (`waitForUpload`) bloque la progression pendant l’envoi. Le passage au stockage hôte l’active si le réglage était absent du JSON. Le stockage et la durée de vie des pièces sont gérés par l’application. Validez côté serveur le type réel, la taille et l’accès aux fichiers. Le filtre du sélecteur sert à orienter le choix dans le navigateur. [Événements SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/survey-data-model#onUploadFiles)
+
+| Gestionnaire | Contrat |
+| --- | --- |
+| `onUploadFiles` | Recevez `files: File[]`, le nom du champ et l’origine dans `sourceType`. Appelez `callback([{ file, content }])` avec les fichiers d’origine et leurs identifiants ou liens. Signalez un échec avec `callback('error', message)`. Pour une réussite partielle, passez les réussites et un tableau de messages en deuxième argument. |
+| `onDownloadFile` | Si `content` est un identifiant, résolvez-le et appelez `callback('success', urlData)` pour afficher la pièce. Pour une signature, fournissez l’image encodée en URL `data:`. Sans gestionnaire, SurveyJS essaie d’afficher le lien fourni au dépôt. |
+| `onClearFiles` | `fileName` désigne le fichier à retirer. Avec `fileName` à `null`, traitez toutes les pièces de `value`. Cette valeur est un tableau pour les fichiers, un identifiant pour une signature stockée par l’hôte, ou une valeur vide au début d’un remplacement. Acquittez l’opération avec `callback('success', value)` ou signalez l’échec avec `callback('error', message)`. |
+
+Dans cet exemple, l’application fournit `deposer`, `lire` et `retirer`. `deposer` reçoit les fichiers et renvoie le tableau `{ file, content }`. `lire` résout une référence en URL `data:` et `retirer` traite la suppression des références de la saisie en cours. Les mêmes fonctions peuvent être enregistrées sur un `SurveyModel` dans une intégration SurveyJS directe.
+
+```tsx
+import { FormesquisseBuilder } from 'formesquisse-builder';
+import type { FormesquisseAttachmentHandlers } from 'formesquisse-builder';
+import 'formesquisse-builder/survey.css';
+import schema from './dossier.json';
+import { deposer, lire, retirer } from './stockage';
+
+const attachmentHandlers: FormesquisseAttachmentHandlers = {
+  async onUploadFiles(_, { files, name, sourceType, callback }) {
+    try {
+      callback(await deposer(files, { champ: name, origine: sourceType }));
+    } catch {
+      callback('error', 'Le téléversement a échoué.');
+    }
+  },
+  async onDownloadFile(_, { content, callback }) {
+    try {
+      callback('success', await lire(content));
+    } catch {
+      callback('error', 'La pièce jointe est indisponible.');
+    }
+  },
+  async onClearFiles(_, { question, value, fileName, callback }) {
+    try {
+      if (!question.storeDataAsText && value) await retirer(value, fileName);
+      callback('success', value);
+    } catch {
+      callback('error', 'La pièce jointe n’a pas pu être retirée.');
+    }
+  },
+};
+
+export function Dossier() {
+  return <FormesquisseBuilder schema={schema} attachmentHandlers={attachmentHandlers} />;
+}
+```
+
+Les aperçus de l’éditeur utilisent la mémoire du navigateur pour les deux modes de stockage. **Réinitialiser les réponses** et la fermeture de l’aperçu mettent fin à l’essai. L’export JSON contient la définition du formulaire et ses réglages de stockage. Les données de test restent dans le modèle d’aperçu.
+
 ### Compatibilité
 
 - Le paquet ESM déclare `react` et `react-dom` en `peerDependencies` avec la plage `^19.0.0`. Le projet d’exemple est compilé avec Node.js 24, TypeScript et Vite. Les tests en navigateur utilisent Chromium. Dans une application avec rendu serveur, montez le composant côté client.
-- L’éditeur prend en charge le texte court, le texte long, le nombre, la date, le choix unique, le choix multiple, la liste déroulante, la notation, le classement, la sélection d’images et le groupe de zones de texte. Les autres types et certains réglages importés sont conservés en lecture seule. L’onglet **Règles** crée des conditions d’affichage, d’obligation et de modification à partir de comparaisons simples ou de groupes ET/OU. Le document d’échange reste le JSON SurveyJS.
+- L’éditeur prend en charge le texte court, le texte long, le nombre, la date, le choix unique, le choix multiple, la liste déroulante, la notation, le classement, la sélection d’images, le groupe de zones de texte, les matrices, les fichiers et la signature. Les autres types et certains réglages importés sont conservés en lecture seule. L’onglet **Règles** crée des conditions d’affichage, d’obligation et de modification à partir de comparaisons simples ou de groupes ET/OU. Le document d’échange reste le JSON SurveyJS.
 - La grille de compatibilité détaille les réglages éditables, la conservation du JSON et le rendu en aperçu. Elle fournit les fichiers d’exemple et les parcours de validation. [Compatibilité JSON](docs/compatibilite-json.md)
 - La démo conserve le brouillon dans le navigateur. Dans votre application, reliez `onChange` à votre propre stockage. Les modifications en attente peuvent rester dans l’état React pendant que l’application affiche `saving` ou propose `onRetry`.
 

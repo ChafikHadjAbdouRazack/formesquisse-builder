@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { FileSettings, SignatureSettings } from './attachment-settings.js';
 import { ImagePickerSettings, MultipleTextSettings, RankingSettings, RatingSettings } from './enriched-question-settings.js';
 import { canReferenceName } from './question-conditions.js';
 import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
@@ -123,6 +124,8 @@ export function QuestionProperties({
       {question.type === 'multipletext' && (
         <MultipleTextSettings question={question} onChange={onChange} onAdd={onAddTextItem} onRemove={onRemoveTextItem} />
       )}
+      {question.type === 'file' && <FileSettings question={question} onChange={onChange} />}
+      {question.type === 'signaturepad' && <SignatureSettings question={question} onChange={onChange} />}
       {isChoiceQuestion(question) && (
         <ChoiceSettings question={question} onChange={updateInput} onAddChoice={onAddChoice} onRemoveChoice={onRemoveChoice} />
       )}

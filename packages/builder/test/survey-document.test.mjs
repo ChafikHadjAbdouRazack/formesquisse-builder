@@ -4,7 +4,7 @@ import { test } from 'vitest';
 import { Model } from 'survey-core';
 import 'survey-core/i18n/french';
 import { getConditionOperators } from '../dist/question-conditions.js';
-import { canEditRatingScale, createQuestion, isEditableQuestion } from '../dist/question-types.js';
+import { canEditRatingScale, createQuestion, getPreservedQuestionProperties, isEditableQuestion } from '../dist/question-types.js';
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from '../dist/survey-expressions.js';
 import { getElementRows, getSurveyLayout, moveSurveyElement } from '../dist/survey-layout.js';
@@ -27,10 +27,26 @@ test.each([
   'contacts-repetables',
   'regles-composees',
   'navigation-declencheurs',
+  'fichiers-signature',
 ])('exports %s without losing any SurveyJS properties', (name) => {
   const json = example(name);
   const exported = JSON.stringify(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)));
   assert.deepEqual(JSON.parse(exported), JSON.parse(json));
+});
+
+test('recognizes attachments and keeps imported settings outside the editor controls', () => {
+  const file = { ...createQuestion('file', 'piece'), acceptedTypes: ['.pdf', 'image/*'], confirmDelete: false };
+  const signature = { ...createQuestion('signaturepad', 'accord'), penMinWidth: 1 };
+  assert(isEditableQuestion(file));
+  assert(isEditableQuestion(signature));
+  assert.deepEqual(getPreservedQuestionProperties(file), ['confirmDelete']);
+  assert.deepEqual(getPreservedQuestionProperties(signature), ['penMinWidth']);
+  assert.equal(signature.signatureAutoScaleEnabled, true);
+
+  const older = { elements: [file, { ...signature, signatureWidth: '420px' }] };
+  const draft = parseSurveyDocument(JSON.stringify(older));
+  assert.equal(describeSurveyDocument(draft).readOnly, 1);
+  assert.deepEqual(toSurveySchema(draft), older);
 });
 
 test('keeps template names, scoped rules and SurveyJS occurrence limits after JSON round trips', () => {
