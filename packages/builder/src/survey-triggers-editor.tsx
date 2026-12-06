@@ -46,7 +46,7 @@ export function SurveyTriggersEditor({ triggers, invalidList, questions, sources
   return (
     <div className="fq-rules-layout">
       <section className="fq-editor-panel">
-        <div className="fq-trigger-list-heading">
+        <div className="fq-rule-list-heading">
           <h2>Déclencheurs du formulaire</h2>
           <button className="fq-editor-button" type="button" disabled={invalidList} onClick={() => select('new')}>
             Nouveau déclencheur

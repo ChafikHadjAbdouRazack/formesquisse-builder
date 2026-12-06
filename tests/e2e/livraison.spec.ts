@@ -161,7 +161,7 @@ async function verifyMatrixPreview(page: Page, rowLabel: string) {
 test('construit Demande de devis et rejoue le parcours après réimport', async ({ page, browser }, testInfo) => {
   await page.goto(demo);
   await page.getByRole('button', { name: 'Modifier le titre' }).click();
-  const title = page.getByRole('dialog', { name: 'Modifier le titre' }).getByLabel('Titre du formulaire');
+  const title = page.getByRole('dialog', { name: 'Modifier le titre' }).getByLabel('Titre du formulaire', { exact: true });
   await title.fill('Demande de devis');
   await title.press('Enter');
   const heading = page.getByRole('heading', { level: 1 });
@@ -172,7 +172,7 @@ test('construit Demande de devis et rejoue le parcours après réimport', async 
   await history.getByRole('button', { name: 'Rétablir' }).press('Enter');
   await expect(heading).toHaveText('Demande de devis');
 
-  await page.getByLabel('Titre de la page').fill('Coordonnées');
+  await page.getByLabel('Titre de la page', { exact: true }).fill('Coordonnées');
   await addQuestion(page, 'Texte', 'Nom complet');
   await page.getByLabel('Réponse obligatoire').check();
   await addQuestion(page, 'Choix unique', 'Statut');
@@ -182,7 +182,7 @@ test('construit Demande de devis et rejoue le parcours après réimport', async 
 
   const pages = page.getByRole('navigation', { name: 'Pages du formulaire' });
   await pages.getByRole('button', { name: 'Ajouter une page' }).click();
-  await page.getByLabel('Titre de la page').fill('Projet');
+  await page.getByLabel('Titre de la page', { exact: true }).fill('Projet');
   await pages.getByRole('button', { name: 'Coordonnées' }).click();
   const projectQuestion = page.getByRole('button', { name: 'Décrivez votre projet', exact: true });
   await projectQuestion.click();
@@ -359,7 +359,7 @@ test('crée un panneau répétable et valide ses occurrences et sa condition loc
   const palette = page.getByRole('complementary', { name: 'Types de questions' });
   const properties = page.getByRole('complementary', { name: 'Propriétés' });
   await palette.getByText('Panneau répétable', { exact: true }).click();
-  await properties.getByLabel('Titre du panneau').fill('Contact');
+  await properties.getByLabel('Titre du panneau', { exact: true }).fill('Contact');
   const minimum = properties.getByLabel('Nombre minimal d’occurrences');
   const initial = properties.getByLabel('Nombre initial d’occurrences');
   const maximum = properties.getByLabel('Nombre maximal d’occurrences');
@@ -854,6 +854,87 @@ test('attribue, copie et calcule des réponses avec les déclencheurs natifs', a
   await preview.getByRole('spinbutton', { name: 'Nombre de places' }).press('Tab');
   await expect(preview.getByRole('textbox', { name: 'Adresse de contact' })).toHaveValue('atelier@example.org');
   await expect(preview.getByRole('spinbutton', { name: 'Places réservées' })).toHaveValue('6');
+});
+
+test('recalcule un texte en aperçu, refuse une boucle et préserve le formulaire après réimport', async ({ page, browser }, testInfo) => {
+  const fixture = 'docs/exemples/calculs-texte-dynamique.json';
+  const expected = JSON.parse(await readFile(fixture, 'utf8'));
+  await page.goto(demo);
+  await confirmImport(page, fixture);
+  await page.getByRole('tab', { name: 'Règles' }).click();
+  const rules = page.getByRole('tabpanel', { name: 'Règles' });
+  await rules.getByRole('button', { name: 'Calculs', exact: true }).click();
+  await rules.getByRole('button', { name: 'Nouveau calcul' }).click();
+  await rules.getByRole('textbox', { name: 'Nom du calcul' }).fill('total');
+  const expression = rules.getByRole('textbox', { name: 'Expression SurveyJS' });
+  const reference = rules.getByRole('combobox', { name: 'Insérer une référence · Expression SurveyJS' });
+  await reference.selectOption('quantite');
+  await expression.press('End');
+  await expression.pressSequentially(' * ');
+  await reference.selectOption('prix');
+  await expect(expression).toHaveValue('{quantite} * {prix}');
+  await rules.getByRole('checkbox', { name: 'Inclure dans les réponses' }).check();
+  const apply = rules.getByRole('button', { name: 'Appliquer le calcul' });
+  await apply.click();
+
+  const total = rules.getByRole('button', { name: 'total', exact: true });
+  const history = page.getByRole('group', { name: 'Historique' });
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(total).toHaveCount(0);
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(total).toBeVisible();
+
+  await rules.getByRole('button', { name: 'Nouveau calcul' }).click();
+  await rules.getByRole('textbox', { name: 'Nom du calcul' }).fill('total_ttc');
+  await expression.fill('{total} * 1.2');
+  await apply.click();
+  await total.click();
+  await expression.fill('{total_ttc}');
+  await expect(rules.getByText(/Dépendance circulaire/)).toBeVisible();
+  await expect(apply).toBeDisabled();
+
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await page.getByRole('button', { name: 'Prix unitaire', exact: true }).click();
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  const help = properties.getByRole('textbox', { name: 'Texte d’aide' });
+  await help.fill('Total estimé  €');
+  await help.press('End');
+  await help.press('ArrowLeft');
+  await help.press('ArrowLeft');
+  await properties.getByRole('combobox', { name: 'Insérer une référence · Texte d’aide' }).selectOption('total');
+  await expect(help).toHaveValue('Total estimé {total} €');
+  await expect(help).toBeFocused();
+
+  expected.pages[0].elements[1].description = 'Total estimé {total} €';
+  expected.calculatedValues = [
+    { name: 'total', expression: '{quantite} * {prix}', includeIntoResult: true },
+    { name: 'total_ttc', expression: '{total} * 1.2' },
+  ];
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition).toEqual(expected);
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await confirmImport(imported, path);
+    await imported.getByRole('tab', { name: 'Règles' }).click();
+    await imported.getByRole('button', { name: 'Calculs', exact: true }).click();
+    await imported.getByRole('button', { name: 'total', exact: true }).click();
+    await expect(imported.getByRole('button', { name: 'Retirer le calcul' })).toBeDisabled();
+    await expect(imported.getByText('Prix unitaire (description)')).toBeVisible();
+
+    await imported.setViewportSize({ width: 320, height: 900 });
+    await expect.poll(() => imported.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await imported.getByRole('button', { name: 'Aperçu', exact: true }).click();
+    const preview = imported.getByRole('dialog', { name: 'Aperçu du formulaire' });
+    const quantity = preview.getByRole('spinbutton', { name: 'Quantité' });
+    await quantity.fill('2');
+    await preview.getByRole('spinbutton', { name: 'Prix unitaire' }).fill('15');
+    await expect(preview.getByText('Total estimé 30 €', { exact: true })).toBeVisible();
+    await quantity.fill('3');
+    await expect(preview.getByText('Total estimé 45 €', { exact: true })).toBeVisible();
+  } finally {
+    await imported.close();
+  }
 });
 
 test('valide le JSON avant de l’appliquer et restaure le brouillon en une annulation', async ({ page, browser }, testInfo) => {

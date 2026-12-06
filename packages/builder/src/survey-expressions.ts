@@ -1,4 +1,4 @@
-import { getBuiltInVariableNames } from 'survey-core';
+import { TextPreProcessor, getBuiltInVariableNames } from 'survey-core';
 import { getExpressionReferences, inspectConditions } from './question-conditions.js';
 import type { ConditionsByProperty, QuestionConditionProperty, QuestionConditions } from './question-conditions.js';
 import { getQuestionTitle, isEditableQuestion, isSurveyObject } from './question-types.js';
@@ -8,6 +8,7 @@ import type { Page, PanelEntry, SurveyDraft } from './survey-document.js';
 import { getContainerPath, getSurveyLayout } from './survey-layout.js';
 import type { ElementLocation } from './survey-layout.js';
 import { getTriggerType } from './survey-triggers.js';
+import { matchesValueReference } from './survey-calculations.js';
 
 interface ExpressionContext {
   page?: Page;
@@ -17,6 +18,7 @@ interface ExpressionContext {
 
 interface PreservedExpression extends ExpressionContext {
   label: string;
+  path: string;
   references: string[];
   managedTrigger?: boolean;
 }
@@ -99,7 +101,7 @@ export function inspectSurveyConditions(draft: SurveyDraft, elements: ElementLoc
 }
 
 const templateTextProperties = new Set(['templateTitle', 'templateTabTitle', 'templateDescription']);
-const elementTextProperties = new Set(['title', 'description', 'html']);
+const textProperties = new Set(['title', 'description', 'html', 'completedHtml', 'completedBeforeHtml', 'loadingHtml']);
 
 export function inspectPreservedExpressions(draft: SurveyDraft, conditions: QuestionConditions, elements = getSurveyLayout(draft.pages).elements) {
   const expressions: PreservedExpression[] = [];
@@ -115,7 +117,7 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
 
   function add(label: string, path: string, references: string[], context: ExpressionContext) {
     if (references.length) expressions.push({
-      ...context, label: `${label} (${path})`, references,
+      ...context, label: `${label} (${path})`, path, references,
       managedTrigger: !context.page && managedTriggerExpressions.has(path),
     });
   }
@@ -131,11 +133,11 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
         if (typeof child === 'string' && (key === 'expression' || /(?:If|Expression)$/.test(key))) {
           add(label, property, getExpressionReferences(child), context);
         } else {
-          visit(child, label, property, context, text || context.templates.length > 0 && elementTextProperties.has(key));
+          visit(child, label, property, context, text || textProperties.has(key));
         }
       }
     } else if (text && typeof value === 'string') {
-      const references = [...value.matchAll(/\{([^{}]+)\}/g)].map(([, name]) => name.toLowerCase());
+      const references = TextPreProcessor.getTextNames(value).map((name) => name.toLowerCase());
       add(label, path, references, context);
     }
   }
@@ -168,6 +170,27 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
     }
   }
   return { expressions, scopes };
+}
+
+export function getCalculationUsages(
+  { expressions }: ReturnType<typeof inspectPreservedExpressions>, triggers: unknown, name: string, index: number,
+) {
+  const ownExpression = `calculatedValues[${index + 1}].expression`;
+  const normalized = name.toLowerCase();
+  const usages = new Set<string>();
+  for (const { path, page, references, label } of expressions) {
+    if (!page && path === ownExpression) continue;
+    if (references.some((reference) => matchesValueReference(reference, normalized))) usages.add(label);
+  }
+  if (Array.isArray(triggers)) {
+    triggers.forEach((definition: unknown, index) => {
+      if (getTriggerType(definition) === 'copyvalue' && isSurveyObject(definition) && typeof definition.fromName === 'string'
+        && matchesValueReference(definition.fromName, normalized)) {
+        usages.add(`Formulaire (triggers[${index + 1}].fromName)`);
+      }
+    });
+  }
+  return [...usages];
 }
 
 function scopedNames(source: SurveyElement, sourceTemplates: PanelEntry[], context: PanelEntry[]) {

@@ -1,0 +1,17 @@
+{
+  "locale": "fr",
+  "title": "Estimation de commande",
+  "textUpdateMode": "onTyping",
+  "showQuestionNumbers": "off",
+  "x-integrateur": { "reference": "commande" },
+  "pages": [
+    {
+      "name": "commande",
+      "title": "Commande",
+      "elements": [
+        { "type": "text", "inputType": "number", "name": "quantite", "title": "Quantité", "min": 0 },
+        { "type": "text", "inputType": "number", "name": "prix", "title": "Prix unitaire", "min": 0 }
+      ]
+    }
+  ]
+}

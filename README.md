@@ -120,6 +120,15 @@ Dans le même formulaire, l’action **Attribuer une valeur** peut renseigner **
 
 Les déclencheurs sont enregistrés dans `triggers` et exécutés par SurveyJS. Le moteur applique le saut quand la condition devient vraie et la fin anticipée lorsque le répondant valide la page. L’éditeur met à jour les destinations et les sources directes lors d’un renommage. Les conditions importées avancées restent modifiables dans **JSON**. [Déclencheurs SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic#conditional-survey-logic-triggers) · [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
 
+## Vérifier les calculs et le texte dynamique
+
+1. Importez **Estimation de commande**. Dans **Règles → Calculs → Nouveau calcul**, nommez la valeur `total` et saisissez `{quantite} * {prix}` dans **Expression SurveyJS**. Vous pouvez choisir les réponses dans **Insérer une référence**. Cliquez sur **Appliquer le calcul**, puis utilisez **Annuler** et **Rétablir** pour vérifier l’historique. [Fichier JSON de départ](docs/exemples/calculs-texte-dynamique.json)
+2. Dans le **Concepteur**, sélectionnez **Prix unitaire**. Saisissez « Total estimé » suivi d’une espace dans **Texte d’aide**, choisissez `{total}` dans **Insérer une référence**, puis ajoutez « € » précédé d’une espace.
+3. Ouvrez **Aperçu**. Saisissez **2** et **15**. L’aide affiche **Total estimé 30 €**. Passez la quantité à **3** et vérifiez **Total estimé 45 €**. Exportez et réimportez le JSON, puis rejouez le calcul.
+4. Dans **Règles → Calculs**, ajoutez `total_ttc` avec l’expression `{total} * 1.2`. Modifiez ensuite l’expression de `total` en `{total_ttc}`. Le message **Dépendance circulaire** indique la boucle et **Appliquer le calcul** est désactivé.
+
+Les valeurs sont enregistrées dans `calculatedValues`. Cochez **Inclure dans les réponses** pour enregistrer une valeur calculée avec les réponses SurveyJS. Le concepteur propose les références dans le titre du formulaire, ainsi que dans les titres et descriptions éditables des pages, des panneaux et des questions. Les calculs et les textes qui utilisent une valeur sont indiqués avant son renommage ou sa suppression. Les variables et fonctions apportées par l’application hôte sont signalées lorsqu’elles sont absentes de la démo. [Calculs et textes dynamiques SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic#calculated-values) · [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
+
 ## Vérifier une condition d’affichage
 
 1. Sur **Page 1**, ajoutez un **Choix unique** et donnez-lui le libellé « Statut ». Renommez les options « Particulier » et « Entreprise ».
