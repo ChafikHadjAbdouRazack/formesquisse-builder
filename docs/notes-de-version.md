@@ -1,0 +1,14 @@
+# Notes de version
+
+## 0.1.0 · Éditeur React
+
+Formesquisse Builder permet de créer, tester et échanger des formulaires SurveyJS. L’archive de validation contient le composant React, ses types TypeScript, les styles de l’éditeur et du rendu et la licence MIT.
+
+- Les formulaires multipages peuvent contenir des panneaux imbriqués et répétables, des matrices, des champs enrichis, des pièces jointes et des signatures.
+- L’onglet **Règles** regroupe les conditions ET/OU, les déclencheurs et les calculs. Les valeurs calculées peuvent s’afficher dans les libellés et textes d’aide. Les validations avancées permettent de configurer la longueur, les bornes, les formats et les messages.
+- L’éditeur propose des thèmes, des traductions échangeables en CSV et un aperçu interactif sur plusieurs profils d’écran. Le formulaire s’échange en JSON et le thème peut aussi s’échanger séparément.
+- Une application hôte peut choisir les types, propriétés et onglets disponibles, fournir des modèles de champs ou activer la lecture seule. Elle reçoit le document par `onChange` et pilote l’état de sauvegarde via `saveStatus`. Elle peut également gérer les fichiers du formulaire public par `attachmentHandlers`.
+
+Le paquet utilise React 19 et SurveyJS Form Library 3.3.0. La grille détaille les réglages éditables, ceux conservés dans le JSON et leur prise en charge par le moteur. [Compatibilité et exemples](compatibilite-json.md)
+
+La CI installe l’archive dans une application React indépendante. Les tests y rejouent l’ancien formulaire **Demande de devis** et un formulaire d’inscription bilingue avec calcul, matrice et panneau répétable. [Validation de l’archive](validation-livraison.md)
