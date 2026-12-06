@@ -1,0 +1,45 @@
+{
+  "locale": "fr",
+  "title": "Carnet de contacts",
+  "showQuestionNumbers": "off",
+  "elements": [
+    {
+      "type": "paneldynamic",
+      "name": "contacts",
+      "title": "Contact",
+      "templateTitle": "Contact {panelIndex}",
+      "minPanelCount": 1,
+      "panelCount": 1,
+      "maxPanelCount": 3,
+      "keyName": "nom",
+      "addPanelText": "Ajouter un contact",
+      "removePanelText": "Retirer ce contact",
+      "referenceExterne": { "groupe": "CONTACT" },
+      "templateElements": [
+        {
+          "type": "text",
+          "name": "nom",
+          "title": "Nom",
+          "isRequired": true,
+          "referenceExterne": "CONTACT-NOM"
+        },
+        {
+          "type": "radiogroup",
+          "name": "canal",
+          "title": "Canal de contact",
+          "choices": [
+            { "value": "courriel", "text": "Courriel" },
+            { "value": "telephone", "text": "Téléphone" }
+          ]
+        },
+        {
+          "type": "text",
+          "name": "telephone",
+          "title": "Numéro de téléphone",
+          "visibleIf": "{panel.canal} = 'telephone'",
+          "requiredIf": "{panel.nom} notempty"
+        }
+      ]
+    }
+  ]
+}

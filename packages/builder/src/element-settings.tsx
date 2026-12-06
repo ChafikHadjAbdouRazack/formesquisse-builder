@@ -1,41 +1,116 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { settings } from 'survey-core';
 import { PreservedProperties } from './question-fields.js';
-import { getSurveyText, isEditableText } from './question-types.js';
+import { getSurveyText, isEditableText, isSurveyObject } from './question-types.js';
 import type { SurveyElement } from './question-types.js';
-import { isPanel } from './survey-document.js';
+import { isDynamicPanel, isPanel } from './survey-document.js';
+import type { PanelEntry } from './survey-document.js';
 import { getContainerId, getContainerPath } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
 
 export function PanelProperties({ panel, onChange }: {
-  panel: SurveyElement;
+  panel: PanelEntry;
   onChange: (panel: SurveyElement, fromInput: boolean) => void;
 }) {
+  const { definition } = panel;
+  const dynamic = isDynamicPanel(panel);
+  const limit = settings.panel.maxPanelCount;
+  const editableCounts = dynamic && !definition.panelCountExpression && !definition.dataSource
+    && !(isSurveyObject(definition.bindings) && definition.bindings.panelCount)
+    && panelCountFields.every(({ key }) => {
+      const value = definition[key];
+      return value === undefined || typeof value === 'number' && Number.isSafeInteger(value) && value <= limit;
+    });
   const editable = ['type', 'name'];
-  if (isEditableText(panel.title)) editable.push('title');
-  if (isEditableText(panel.description)) editable.push('description');
-  if (panel.startWithNewLine === undefined || typeof panel.startWithNewLine === 'boolean') editable.push('startWithNewLine');
+  if (isEditableText(definition.title)) editable.push('title');
+  if (isEditableText(definition.description)) editable.push('description');
+  if (definition.startWithNewLine === undefined || typeof definition.startWithNewLine === 'boolean') editable.push('startWithNewLine');
+  if (editableCounts) editable.push(...panelCountFields.map(({ key }) => key));
 
   return (
     <div className="fq-editor-fields">
       <label>
         Titre du panneau
         <input
-          value={getSurveyText(panel.title)}
-          readOnly={!isEditableText(panel.title)}
-          onChange={(event) => onChange({ ...panel, title: event.target.value }, true)}
+          value={getSurveyText(definition.title)}
+          readOnly={!isEditableText(definition.title)}
+          onChange={(event) => onChange({ ...definition, title: event.target.value }, true)}
         />
       </label>
       <label>
         Description du panneau
         <textarea
           rows={2}
-          value={getSurveyText(panel.description)}
-          readOnly={!isEditableText(panel.description)}
-          onChange={(event) => onChange({ ...panel, description: event.target.value }, true)}
+          value={getSurveyText(definition.description)}
+          readOnly={!isEditableText(definition.description)}
+          onChange={(event) => onChange({ ...definition, description: event.target.value }, true)}
         />
       </label>
-      <PreservedProperties names={Object.keys(panel).filter((key) => !editable.includes(key))} />
+      {dynamic && (editableCounts ? <PanelCounts panel={definition} limit={limit} onChange={onChange} /> : (
+        <p className="fq-editor-hint">Les réglages d’occurrences importés sont conservés dans l’onglet JSON.</p>
+      ))}
+      <PreservedProperties names={Object.keys(definition).filter((key) => !editable.includes(key))} />
     </div>
+  );
+}
+
+const panelCountFields = [
+  { key: 'minPanelCount', label: 'Nombre minimal d’occurrences', min: 0 },
+  { key: 'panelCount', label: 'Nombre initial d’occurrences', min: 0 },
+  { key: 'maxPanelCount', label: 'Nombre maximal d’occurrences', min: 1 },
+] as const;
+
+function PanelCounts({ panel, limit, onChange }: {
+  panel: SurveyElement;
+  limit: number;
+  onChange: (panel: SurveyElement, fromInput: boolean) => void;
+}) {
+  const errorId = useId();
+  const current = [panel.minPanelCount ?? 0, panel.panelCount ?? panel.minPanelCount ?? 0, panel.maxPanelCount ?? limit];
+  const [values, setValues] = useState(() => current.map(String));
+  const counts = values.map((value) => value === '' ? NaN : Number(value));
+  const [minimum, initial, maximum] = counts;
+  const invalid = panelCountFields.map(({ min }, index) => !Number.isSafeInteger(counts[index]) || counts[index] < min || counts[index] > limit);
+  const inconsistent = !invalid.some(Boolean) && (minimum > initial || initial > maximum);
+  const error = invalid.some(Boolean) ? `Saisissez des nombres entiers de 0 à ${limit}, avec un maximum d’au moins une occurrence.`
+    : inconsistent ? 'Le nombre initial doit se situer entre le minimum et le maximum.' : undefined;
+  const changed = counts.some((count, index) => count !== current[index]);
+
+  function apply() {
+    if (error || !changed) return;
+    const next = { ...panel };
+    panelCountFields.forEach(({ key }, index) => {
+      const startingCountChangesWithMinimum = key === 'panelCount' && panel.panelCount === undefined && initial !== minimum;
+      if (counts[index] !== current[index] || startingCountChangesWithMinimum) next[key] = counts[index];
+    });
+    onChange(next, false);
+  }
+
+  return (
+    <fieldset className="fq-option-properties">
+      <legend>Occurrences du panneau</legend>
+      {panelCountFields.map(({ key, label, min }, index) => (
+        <label key={key}>
+          {label}
+          <input
+            type="number"
+            min={min}
+            max={limit}
+            value={values[index]}
+            aria-invalid={invalid[index] || inconsistent || undefined}
+            aria-describedby={error ? errorId : undefined}
+            onChange={(event) => {
+              const next = event.target.value;
+              setValues((previous) => previous.map((value, field) => field === index ? next : value));
+            }}
+          />
+        </label>
+      ))}
+      {error && <p className="fq-field-error" id={errorId} role="status">{error}</p>}
+      <button className="fq-editor-button" type="button" disabled={!changed || Boolean(error)} onClick={apply}>
+        Appliquer les occurrences
+      </button>
+    </fieldset>
   );
 }
 

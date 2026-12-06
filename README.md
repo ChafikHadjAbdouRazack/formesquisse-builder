@@ -82,6 +82,15 @@ Les réponses s’appuient sur les valeurs techniques des lignes et des options 
 
 La disposition est enregistrée dans `startWithNewLine` sur la question ou le panneau. Les noms techniques, les conditions et les réglages importés restent dans le document lors d’un déplacement. [Panneaux SurveyJS](https://surveyjs.io/form-library/examples/set-properties-on-multiple-questions-using-panel/documentation) · [Disposition sur une ligne](https://surveyjs.io/form-library/examples/arrange-multiple-questions-in-single-line/documentation)
 
+## Vérifier les panneaux répétables
+
+1. Sur une page vide, choisissez **Types de questions → Panneau répétable**. Saisissez « Contact » dans **Titre du panneau**. Dans **Occurrences du panneau**, réglez le minimum et le nombre initial à `1`, puis le maximum à `3`. Cliquez sur **Appliquer les occurrences**.
+2. Gardez **Contact** sélectionné et ajoutez un champ **Texte** intitulé « Nom ». Le champ apparaît dans **Modèle de Contact**. Une question ajoutée depuis le modèle rejoint la même occurrence.
+3. Ouvrez **Aperçu**. Vérifiez qu’il y a une entrée au départ et que vous pouvez en ajouter deux. Le bouton d’ajout disparaît à trois entrées. Retirez deux entrées et vérifiez que le bouton de retrait disparaît à une entrée.
+4. Importez [Carnet de contacts](docs/exemples/contacts-repetables.json). Renommez le **Libellé** « Nom » en « Nom complet ». Vérifiez **Annuler**, puis **Rétablir**. En aperçu, choisissez **Téléphone** au premier contact et **Courriel** au deuxième. Le champ **Numéro de téléphone** apparaît uniquement pour le premier. Exportez puis réimportez le JSON. Rejouez le parcours et vérifiez que le nom technique `nom`, les expressions et les propriétés supplémentaires sont conservés.
+
+Un champ du modèle se réorganise au sein de son panneau répétable. Les conditions simples entre les champs de la même occurrence utilisent `{panel.nom_du_champ}`. Les expressions entre occurrences et le nombre calculé d’occurrences se règlent dans l’onglet **JSON**. [Panneaux répétables SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/dynamic-panel-model) · [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
+
 ## Vérifier une condition d’affichage
 
 1. Sur **Page 1**, ajoutez un **Choix unique** et donnez-lui le libellé « Statut ». Renommez les options « Particulier » et « Entreprise ».

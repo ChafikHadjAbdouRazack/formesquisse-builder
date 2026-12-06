@@ -20,9 +20,10 @@ export interface EditableCondition {
   source: Question;
   operator: ConditionOperator;
   value: string;
+  localToPanel?: boolean;
 }
 
-interface QuestionCondition {
+export interface QuestionCondition {
   sources: SurveyElement[];
   editable?: EditableCondition;
 }
@@ -53,7 +54,7 @@ export function canReferenceName(name: string) {
   return operand instanceof Variable && operand.variable === name && operand.toString() === reference;
 }
 
-export function createVisibilityExpression({ source, operator, value }: EditableCondition) {
+export function createVisibilityExpression({ source, operator, value, localToPanel }: EditableCondition) {
   if (!canReferenceName(source.name) || !getConditionOperators(source).includes(operator) || !value.trim()) return;
   const choice = isChoiceQuestion(source) ? source.choices?.find((item) => String(getChoiceValue(item)) === value) : undefined;
   if (isChoiceQuestion(source) && choice === undefined) return;
@@ -70,7 +71,8 @@ export function createVisibilityExpression({ source, operator, value }: Editable
   if (typeof expected === 'number' && !Number.isFinite(expected)) return;
 
   const literal = typeof expected === 'string' ? `'${expected.replace(/['"]/g, '\\$&')}'` : String(expected);
-  const expression = `${questionReference(source.name)} ${conditionOperators[operator].symbol} ${literal}`;
+  const name = localToPanel ? `panel.${source.name}` : source.name;
+  const expression = `${questionReference(name)} ${conditionOperators[operator].symbol} ${literal}`;
   const parsed = new ConditionsParser().parseExpression(expression);
   // SurveyJS normalizes some operator spellings even inside string literals.
   if (parsed instanceof BinaryOperand && parsed.rightOperand instanceof Const && parsed.rightOperand.evaluate() === expected) {
@@ -78,7 +80,7 @@ export function createVisibilityExpression({ source, operator, value }: Editable
   }
 }
 
-function readEditableCondition(operand: Operand | undefined, byName: ReadonlyMap<string, SurveyElement>) {
+function readEditableCondition(operand: Operand | undefined, byName: ReadonlyMap<string, SurveyElement>, localToPanel: boolean) {
   if (!(operand instanceof BinaryOperand)) return;
 
   const left: unknown = operand.leftOperand;
@@ -96,7 +98,8 @@ function readEditableCondition(operand: Operand | undefined, byName: ReadonlyMap
     if (typeof value !== (isNumeric ? 'number' : 'string')) return;
   }
 
-  const condition = { source, operator: operand.operator as ConditionOperator, value: String(value) };
+  const condition: EditableCondition = { source, operator: operand.operator as ConditionOperator, value: String(value) };
+  if (localToPanel) condition.localToPanel = true;
   if (createVisibilityExpression(condition)) return condition;
 }
 
@@ -107,9 +110,10 @@ export function getExpressionReferences(expression: string, operand = new Condit
   return references.map((reference) => reference.toLowerCase());
 }
 
-export function inspectQuestionConditions(questions: SurveyElement[]): QuestionConditions {
+export function inspectQuestionConditions(questions: SurveyElement[], localToPanel = false): QuestionConditions {
   const byName = new Map<string, SurveyElement>();
-  for (const question of questions) if (question.name) byName.set(question.name.toLowerCase(), question);
+  const prefix = localToPanel ? 'panel.' : '';
+  for (const question of questions) if (question.name) byName.set(`${prefix}${question.name.toLowerCase()}`, question);
   const conditions = new Map<SurveyElement, QuestionCondition>();
   const parser = new ConditionsParser();
 
@@ -133,7 +137,7 @@ export function inspectQuestionConditions(questions: SurveyElement[]): QuestionC
       }
     }
 
-    const editable = isEditableQuestion(question) ? readEditableCondition(operand, byName) : undefined;
+    const editable = isEditableQuestion(question) ? readEditableCondition(operand, byName, localToPanel) : undefined;
     conditions.set(question, { sources: [...sources], editable });
   }
 
