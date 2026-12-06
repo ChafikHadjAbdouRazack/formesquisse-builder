@@ -127,6 +127,10 @@ function QuestionSummary({ question }: { question: Question }) {
     number: 'Saisir un nombre',
     date: 'Choisir une date',
     dropdown: 'Choisir une option',
+    rating: 'Choisir une note',
+    ranking: 'Classer les options',
+    imagepicker: 'Choisir parmi les images',
+    multipletext: 'Renseigner plusieurs zones',
   };
 
   return <span className="fq-question-input" data-type={type} aria-hidden="true">{placeholders[type]}</span>;

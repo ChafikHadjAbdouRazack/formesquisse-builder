@@ -47,13 +47,16 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
 export function getAffectedPreservedExpressions(
   expressions: PreservedExpression[],
   sources: SurveyElement[],
-  { removingQuestions = false, removedPage }: { removingQuestions?: boolean; removedPage?: Page } = {},
+  { removingQuestions = false, removedPage, itemName }: { removingQuestions?: boolean; removedPage?: Page; itemName?: string } = {},
 ) {
   const names = sources.flatMap(getElementNames).map((name) => name.toLowerCase());
+  const member = itemName?.toLowerCase();
   return expressions.filter(({ references, page, element }) => {
     if (removedPage && removedPage === page || removingQuestions && element && sources.includes(element)) return false;
-    return references.some((reference) => names.some((name) => (
-      reference === name || reference.startsWith(`${name}.`) || reference.startsWith(`${name}[`)
-    )));
+    return references.some((reference) => names.some((name) => {
+      const path = member === undefined ? name : `${name}.${member}`;
+      return reference === name || reference.startsWith(`${name}[`)
+        || reference === path || reference.startsWith(`${path}.`) || reference.startsWith(`${path}[`);
+    }));
   }).map(({ label }) => label);
 }

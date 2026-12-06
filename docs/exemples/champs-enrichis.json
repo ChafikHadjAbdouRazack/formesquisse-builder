@@ -1,0 +1,86 @@
+{
+  "locale": "fr",
+  "title": "Préparer le prochain atelier",
+  "showQuestionNumbers": "off",
+  "completedHtml": "<h3>Valeurs des réponses d’essai</h3><p>Note {note}</p><p>Ordre {ordre_repondu}</p><p>Carnets {couleurs_repondues}</p><p>Ville {contact.ville}</p><p>Courriel {contact.courriel}</p>",
+  "calculatedValues": [
+    {
+      "name": "ordre_repondu",
+      "expression": "iif({priorites} empty, '—', {priorites})"
+    },
+    {
+      "name": "couleurs_repondues",
+      "expression": "iif({carnets} empty, '—', {carnets})"
+    }
+  ],
+  "elements": [
+    {
+      "type": "rating",
+      "name": "note",
+      "title": "Utilité du dernier atelier",
+      "rateType": "stars",
+      "rateMax": 7,
+      "minRateDescription": "Peu utile",
+      "maxRateDescription": "Très utile"
+    },
+    {
+      "type": "ranking",
+      "name": "priorites",
+      "title": "Priorités pour le prochain atelier",
+      "choices": [
+        {
+          "value": "pratique",
+          "text": "Faire des exercices"
+        },
+        {
+          "value": "questions",
+          "text": "Poser des questions"
+        },
+        {
+          "value": "echange",
+          "text": "Échanger en groupe"
+        }
+      ]
+    },
+    {
+      "type": "imagepicker",
+      "name": "carnets",
+      "title": "Couleurs de carnet souhaitées",
+      "multiSelect": true,
+      "showLabel": true,
+      "imageWidth": 104,
+      "imageHeight": 66,
+      "choices": [
+        {
+          "value": "ardoise",
+          "text": "Bleu ardoise",
+          "imageLink": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGgAAABCCAIAAAA0SQSmAAAAbElEQVR42u3QQQ0AAAgEoAtnEtvY2g4+HRsJSPVwEAXixIkThzhx4sSJQ5w4ceLEIU6cOHGIEydOnDjEiRMnThzixIkThzhx4sSJQ5w4ceLEIU6cOHGIEydOnDjEiRMnThzixIkThzhx4sR9tg3evgIh7wKJAAAAAElFTkSuQmCC"
+        },
+        {
+          "value": "foret",
+          "text": "Vert forêt",
+          "imageLink": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGgAAABCCAIAAAA0SQSmAAAAbklEQVR42u3QQQ0AAAgEoAtjGFvYv4UdfDo2EpCa5iAKxIkTJw5x4sSJE4c4ceLEiUOcOHHiECdOnDhxiBMnTpw4xIkTJw5x4sSJE4c4ceLEiUOcOHHiECdOnDhxiBMnTpw4xIkTJw5x4sSJ+2wBl1pELC88MG8AAAAASUVORK5CYII="
+        }
+      ]
+    },
+    {
+      "type": "multipletext",
+      "name": "contact",
+      "title": "Coordonnées",
+      "colCount": 2,
+      "items": [
+        {
+          "name": "ville",
+          "title": "Ville",
+          "placeholder": "Cotonou"
+        },
+        {
+          "name": "courriel",
+          "title": "Courriel",
+          "inputType": "email",
+          "isRequired": true
+        }
+      ]
+    }
+  ]
+}

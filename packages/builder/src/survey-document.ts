@@ -4,7 +4,7 @@ import type { SurveyElement, SurveyObject } from './question-types.js';
 export interface ElementEntry {
   id: number;
   definition: SurveyElement;
-  nextChoiceNumber: number;
+  nextOptionNumber: number;
 }
 
 interface ElementContainer {
@@ -62,14 +62,19 @@ export function getElementNames({ name, valueName }: SurveyElement): string[] {
 }
 
 export function createElementEntry(id: number, definition: SurveyElement): ElementEntry {
-  let nextChoiceNumber = 1;
-  if (isEditableQuestion(definition) && isChoiceQuestion(definition)) {
-    for (const choice of definition.choices ?? []) {
-      const number = /^option_(\d{1,9})$/.exec(String(getChoiceValue(choice)))?.[1];
-      if (number) nextChoiceNumber = Math.max(nextChoiceNumber, Number(number) + 1);
+  let nextOptionNumber = 1;
+  if (isEditableQuestion(definition)) {
+    const isTextGroup = definition.type === 'multipletext';
+    const values = isTextGroup ? definition.items?.map(({ name }) => name)
+      : isChoiceQuestion(definition) ? definition.choices?.map(getChoiceValue) : undefined;
+    const generatedName = isTextGroup ? /^champ_(\d{1,9})$/i : /^option_(\d{1,9})$/;
+
+    for (const value of values ?? []) {
+      const number = generatedName.exec(String(value))?.[1];
+      if (number) nextOptionNumber = Math.max(nextOptionNumber, Number(number) + 1);
     }
   }
-  return { id, definition, nextChoiceNumber };
+  return { id, definition, nextOptionNumber };
 }
 
 export function parseSurveyDocument(text: string): SurveyDraft {

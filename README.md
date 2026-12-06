@@ -34,6 +34,23 @@ Ajoutez les types suivants depuis la palette. Pour chaque question, modifiez ses
 
 Le **Choix unique**, le **Choix multiple** et la **Liste déroulante** permettent d’ajouter, de renommer et de supprimer des options. Le libellé est affiché aux répondants. La valeur technique, par exemple `option_1`, est enregistrée avec la réponse et reste identique quand vous renommez l’option. Après une suppression, les nouvelles options reçoivent de nouvelles valeurs.
 
+## Vérifier les champs enrichis
+
+Dans la palette, ajoutez un champ de chaque type. Ouvrez ses **Propriétés**, modifiez les réglages, puis essayez le champ dans **Aperçu**.
+
+| Type | Réglages à essayer |
+| --- | --- |
+| Notation | Choisissez **Étoiles** dans **Format de notation**, fixez la **Note maximale** à 7 et donnez un libellé aux deux extrémités. |
+| Classement | Renommez les options et ajoutez-en une troisième. En aperçu, changez leur ordre. Avec **Autoriser un classement partiel**, essayez aussi de classer une partie des options. |
+| Sélection d’images | Renseignez un **Libellé de l’image** et une **Adresse de l’image** pour chaque option. Vous pouvez reprendre les deux adresses de l’exemple ci-dessous. Cochez **Autoriser plusieurs images** et vérifiez que chaque choix est identifiable au clavier par son libellé. |
+| Groupe de zones de texte | Choisissez deux colonnes. Nommez les deux zones « Ville » et « Courriel », sélectionnez le type de saisie **Courriel** pour la seconde et rendez-la obligatoire. |
+
+Après une modification, vérifiez **Annuler** puis **Rétablir**. Exportez le formulaire, puis réimportez-le dans une session neuve pour retrouver les mêmes réglages et le même rendu.
+
+Le formulaire de référence [Préparer le prochain atelier](docs/exemples/champs-enrichis.json) affiche les valeurs des réponses d’essai après **Terminer**. Importez-le, sélectionnez la note 6, placez **Échanger en groupe** en tête, choisissez les deux couleurs de carnet, puis renseignez « Cotonou » et « atelier@example.test ». La page de fin affiche `6`, `echange,pratique,questions`, `ardoise,foret` et les deux coordonnées. Renommez ensuite l’option **Bleu ardoise**, exportez, réimportez et refaites le parcours avec le nouveau libellé. Les valeurs doivent être identiques.
+
+Les images utilisent le libellé d’option comme texte alternatif et comme nom accessible du choix. L’adresse peut référencer un fichier servi par l’application hôte ou une image intégrée au JSON, comme dans l’exemple. Les zones de texte gardent leur nom technique lors des changements de libellé. [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
+
 ## Déplacer une question entre deux pages
 
 1. Après avoir ajouté **Nom complet** puis **Statut** sur **Page 1**, cliquez sur **Modifier la page** et saisissez « Coordonnées » dans **Titre de la page**. Ajoutez une page et nommez-la « Projet ».
@@ -188,8 +205,8 @@ export function Apercu() {
 ### Compatibilité
 
 - Le paquet ESM déclare `react` et `react-dom` en `peerDependencies` avec la plage `^19.0.0`. Le projet d’exemple est compilé avec Node.js 24, TypeScript et Vite. Les tests en navigateur utilisent Chromium. Dans une application avec rendu serveur, montez le composant côté client.
-- L’éditeur prend en charge le texte court, le texte long, le nombre, la date, le choix unique, le choix multiple et la liste déroulante. Les autres types et certains réglages importés sont conservés en lecture seule. Le réglage visuel crée des conditions d’affichage simples. Le document d’échange reste le JSON SurveyJS.
-- La grille de compatibilité détaille ce que le MVP permet d’éditer, préserve dans le JSON et affiche dans l’aperçu. Elle fournit les fichiers d’exemple et le parcours de validation. [Compatibilité JSON](docs/compatibilite-json.md)
+- L’éditeur prend en charge le texte court, le texte long, le nombre, la date, le choix unique, le choix multiple, la liste déroulante, la notation, le classement, la sélection d’images et le groupe de zones de texte. Les autres types et certains réglages importés sont conservés en lecture seule. Le réglage visuel crée des conditions d’affichage simples. Le document d’échange reste le JSON SurveyJS.
+- La grille de compatibilité détaille les réglages éditables, la conservation du JSON et le rendu en aperçu. Elle fournit les fichiers d’exemple et les parcours de validation. [Compatibilité JSON](docs/compatibilite-json.md)
 - La démo conserve le brouillon dans le navigateur. Dans votre application, reliez `onChange` à votre propre stockage. Les modifications en attente peuvent rester dans l’état React pendant que l’application affiche `saving` ou propose `onRetry`.
 
 ## Publication
