@@ -9,6 +9,7 @@ import type { EditorSelection, HistoryDirection } from './draft-history.js';
 import { ElementList } from './element-list.js';
 import { ElementActions, ElementLayout, PanelProperties } from './element-settings.js';
 import { FormPreview } from './form-preview.js';
+import { downloadJson } from './json-download.js';
 import { MatrixSettings } from './matrix-settings.js';
 import {
   canReferenceName, createRuleExpression, getAffectedConditions, getConditionOperators, getConditionQuestions,
@@ -34,6 +35,9 @@ import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 import { SurveyRulesEditor } from './survey-rules-editor.js';
 import type { RuleSelection } from './survey-rules-editor.js';
+import { surveyThemeKey } from './survey-theme.js';
+import type { FormesquisseTheme } from './survey-theme.js';
+import { SurveyThemeEditor } from './survey-theme-editor.js';
 import { canMoveInto, getContainerId, getContainerPath, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
 import { getAffectedTriggers, getTriggerQuestions, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from './survey-triggers.js';
@@ -46,6 +50,7 @@ type SidePanelName = 'palette' | 'properties';
 const editorTabs = [
   { name: 'designer', label: 'Concepteur' },
   { name: 'rules', label: 'Règles' },
+  { name: 'theme', label: 'Thème' },
   { name: 'json', label: 'JSON' },
 ] as const;
 type EditorTab = (typeof editorTabs)[number]['name'];
@@ -358,15 +363,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   }
 
   function exportJson() {
-    const content = `${JSON.stringify(currentDocument, null, 2)}\n`;
-    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'formulaire.json';
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadJson('formulaire.json', currentDocument);
     setJsonFeedback({ message: 'Le fichier formulaire.json est prêt à être téléchargé.' });
   }
 
@@ -375,6 +372,16 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     setHistory((previous) => recordDraftChange(previous, {
       ...previous.current.draft, properties: properties ?? previous.current.draft.properties, pages: next,
     }, selection, group));
+  }
+
+  function changeTheme(theme?: FormesquisseTheme) {
+    setHistory((previous) => {
+      const { draft: current } = previous.current;
+      const properties = { ...current.properties };
+      if (theme === undefined) delete properties[surveyThemeKey];
+      else properties[surveyThemeKey] = theme;
+      return recordDraftChange(previous, { ...current, properties });
+    });
   }
 
   function changeRuleList(property: 'triggers' | 'calculatedValues', index: number | undefined, definition?: SurveyObject) {
@@ -1115,6 +1122,9 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
             onChange={(index, definition) => changeRuleList('calculatedValues', index, definition)} onOpenJson={() => focusTab('json')}
           />
         </div>
+      </div>
+      <div id={`${headingId}-theme`} role="tabpanel" aria-labelledby={`${headingId}-theme-tab`} tabIndex={0} hidden={activeTab !== 'theme'}>
+        <SurveyThemeEditor value={draft.properties[surveyThemeKey]} onChange={changeTheme} />
       </div>
       <div id={`${headingId}-json`} role="tabpanel" aria-labelledby={`${headingId}-json-tab`} tabIndex={0} hidden={activeTab !== 'json'}>
         <SurveyJsonEditor document={currentDocument} onApply={applyJson} />

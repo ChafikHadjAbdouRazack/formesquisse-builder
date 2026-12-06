@@ -17,7 +17,9 @@ export function Editeur() {
 }
 ```
 
-L’application hôte peut fournir `document`, recevoir les changements avec `onChange` et afficher son état de sauvegarde avec `saveStatus`. `parseFormesquisseDocument` valide la structure d’un document JSON avant son chargement. Pour le rendu seul, passez `schema` et importez `formesquisse-builder/survey.css`.
+L’application hôte peut fournir `document`, recevoir les changements avec `onChange` et afficher son état de sauvegarde avec `saveStatus`. `parseFormesquisseDocument` valide la structure d’un document JSON avant son chargement. L’onglet **Thème** enregistre le thème appliqué dans `document.formesquisseTheme` et peut l’exporter séparément au format SurveyJS `ITheme`.
+
+Pour le rendu seul, passez `schema` et importez `formesquisse-builder/survey.css`. Le composant applique à ce formulaire le thème du schéma ou celui passé dans `theme`. `parseFormesquisseTheme` valide un fichier de thème autonome avant son utilisation.
 
 [Guide d’intégration et compatibilité](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#intégration-react)
 

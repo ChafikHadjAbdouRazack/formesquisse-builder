@@ -184,6 +184,19 @@ L’onglet conserve le texte saisi pendant la navigation entre **Concepteur** et
 
 Chaque saisie dans un même champ forme une étape d’historique jusqu’à la sortie du champ. Une modification après une annulation efface les étapes à rétablir. Un import confirmé peut aussi être annulé. La démo garde la définition du formulaire dans le stockage local de ce navigateur. Si l’enregistrement échoue, le brouillon reste ouvert et le bouton **Réessayer** relance la sauvegarde.
 
+## Vérifier les thèmes
+
+1. Importez **Formulaire de contact** avec **Importer le JSON → Remplacer le brouillon**. Dans **Thème**, sélectionnez **Contrasté sombre**. Ouvrez **Aperçu** et vérifiez le fond sombre. [Formulaire de contact](docs/exemples/formulaire-simple.json)
+2. Cliquez sur **Revenir à l’éditeur**. Saisissez `#7c3aed` dans **Couleur principale**, `#202038` dans **Couleur de fond** et `#f6f4ff` dans **Couleur du texte**. Choisissez **Georgia** et l’espacement **Aéré**, puis cliquez sur **Appliquer les réglages**. En **Aperçu**, **Terminer** devient violet et les libellés passent en Georgia. Vérifiez aussi le mode **Mobile**, puis utilisez **Annuler** et **Rétablir** pour retrouver les deux rendus.
+3. Téléchargez `theme.json` avec **Exporter le thème**, cliquez sur **Réinitialiser le thème**, puis rechargez le fichier avec **Importer le thème**. Rouvrez l’aperçu et retrouvez le fond sombre, le bouton violet, la police et les espacements. La barre de la démo, les onglets et les commandes de l’aperçu gardent leurs styles.
+4. Essayez **Importer le thème** avec le JSON du formulaire. Le panneau signale que le fichier doit contenir un thème. Exportez ensuite le formulaire avec **Exporter le JSON** et réimportez-le dans une session neuve pour retrouver le formulaire et son thème. [Exemple de thème autonome](docs/exemples/theme-atelier.json)
+
+### Format du thème
+
+**Exporter le thème** télécharge un objet SurveyJS `ITheme` autonome nommé `theme.json`. **Importer le thème** charge cet objet et crée une étape dans l’historique du brouillon. Le fichier doit être un objet JSON avec au moins un réglage `ITheme` reconnu. `cssVariables` associe des noms de propriétés CSS personnalisées à des chaînes. Les propriétés supplémentaires sont conservées à l’export. Le rendu utilise les réglages d’apparence reconnus par la Form Library. [Format SurveyJS `ITheme`](https://surveyjs.io/form-library/documentation/api-reference/itheme) · [Variables SurveyJS](https://surveyjs.io/documentation/design-tokens-css-customization)
+
+**Exporter le JSON** inclut le thème appliqué dans la propriété de racine `formesquisseTheme`. Cette propriété accompagne le document reçu par `onChange` et enregistré dans le navigateur par la démo. **Réinitialiser le thème** retire cette propriété et rétablit l’apparence standard de SurveyJS. Choisir un préréglage remplace les réglages du thème courant. **Annuler** permet de les récupérer.
+
 ## Tester l’exemple SurveyJS
 
 Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l’exemple sur **Vos coordonnées**.
@@ -264,6 +277,8 @@ export function Apercu() {
   return <FormesquisseBuilder schema={schema} />;
 }
 ```
+
+En mode `schema`, le composant lit `formesquisseTheme` dans un document exporté. Pour afficher un thème fourni à part, passez `theme={parseFormesquisseTheme(texte)}`. Ce thème prend la priorité sur celui du document et s’applique à cette instance du formulaire. Le type `FormesquisseTheme` correspond à `ITheme`. Dans une intégration SurveyJS directe, passez le fichier de thème à `model.applyTheme(theme)`. [Thèmes SurveyJS](https://surveyjs.io/documentation/themes-and-custom-styles)
 
 ### Compatibilité
 

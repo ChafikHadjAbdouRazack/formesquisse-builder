@@ -713,6 +713,10 @@
   color: var(--fq-accent);
 }
 
+.fq-theme-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
 .fq-rules-layout {
   display: grid;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.65fr);
