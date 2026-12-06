@@ -146,7 +146,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions), [draft, conditions]);
   const selectedDependents = editableQuestion && getAffectedRules([editableQuestion]);
   const hasComplexConditions = Boolean(pendingChange?.preserved?.length);
-  const formTitle = getSurveyText(draft.properties.title).trim() || 'Éditeur de formulaires';
+  const formTitle = getSurveyText(draft.properties.title);
   const pageDescription = getSurveyText(page.properties.description);
 
   useEffect(() => {
@@ -280,6 +280,17 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
 
   function updatePage(next: Page, options?: DraftChange) {
     setPages(pages.map((current) => current.id === next.id ? next : current), options);
+  }
+
+  function updateFormTitle(title: string) {
+    if (title === formTitle) return;
+    setHistory((previous) => {
+      const { draft: current } = previous.current;
+      const properties = { ...current.properties };
+      if (title) properties.title = title;
+      else delete properties.title;
+      return recordDraftChange(previous, { ...current, properties });
+    });
   }
 
   function getAffectedRules(sources: SurveyElement[], options?: {
@@ -520,10 +531,13 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
     <section className="fq-editor" aria-labelledby={headingId} onFocusCapture={() => { inputGroup.current += 1; }}>
       <header className="fq-editor-header">
         <div className="fq-editor-heading">
-          <h1 id={headingId}>{formTitle}</h1>
+          <h1 id={headingId}>{formTitle.trim() || 'Éditeur de formulaires'}</h1>
           {saveStatus && <SaveStatus status={saveStatus} />}
         </div>
         <div className="fq-editor-actions">
+          {isEditableText(draft.properties.title) && (
+            <FormTitleEditor title={formTitle} onSave={updateFormTitle} />
+          )}
           <button
             className="fq-editor-button fq-panel-toggle"
             type="button"
@@ -798,6 +812,48 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
       </dialog>
       {previewSchema && <FormPreview schema={previewSchema} onClose={closePreview} />}
     </section>
+  );
+}
+
+function FormTitleEditor({ title, onSave }: { title: string; onSave: (title: string) => void }) {
+  const headingId = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  function open() {
+    if (!dialog.current || !input.current) return;
+    input.current.value = title;
+    dialog.current.showModal();
+    input.current.select();
+  }
+
+  function save() {
+    if (!input.current) return;
+    onSave(input.current.value.trim());
+    dialog.current?.close();
+  }
+
+  return (
+    <>
+      <button className="fq-editor-button" type="button" aria-haspopup="dialog" onClick={open}>Modifier le titre</button>
+      <dialog className="fq-delete-dialog" ref={dialog} aria-labelledby={headingId}>
+        <div className="fq-editor-fields">
+          <h2 id={headingId}>Modifier le titre</h2>
+          <label>
+            Titre du formulaire
+            <input ref={input} onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              save();
+            }} />
+          </label>
+          <div className="fq-editor-actions">
+            <button className="fq-editor-button" type="button" onClick={() => dialog.current?.close()}>Annuler</button>
+            <button className="fq-editor-button fq-editor-primary" type="button" onClick={save}>Appliquer</button>
+          </div>
+        </div>
+      </dialog>
+    </>
   );
 }
 

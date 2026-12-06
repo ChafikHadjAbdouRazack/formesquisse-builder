@@ -60,6 +60,15 @@ La règle est enregistrée dans la propriété SurveyJS `visibleIf`. Le choix ut
 
 Sur petit écran, ouvrez **Palette** pour ajouter des questions et **Propriétés** pour modifier la page ou la question sélectionnée. Depuis un panneau, utilisez **Fermer** ou **Échap** pour rendre le focus au bouton d’ouverture. **Ajouter une page** ouvre directement les propriétés de la nouvelle page.
 
+## Rejouer le parcours « Demande de devis »
+
+1. Ouvrez la démo dans une session avec un brouillon vide. Activez **Modifier le titre**, saisissez « Demande de devis » et cliquez sur **Appliquer**. Dans **Titre de la page**, saisissez « Coordonnées ».
+2. Ajoutez **Texte** avec le libellé « Nom complet » et cochez **Réponse obligatoire**. Ajoutez **Choix unique** avec le libellé « Statut » et les options « Particulier » et « Entreprise ». Ajoutez aussi **Texte long** avec le libellé « Décrivez votre projet ».
+3. Ajoutez une page « Projet », revenez sur « Coordonnées » et sélectionnez « Décrivez votre projet ». Au clavier, choisissez « Projet » dans **Page de destination**, puis activez **Déplacer**. Activez **Annuler**, puis **Rétablir**, et vérifiez à chaque étape la page active et la sélection.
+4. Sur « Projet », ajoutez **Texte** avec le libellé « Précisez votre activité ». Choisissez **Statut · Coordonnées**, **est égal à** et **Entreprise** dans **Condition d’affichage**, puis cliquez sur **Appliquer la condition**.
+5. Ouvrez **Aperçu → Mobile**. **Suivant** doit bloquer la navigation tant que « Nom complet » est vide. Après avoir renseigné le nom, testez « Particulier » puis « Entreprise ». La question sur l’activité doit apparaître pour « Entreprise ». Réinitialisez les réponses et revenez à l’éditeur pour retrouver la question sélectionnée.
+6. Choisissez **Exporter le JSON**. Dans une nouvelle session de navigateur, utilisez **Importer le JSON** puis **Remplacer le brouillon**. Vérifiez le titre, les deux pages et l’ordre des questions. Rejouez la validation et les deux branches de la condition.
+
 ## Importer et exporter un formulaire JSON
 
 1. Cliquez sur **Importer le JSON** et choisissez [le formulaire avec réglages supplémentaires](docs/exemples/proprietes-supplementaires.json). Le dialogue indique deux pages, quatre questions ou blocs, dont un en lecture seule. Cliquez sur **Annuler** pour revenir au brouillon, ou choisissez **Remplacer le brouillon** pour ouvrir le formulaire importé.
@@ -93,20 +102,41 @@ Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l
 ```sh
 npm run check
 npm run build
-node --test packages/builder/test/*.test.mjs
-npm run preview
+npm test
+npm run test:package
+npx playwright install chromium
+npm run test:e2e
 ```
 
-La première commande vérifie les types du paquet et de la démo. La compilation génère le JavaScript et les déclarations TypeScript dans `packages/builder/dist/`, puis utilise ce paquet compilé pour produire la démo dans `apps/demo/dist/`. Le fichier `apps/demo/dist/licenses.md` rassemble les licences des dépendances distribuées avec la démo. Les tests vérifient l’historique, les expressions avec le moteur SurveyJS et la conservation du JSON à l’import et à l’export. La dernière commande sert la démo compilée à l’adresse affichée par Vite. GitHub Actions exécute ces contrôles après l’installation des dépendances sur chaque PR vers `main`.
+La compilation génère le JavaScript et les déclarations TypeScript dans `packages/builder/dist/`, puis produit la démo dans `apps/demo/dist/`. Vitest vérifie l’historique, les expressions avec le moteur SurveyJS et la conservation du JSON. `npm run test:package` crée l’archive dans `dist/npm/`, l’installe dans une copie de l’exemple React située hors du dépôt et compile cette application. Playwright utilise Chromium pour tester l’aller-retour JSON, le clavier, l’aperçu mobile et l’intégration du paquet.
+
+Le job **Installation, types et compilation** exécute ces contrôles à chaque PR vers `main`. Une exécution réussie fournit les artefacts `paquet-npm` et `sites-compiles`. Le second contient la démo et l’exemple React compilés, avec leurs fichiers `licenses.md`. Pour tester la démo locale seule, lancez `npm run preview` et ouvrez l’adresse affichée.
 
 ## Structure
 
 - `packages/builder` exporte le composant React `FormesquisseBuilder`.
 - `apps/demo` fournit le schéma de démonstration dans `src/contact-survey.json` et importe le composant via le workspace npm.
+- `examples/react` montre l’intégration dans un projet autonome et la sauvegarde pilotée par l’application hôte.
 
 ## Intégration React
 
-Importez `formesquisse-builder/editor.css` et montez `<FormesquisseBuilder />` pour ouvrir un brouillon vide.
+Après `npm run build` et `npm run test:package`, essayez l’archive dans un projet React indépendant. Exécutez ces commandes depuis la racine du dépôt avec Node.js 24.
+
+```sh
+archive="$PWD/dist/npm/formesquisse-builder-0.1.0.tgz"
+exemple="$(mktemp -d)"
+cp -R examples/react/. "$exemple/"
+cd "$exemple"
+npm install "$archive"
+npm run build
+npm run dev
+```
+
+Ouvrez l’adresse affichée par Vite. Ajoutez une question, vérifiez **Brouillon enregistré**, puis rechargez la page pour retrouver la question. Vous pouvez aussi télécharger l’archive `paquet-npm` depuis GitHub Actions et installer son `.tgz` dans une application React existante. Après publication sur le registre, utilisez `npm install formesquisse-builder@0.1.0`.
+
+### API
+
+Importez `formesquisse-builder/editor.css` et montez `<FormesquisseBuilder />` pour ouvrir un brouillon vide. Le paquet exporte aussi les types `FormesquisseBuilderProps`, `FormesquisseDocument` et `FormesquisseSaveStatus`.
 
 Pour intégrer la sauvegarde, fournissez le document SurveyJS courant dans `document`. Le composant appelle `onChange` après les modifications, les imports confirmés et les actions **Annuler** ou **Rétablir**. Reportez le document reçu dans l’état React de l’application, puis reliez-le à sa sauvegarde. Fournir un document différent du brouillon courant démarre un nouvel historique. `parseFormesquisseDocument(texte)` vérifie la structure d’un document reçu sous forme de texte JSON.
 
@@ -137,5 +167,24 @@ export function Apercu() {
   return <FormesquisseBuilder schema={schema} />;
 }
 ```
+
+### Compatibilité
+
+- Le paquet ESM déclare `react` et `react-dom` en `peerDependencies` avec la plage `^19.0.0`. Le projet d’exemple est compilé avec Node.js 24, TypeScript et Vite. Les tests en navigateur utilisent Chromium. Dans une application avec rendu serveur, montez le composant côté client.
+- L’éditeur prend en charge le texte court, le texte long, le nombre, la date, le choix unique, le choix multiple et la liste déroulante. Les autres types et certains réglages importés sont conservés en lecture seule. Le réglage visuel crée des conditions d’affichage simples. Le document d’échange reste le JSON SurveyJS.
+- La démo conserve le brouillon dans le navigateur. Dans votre application, reliez `onChange` à votre propre stockage. Les modifications en attente peuvent rester dans l’état React pendant que l’application affiche `saving` ou propose `onRetry`.
+
+## Publication
+
+Après fusion et accord de publication, prenez les artefacts de la CI réussie sur `main`. Décompressez `paquet-npm`, puis contrôlez et publiez l’archive depuis ce dossier avec un compte npm autorisé. [Documentation npm publish](https://docs.npmjs.com/cli/v11/commands/npm-publish/)
+
+```sh
+npm publish ./formesquisse-builder-0.1.0.tgz --access public --dry-run
+npm login --registry=https://registry.npmjs.org/
+npm publish ./formesquisse-builder-0.1.0.tgz --access public
+npm view formesquisse-builder@0.1.0 version
+```
+
+Pour la démo, choisissez **Settings → Pages → Build and deployment → Source → GitHub Actions**. Dans **Actions → CI → Run workflow**, sélectionnez `main` et cochez **Déployer la démo sur GitHub Pages depuis main**. Le job de déploiement fournit l’URL à ouvrir dans une session privée pour vérifier l’accès public. Sur un dépôt privé, GitHub Pages exige une offre compatible. Vous pouvez aussi servir le dossier `formesquisse-builder` de `sites-compiles` sur un hébergement statique public. [Documentation GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
 Le projet est distribué sous [licence MIT](LICENSE).

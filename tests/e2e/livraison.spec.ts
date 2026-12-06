@@ -1,0 +1,184 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
+
+const demo = 'formesquisse-builder/';
+
+async function addQuestion(page: Page, type: string, label: string) {
+  await page.getByRole('complementary', { name: 'Types de questions' }).getByText(type, { exact: true }).click();
+  await page.getByLabel('Libellé', { exact: true }).fill(label);
+}
+
+async function exportForm(page: Page, testInfo: TestInfo) {
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exporter le JSON' }).click();
+  const download = await downloading;
+  const path = testInfo.outputPath(download.suggestedFilename());
+  await download.saveAs(path);
+  return { path, definition: JSON.parse(await readFile(path, 'utf8')) };
+}
+
+async function confirmImport(page: Page, path: string) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Importer le JSON' }).click();
+  await (await chooser).setFiles(path);
+  const confirmation = page.getByRole('dialog', { name: 'Remplacer le brouillon par ce formulaire ?' });
+  await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
+}
+
+async function verifyMobilePreview(page: Page) {
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const mobile = preview.getByRole('button', { name: 'Mobile' });
+  await mobile.click();
+  await expect(mobile).toHaveAttribute('aria-pressed', 'true');
+  await expect(preview.locator('.fq-preview-form')).toHaveCSS('max-width', '390px');
+
+  const next = preview.getByRole('button', { name: 'Suivant' });
+  const name = preview.getByRole('textbox', { name: /Nom complet/ });
+  await next.click();
+  await expect(preview.getByText('La réponse à cette question est obligatoire.')).toBeVisible();
+  await name.fill('Amina Dossou');
+
+  const activity = preview.getByRole('textbox', { name: /Précisez votre activité/ });
+  const description = preview.getByRole('textbox', { name: /Décrivez votre projet/ });
+  await preview.getByText('Particulier', { exact: true }).click();
+  await next.click();
+  await expect(description).toBeVisible();
+  await expect(activity).toBeHidden();
+
+  await preview.getByRole('button', { name: 'Précédent' }).click();
+  await preview.getByText('Entreprise', { exact: true }).click();
+  await next.click();
+  await expect(activity).toBeVisible();
+
+  await preview.getByRole('button', { name: 'Réinitialiser les réponses' }).click();
+  await expect(name).toHaveValue('');
+  await expect(mobile).toHaveAttribute('aria-pressed', 'true');
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+}
+
+test('construit Demande de devis et rejoue le parcours après réimport', async ({ page, browser }, testInfo) => {
+  await page.goto(demo);
+  await page.getByRole('button', { name: 'Modifier le titre' }).click();
+  const title = page.getByRole('dialog', { name: 'Modifier le titre' }).getByLabel('Titre du formulaire');
+  await title.fill('Demande de devis');
+  await title.press('Enter');
+  const heading = page.getByRole('heading', { level: 1 });
+  const history = page.getByRole('group', { name: 'Historique' });
+  await expect(heading).toHaveText('Demande de devis');
+  await history.getByRole('button', { name: 'Annuler' }).press('Enter');
+  await expect(heading).toHaveText('Éditeur de formulaires');
+  await history.getByRole('button', { name: 'Rétablir' }).press('Enter');
+  await expect(heading).toHaveText('Demande de devis');
+
+  await page.getByLabel('Titre de la page').fill('Coordonnées');
+  await addQuestion(page, 'Texte', 'Nom complet');
+  await page.getByLabel('Réponse obligatoire').check();
+  await addQuestion(page, 'Choix unique', 'Statut');
+  await page.getByLabel('Option 1', { exact: true }).fill('Particulier');
+  await page.getByLabel('Option 2', { exact: true }).fill('Entreprise');
+  await addQuestion(page, 'Texte long', 'Décrivez votre projet');
+
+  const pages = page.getByRole('navigation', { name: 'Pages du formulaire' });
+  await pages.getByRole('button', { name: 'Ajouter une page' }).click();
+  await page.getByLabel('Titre de la page').fill('Projet');
+  await pages.getByRole('button', { name: 'Coordonnées' }).click();
+  const projectQuestion = page.getByRole('button', { name: 'Décrivez votre projet', exact: true });
+  await projectQuestion.click();
+  const destination = page.getByRole('combobox', { name: 'Page de destination' });
+  await destination.press('p');
+  await destination.press('Tab');
+  const move = page.getByRole('button', { name: 'Déplacer', exact: true });
+  await expect(move).toBeFocused();
+  await page.keyboard.press('Enter');
+  const projectPage = pages.getByRole('button', { name: 'Projet' });
+  await expect(projectPage).toHaveAttribute('aria-current', 'page');
+  await expect(projectQuestion).toBeFocused();
+
+  await history.getByRole('button', { name: 'Annuler' }).press('Enter');
+  await expect(pages.getByRole('button', { name: 'Coordonnées' })).toHaveAttribute('aria-current', 'page');
+  await expect(projectQuestion).toHaveAttribute('aria-pressed', 'true');
+  await history.getByRole('button', { name: 'Rétablir' }).press('Enter');
+  await expect(projectPage).toHaveAttribute('aria-current', 'page');
+  await expect(projectQuestion).toHaveAttribute('aria-pressed', 'true');
+
+  await addQuestion(page, 'Texte', 'Précisez votre activité');
+  await page.getByRole('combobox', { name: 'Question source' }).selectOption({ label: 'Statut · Coordonnées' });
+  await page.getByRole('combobox', { name: 'Opérateur' }).selectOption({ label: 'est égal à' });
+  await page.getByRole('combobox', { name: 'Valeur', exact: true }).selectOption({ label: 'Entreprise' });
+  await page.getByRole('button', { name: 'Appliquer la condition' }).click();
+  await verifyMobilePreview(page);
+  await expect(page.getByRole('button', { name: 'Précisez votre activité', exact: true })).toBeFocused();
+
+  await expect(page.getByText('Brouillon enregistré', { exact: true })).toBeVisible();
+  await page.reload();
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition).toMatchObject({
+    title: 'Demande de devis',
+    pages: [
+      { title: 'Coordonnées', elements: [
+        { title: 'Nom complet', isRequired: true },
+        { title: 'Statut', choices: [{ text: 'Particulier' }, { text: 'Entreprise' }] },
+      ] },
+      { title: 'Projet', elements: [{ title: 'Décrivez votre projet' }, { title: 'Précisez votre activité' }] },
+    ],
+  });
+  const status = definition.pages[0].elements[1];
+  expect(definition.pages[1].elements[1].visibleIf).toBe(`{${status.name}} = '${status.choices[1].value}'`);
+
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await expect(imported.getByRole('heading', { name: 'Éditeur de formulaires', level: 1 })).toBeVisible();
+    await confirmImport(imported, path);
+    await expect(imported.getByRole('heading', { name: 'Demande de devis', level: 1 })).toBeVisible();
+    await verifyMobilePreview(imported);
+    expect((await exportForm(imported, testInfo)).definition).toEqual(definition);
+  } finally {
+    await imported.close();
+  }
+});
+
+test('conserve les réglages importés et le brouillon après un import invalide', async ({ page }, testInfo) => {
+  await page.goto(demo);
+  const fixture = 'docs/exemples/proprietes-supplementaires.json';
+  const expected = JSON.parse(await readFile(fixture, 'utf8'));
+  await confirmImport(page, fixture);
+  await page.getByRole('button', { name: /Nom complet, obligatoire/ }).click();
+  await page.getByLabel('Libellé', { exact: true }).fill('Votre nom complet');
+  expected.pages[0].elements[0].title = 'Votre nom complet';
+
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Importer le JSON' }).click();
+  await (await chooser).setFiles({ name: 'invalide.json', mimeType: 'application/json', buffer: Buffer.from('{') });
+  await expect(page.getByRole('alert')).toContainText('Le brouillon en cours est intact.');
+  expect((await exportForm(page, testInfo)).definition).toEqual(expected);
+});
+
+test('intègre le paquet et les styles dans un projet React indépendant', async ({ page }) => {
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    let failFirstWrite = true;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'exemple-react.formulaire' && failFirstWrite) {
+        failFirstWrite = false;
+        throw new DOMException('Stockage indisponible', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    };
+  });
+
+  await page.goto('exemple-react/');
+  await expect(page.locator('.fq-editor-layout')).toHaveCSS('display', 'grid');
+  await page.getByRole('complementary', { name: 'Types de questions' }).getByText('Texte', { exact: true }).click();
+  await expect(page.getByText('Échec de l’enregistrement du brouillon.')).toBeVisible();
+  await page.getByRole('button', { name: 'Réessayer' }).click();
+  await expect(page.getByText('Brouillon enregistré')).toBeVisible();
+  await page.getByLabel('Libellé', { exact: true }).fill('Nom dans l’application hôte');
+  const question = page.getByRole('button', { name: 'Nom dans l’application hôte', exact: true });
+  await expect(question).toBeVisible();
+  await page.reload();
+  await expect(question).toBeVisible();
+  await expect(page.getByText('Brouillon enregistré')).toBeVisible();
+});
