@@ -1,7 +1,7 @@
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, ReactNode, RefObject } from 'react';
+import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { ConditionSettings } from './condition-settings.js';
 import type { ConditionSource } from './condition-settings.js';
 import { createDraftHistory, recordDraftChange, restoreDraft } from './draft-history.js';
@@ -22,9 +22,15 @@ import {
 } from './survey-document.js';
 import type { Page, QuestionEntry, SurveyDraft } from './survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions } from './survey-expressions.js';
+import { SurveyJsonEditor } from './survey-json-editor.js';
 
 type AffectedConditions = ReturnType<typeof getAffectedConditions>;
 type SidePanelName = 'palette' | 'properties';
+const editorTabs = [
+  { name: 'designer', label: 'Concepteur' },
+  { name: 'json', label: 'JSON' },
+] as const;
+type EditorTab = (typeof editorTabs)[number]['name'];
 
 export type FormesquisseSaveStatus =
   | { state: 'saving' | 'saved' }
@@ -113,6 +119,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   const reportedDocument = useRef(currentDocument);
   const [fieldsVersion, setFieldsVersion] = useState(0);
   const [announcement, setAnnouncement] = useState('');
+  const [activeTab, setActiveTab] = useState<EditorTab>('designer');
   const [pendingChange, setPendingChange] = useState<PendingChange>();
   const [openPanel, setOpenPanel] = useState<SidePanelName>();
   const [previewSchema, setPreviewSchema] = useState<object>();
@@ -197,8 +204,53 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   }
 
   function closePreview() {
-    pendingFocus.current = selectedQuestion ? 'question' : 'preview';
+    pendingFocus.current = activeTab === 'designer' && selectedQuestion ? 'question' : 'preview';
     setPreviewSchema(undefined);
+  }
+
+  function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+    let nextTab: EditorTab;
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowRight':
+        nextTab = activeTab === 'designer' ? 'json' : 'designer';
+        break;
+      case 'Home':
+        nextTab = 'designer';
+        break;
+      case 'End':
+        nextTab = 'json';
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    setActiveTab(nextTab);
+    event.currentTarget.querySelector<HTMLButtonElement>(`[aria-controls="${headingId}-${nextTab}"]`)?.focus();
+  }
+
+  function replaceDraft(next: SurveyDraft, nextSelection: EditorSelection) {
+    const elementCount = next.pages.reduce((count, current) => count + current.elements.length, 0);
+    nextPageNumber.current = Math.max(nextPageNumber.current, next.pages.length + 1);
+    nextQuestionNumber.current = Math.max(nextQuestionNumber.current, elementCount + 1);
+    setHistory((previous) => recordDraftChange(previous, next, nextSelection));
+    setFieldsVersion((previous) => previous + 1);
+  }
+
+  function applyJson(next: SurveyDraft) {
+    const selectedName = selectedDefinition?.name;
+    const pageName = page.properties.name;
+    const pageWithQuestion = selectedName && next.pages.find(({ elements }) => (
+      elements.some(({ definition }) => definition.name === selectedName)
+    ));
+    const matchingPage = typeof pageName === 'string' && next.pages.find(({ properties }) => properties.name === pageName);
+    const nextPage = pageWithQuestion || matchingPage || next.pages[pages.indexOf(page)] || next.pages[0];
+    const questionId = selectedName ? nextPage.elements.find(({ definition }) => definition.name === selectedName)?.id : undefined;
+
+    replaceDraft(next, { pageId: nextPage.id, questionId });
+    setJsonFeedback({ message: 'JSON appliqué au brouillon.' });
   }
 
   async function importJson(event: ChangeEvent<HTMLInputElement>) {
@@ -223,9 +275,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
         label: 'Remplacer le brouillon',
         destructive: true,
         confirm: () => {
-          nextPageNumber.current = Math.max(nextPageNumber.current, counts.pages + 1);
-          nextQuestionNumber.current = Math.max(nextQuestionNumber.current, counts.elements + 1);
-          setHistory((previous) => recordDraftChange(previous, imported, { pageId: imported.pages[0].id }));
+          replaceDraft(imported, { pageId: imported.pages[0].id });
           setOpenPanel(undefined);
           setJsonFeedback({ message: `Formulaire importé depuis « ${file.name} ».` });
         },
@@ -239,7 +289,7 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
   }
 
   function exportJson() {
-    const content = `${JSON.stringify(toSurveySchema(draft), null, 2)}\n`;
+    const content = `${JSON.stringify(currentDocument, null, 2)}\n`;
     const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -535,29 +585,33 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           {saveStatus && <SaveStatus status={saveStatus} />}
         </div>
         <div className="fq-editor-actions">
-          {isEditableText(draft.properties.title) && (
-            <FormTitleEditor title={formTitle} onSave={updateFormTitle} />
+          {activeTab === 'designer' && (
+            <>
+              {isEditableText(draft.properties.title) && (
+                <FormTitleEditor title={formTitle} onSave={updateFormTitle} />
+              )}
+              <button
+                className="fq-editor-button fq-panel-toggle"
+                type="button"
+                ref={paletteToggle}
+                aria-controls={paletteId}
+                aria-expanded={openPanel === 'palette'}
+                onClick={() => togglePanel('palette')}
+              >
+                Palette
+              </button>
+              <button
+                className="fq-editor-button fq-panel-toggle"
+                type="button"
+                ref={propertiesToggle}
+                aria-controls={propertiesId}
+                aria-expanded={openPanel === 'properties'}
+                onClick={() => togglePanel('properties')}
+              >
+                Propriétés
+              </button>
+            </>
           )}
-          <button
-            className="fq-editor-button fq-panel-toggle"
-            type="button"
-            ref={paletteToggle}
-            aria-controls={paletteId}
-            aria-expanded={openPanel === 'palette'}
-            onClick={() => togglePanel('palette')}
-          >
-            Palette
-          </button>
-          <button
-            className="fq-editor-button fq-panel-toggle"
-            type="button"
-            ref={propertiesToggle}
-            aria-controls={propertiesId}
-            aria-expanded={openPanel === 'properties'}
-            onClick={() => togglePanel('properties')}
-          >
-            Propriétés
-          </button>
           <div className="fq-editor-actions" role="group" aria-label="Historique">
             <button className="fq-editor-button" type="button" aria-disabled={!history.undo.length} onClick={() => changeHistory('undo')}>
               Annuler
@@ -587,7 +641,31 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
           {jsonFeedback.message}
         </p>
       )}
-      <div className="fq-editor-layout">
+      <div className="fq-editor-tabs" role="tablist" aria-label="Vues de l’éditeur" onKeyDown={navigateTabs}>
+        {editorTabs.map(({ name, label }) => (
+          <button
+            className="fq-editor-tab"
+            key={name}
+            id={`${headingId}-${name}-tab`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === name}
+            aria-controls={`${headingId}-${name}`}
+            tabIndex={activeTab === name ? 0 : -1}
+            onClick={() => setActiveTab(name)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        className="fq-editor-layout"
+        id={`${headingId}-designer`}
+        role="tabpanel"
+        aria-labelledby={`${headingId}-designer-tab`}
+        tabIndex={0}
+        hidden={activeTab !== 'designer'}
+      >
         <SidePanel
           id={paletteId}
           title="Types de questions"
@@ -754,6 +832,9 @@ function DraftEditor({ initialDraft, onChange, saveStatus }: Omit<QuestionEditor
             </div>
           )}
         </SidePanel>
+      </div>
+      <div id={`${headingId}-json`} role="tabpanel" aria-labelledby={`${headingId}-json-tab`} tabIndex={0} hidden={activeTab !== 'json'}>
+        <SurveyJsonEditor document={currentDocument} onApply={applyJson} />
       </div>
 
       <p className="fq-editor-status" role="status">{announcement}</p>

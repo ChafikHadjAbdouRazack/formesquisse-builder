@@ -103,6 +103,22 @@ async function verifyWorkshopPreview(page: Page, contactLabel: string) {
   await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
 }
 
+async function verifyCallbackPreview(page: Page) {
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const telephone = preview.getByRole('textbox', { name: 'Numéro de téléphone' });
+  const byTelephone = preview.getByRole('radio', { name: 'Par téléphone' });
+  const byEmail = preview.getByRole('radio', { name: 'Par courriel' });
+  await expect(telephone).toBeHidden();
+  await byTelephone.press('Space');
+  await expect(byTelephone).toBeChecked();
+  await expect(telephone).toBeVisible();
+  await byEmail.press('Space');
+  await expect(byEmail).toBeChecked();
+  await expect(telephone).toBeHidden();
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+}
+
 test('construit Demande de devis et rejoue le parcours après réimport', async ({ page, browser }, testInfo) => {
   await page.goto(demo);
   await page.getByRole('button', { name: 'Modifier le titre' }).click();
@@ -239,6 +255,69 @@ test('préserve le JSON avancé et son comportement après édition et réimport
   }
 });
 
+test('valide le JSON avant de l’appliquer et restaure le brouillon en une annulation', async ({ page, browser }, testInfo) => {
+  await page.goto(demo);
+  const designer = page.getByRole('tab', { name: 'Concepteur' });
+  const json = page.getByRole('tab', { name: 'JSON', exact: true });
+  const panel = page.getByRole('tabpanel', { name: 'JSON', exact: true });
+  const source = panel.getByRole('textbox', { name: 'Document SurveyJS' });
+  const apply = panel.getByRole('button', { name: 'Appliquer le JSON' });
+  const undo = page.getByRole('group', { name: 'Historique' }).getByRole('button', { name: 'Annuler' });
+  const redo = page.getByRole('group', { name: 'Historique' }).getByRole('button', { name: 'Rétablir' });
+
+  await designer.press('ArrowRight');
+  await expect(json).toBeFocused();
+  await expect(json).toHaveAttribute('aria-selected', 'true');
+  const initial = JSON.parse(await source.inputValue());
+  const syntaxError = '{\n  "pages": [],\n}';
+  await source.fill(syntaxError);
+  await expect(panel.getByRole('status')).toContainText('Erreur de syntaxe');
+  await expect(panel.getByRole('status')).toContainText('Ligne 3, colonne 1.');
+  await expect(source).toHaveAttribute('aria-invalid', 'true');
+  await expect(apply).toBeDisabled();
+  await expect(undo).toBeDisabled();
+
+  await json.press('ArrowLeft');
+  await expect(designer).toBeFocused();
+  await page.getByRole('textbox', { name: 'Titre de la page' }).fill('Coordonnées initiales');
+  await designer.press('End');
+  await expect(source).toHaveValue(syntaxError);
+  await expect(panel.getByText(/Le brouillon a changé pendant la saisie/)).toBeVisible();
+  await source.fill('{"pages":[]}');
+  await expect(panel.getByText(/La liste « pages » doit contenir au moins une page/)).toBeVisible();
+  await expect(apply).toBeDisabled();
+
+  await panel.getByRole('button', { name: 'Recharger depuis le brouillon' }).click();
+  initial.pages[0].title = 'Coordonnées initiales';
+  expect(JSON.parse(await source.inputValue())).toEqual(initial);
+
+  const text = await readFile('docs/exemples/demande-de-rappel.json', 'utf8');
+  await source.fill(text);
+  await expect(apply).toBeEnabled();
+  expect((await exportForm(page, testInfo)).definition).toEqual(initial);
+  await apply.click();
+  await expect(page.getByText('JSON appliqué au brouillon.')).toBeVisible();
+  await designer.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Demande de rappel');
+  await verifyCallbackPreview(page);
+
+  await undo.click();
+  await expect(page.getByRole('textbox', { name: 'Titre de la page' })).toHaveValue('Coordonnées initiales');
+  await redo.click();
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition).toEqual(JSON.parse(text));
+
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await confirmImport(imported, path);
+    await verifyCallbackPreview(imported);
+    expect((await exportForm(imported, testInfo)).definition).toEqual(definition);
+  } finally {
+    await imported.close();
+  }
+});
+
 test('intègre le paquet et les styles dans un projet React indépendant', async ({ page }) => {
   await page.addInitScript(() => {
     const setItem = Storage.prototype.setItem;
@@ -252,16 +331,32 @@ test('intègre le paquet et les styles dans un projet React indépendant', async
     };
   });
 
+  const saveError = page.getByText('Échec de l’enregistrement du brouillon.');
+  const retrySave = page.getByRole('button', { name: 'Réessayer' });
+  const saved = page.getByText('Brouillon enregistré');
   await page.goto('exemple-react/');
   await expect(page.locator('.fq-editor-layout')).toHaveCSS('display', 'grid');
   await page.getByRole('complementary', { name: 'Types de questions' }).getByText('Texte', { exact: true }).click();
-  await expect(page.getByText('Échec de l’enregistrement du brouillon.')).toBeVisible();
-  await page.getByRole('button', { name: 'Réessayer' }).click();
-  await expect(page.getByText('Brouillon enregistré')).toBeVisible();
+  await expect(saveError).toBeVisible();
+  await retrySave.click();
+  await expect(saved).toBeVisible();
   await page.getByLabel('Libellé', { exact: true }).fill('Nom dans l’application hôte');
   const question = page.getByRole('button', { name: 'Nom dans l’application hôte', exact: true });
   await expect(question).toBeVisible();
   await page.reload();
   await expect(question).toBeVisible();
-  await expect(page.getByText('Brouillon enregistré')).toBeVisible();
+  await expect(saved).toBeVisible();
+
+  await question.click();
+  await page.getByRole('tab', { name: 'JSON', exact: true }).click();
+  const source = page.getByRole('textbox', { name: 'Document SurveyJS' });
+  await source.fill((await source.inputValue()).replace('Nom dans l’application hôte', 'Nom modifié en JSON'));
+  await page.getByRole('button', { name: 'Appliquer le JSON' }).click();
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await expect(page.getByLabel('Libellé', { exact: true })).toHaveValue('Nom modifié en JSON');
+  await expect(saveError).toBeVisible();
+  await retrySave.click();
+  await expect(saved).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Nom modifié en JSON', exact: true })).toBeVisible();
 });

@@ -27,7 +27,11 @@ export const emptyDraft: SurveyDraft = {
   pages: [{ id: 1, properties: { name: 'page1', title: 'Page 1' }, elements: [], elementsKey: 'elements' }],
 };
 
-export class SurveyImportError extends Error {}
+export class SurveyImportError extends Error {
+  constructor(message: string, readonly kind: 'syntax' | 'structure' = 'structure') {
+    super(message);
+  }
+}
 
 export function getPageTitle({ properties, id }: Page) {
   return getSurveyText(properties.title).trim() || getSurveyText(properties.name) || `Page ${id}`;
@@ -92,16 +96,22 @@ export function parseSurveyDocument(text: string): SurveyDraft {
   let json: unknown;
   try {
     json = JSON.parse(text.replace(/^\uFEFF/, ''));
-  } catch {
-    throw new SurveyImportError('Le fichier contient un JSON invalide. Vérifiez sa syntaxe.');
+  } catch (error) {
+    const location = error instanceof SyntaxError
+      ? /\bline (\d+) column (\d+)(?:\)| of the JSON data)$/.exec(error.message)
+      : null;
+    const detail = location
+      ? `Ligne ${location[1]}, colonne ${location[2]}.`
+      : 'Vérifiez les guillemets, les virgules et la fermeture des objets ou des listes.';
+    throw new SurveyImportError(`JSON invalide. ${detail}`, 'syntax');
   }
 
-  if (!isSurveyObject(json)) throw new SurveyImportError('Le fichier doit contenir un objet JSON SurveyJS.');
+  if (!isSurveyObject(json)) throw new SurveyImportError('Le formulaire doit être un objet JSON SurveyJS.');
 
   const { pages, ...form } = json;
   const rootElements = getElementList(form, 'Le formulaire');
   if ((pages === undefined) === (rootElements.key === undefined)) {
-    throw new SurveyImportError('Le formulaire doit définir une liste « pages » ou une liste « elements » à la racine.');
+    throw new SurveyImportError('Le formulaire doit définir une liste « pages » ou une liste « elements » (alias « questions ») à la racine.');
   }
   if (pages !== undefined && (!Array.isArray(pages) || pages.length === 0)) {
     throw new SurveyImportError('La liste « pages » doit contenir au moins une page.');
