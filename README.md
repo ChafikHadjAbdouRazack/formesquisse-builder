@@ -172,6 +172,7 @@ export function Apercu() {
 
 - Le paquet ESM déclare `react` et `react-dom` en `peerDependencies` avec la plage `^19.0.0`. Le projet d’exemple est compilé avec Node.js 24, TypeScript et Vite. Les tests en navigateur utilisent Chromium. Dans une application avec rendu serveur, montez le composant côté client.
 - L’éditeur prend en charge le texte court, le texte long, le nombre, la date, le choix unique, le choix multiple et la liste déroulante. Les autres types et certains réglages importés sont conservés en lecture seule. Le réglage visuel crée des conditions d’affichage simples. Le document d’échange reste le JSON SurveyJS.
+- La grille de compatibilité détaille ce que le MVP permet d’éditer, préserve dans le JSON et affiche dans l’aperçu. Elle fournit les fichiers d’exemple et le parcours de validation. [Compatibilité JSON](docs/compatibilite-json.md)
 - La démo conserve le brouillon dans le navigateur. Dans votre application, reliez `onChange` à votre propre stockage. Les modifications en attente peuvent rester dans l’état React pendant que l’application affiche `saving` ou propose `onRetry`.
 
 ## Publication

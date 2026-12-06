@@ -1,0 +1,96 @@
+{
+  "title": "Inscription à un atelier",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "referenceExterne": { "version": 2, "service": "Ateliers" },
+  "calculatedValues": [
+    { "name": "montant", "expression": "iif({format} = 'groupe', {places} * 25, 25)" }
+  ],
+  "pages": [
+    {
+      "name": "inscription",
+      "title": "Inscription",
+      "elements": [
+        {
+          "type": "text",
+          "name": "contact",
+          "title": "Nom du contact",
+          "isRequired": true,
+          "placeholder": "Exemple Amina Dossou",
+          "validators": [
+            { "type": "text", "minLength": 2, "text": "Saisissez au moins deux caractères." }
+          ]
+        },
+        {
+          "type": "radiogroup",
+          "name": "format",
+          "title": "Type d’inscription",
+          "isRequired": true,
+          "choices": [
+            { "value": "individuel", "text": "Individuelle" },
+            { "value": "groupe", "text": "En groupe", "codeExterne": "GRP" }
+          ]
+        },
+        {
+          "type": "text",
+          "inputType": "number",
+          "name": "places",
+          "title": "Nombre de places",
+          "min": 1,
+          "max": 4,
+          "defaultValue": 1
+        }
+      ]
+    },
+    {
+      "name": "preferences",
+      "title": "Préférences",
+      "parametresExternes": { "section": "ateliers" },
+      "elements": [
+        {
+          "type": "matrix",
+          "name": "choix_ateliers",
+          "title": "Choix d’ateliers",
+          "columns": [
+            { "value": "oui", "text": "Intéressé" },
+            { "value": "non", "text": "Sans préférence" }
+          ],
+          "rows": [
+            { "value": "demo", "text": "Démonstration" },
+            { "value": "pratique", "text": "Exercice pratique" }
+          ]
+        },
+        {
+          "type": "paneldynamic",
+          "name": "participants",
+          "title": "Participants du groupe",
+          "visibleIf": "{format} = 'groupe' and {places} >= 3",
+          "panelCount": 1,
+          "minPanelCount": 1,
+          "maxPanelCount": 2,
+          "panelAddText": "Ajouter un participant",
+          "templateElements": [
+            {
+              "type": "text",
+              "name": "nom",
+              "title": { "default": "Participant name", "fr": "Nom du participant" },
+              "referenceExterne": { "champ": "participant" }
+            }
+          ]
+        },
+        {
+          "type": "panel",
+          "name": "recapitulatif",
+          "title": "Récapitulatif",
+          "elements": [
+            {
+              "type": "html",
+              "name": "total",
+              "html": "<p>Montant estimé de {montant} €</p>"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
