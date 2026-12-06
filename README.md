@@ -449,13 +449,45 @@ Après fusion, choisissez **Settings → Pages → Build and deployment → Sour
 
 ## Publication
 
-Après fusion et accord de publication, prenez les artefacts de la CI réussie sur `main`. Décompressez `paquet-npm`, puis contrôlez et publiez l’archive depuis ce dossier avec un compte npm autorisé. [Documentation npm publish](https://docs.npmjs.com/cli/v11/commands/npm-publish/)
+Le manifeste npm identifie le paquet React `formesquisse-builder@0.1.0` sous licence MIT. Pour valider une PR, installez l’archive **paquet-npm** de sa CI dans une application React propre et rejouez les parcours de référence. [Validation de l’archive](docs/validation-livraison.md)
+
+Après fusion et accord de publication, créez le tag correspondant à la version du manifeste sur le commit de `main` validé par la CI. Pour `0.1.0`, si ce commit est la tête de `main`, utilisez les commandes suivantes.
 
 ```sh
-npm publish ./formesquisse-builder-0.1.0.tgz --access public --dry-run
-npm login --registry=https://registry.npmjs.org/
-npm publish ./formesquisse-builder-0.1.0.tgz --access public
-npm view formesquisse-builder@0.1.0 version
+git fetch origin main
+git tag -a v0.1.0 origin/main -m "formesquisse-builder 0.1.0"
+git push origin refs/tags/v0.1.0
+gh workflow run publication-npm.yml --ref v0.1.0 -f publier=false
 ```
+
+Le workflow **Publication npm** vérifie le tag, compile le projet, crée l’archive, l’installe dans l’exemple React propre et exécute les tests Chromium. Le résumé contient le tag, le commit, le nom, la version et le SHA-256 de l’archive. Avec `publier=false`, récupérez le `.tgz` dans l’artefact de l’exécution réussie, nommé **paquet-npm-1** au premier essai. [Déclenchement manuel d’un workflow](https://cli.github.com/manual/gh_workflow_run)
+
+### Première publication
+
+Pour un nouveau paquet, les réglages de publication de confiance deviennent disponibles après sa première publication. Une fois la release approuvée, comparez le SHA-256 du `.tgz` au résumé du workflow du tag. Publiez ensuite cette archive avec un compte npm autorisé et validez la demande d’authentification à deux facteurs.
+
+```sh
+npm login --registry=https://registry.npmjs.org/
+npm publish ./formesquisse-builder-0.1.0.tgz --registry=https://registry.npmjs.org/ --access public
+```
+
+### Versions suivantes
+
+Dans **npmjs.com → formesquisse-builder → Settings → Trusted publishing**, ajoutez **GitHub Actions**. Renseignez `ChafikHadjAbdouRazack` comme propriétaire, `formesquisse-builder` comme dépôt et `publication-npm.yml` comme fichier de workflow. Laissez le champ d’environnement vide et activez **Allow npm publish**. Utilisez cette configuration pour la prochaine publication dans les deux jours suivant sa création. [Publication de confiance npm](https://docs.npmjs.com/trusted-publishers/)
+
+Pour chaque version stable validée, lancez le même workflow sur son tag avec `-f publier=true`. GitHub Actions transmet l’archive testée au job de publication, qui s’authentifie auprès de npm par OIDC.
+
+### Vérification dans le registre
+
+Ouvrez [la page npm de la version publiée](https://www.npmjs.com/package/formesquisse-builder/v/0.1.0) et vérifiez la version exacte. Dans une nouvelle copie de `examples/react`, installez cette version depuis le registre et compilez l’application.
+
+```sh
+npm view formesquisse-builder@0.1.0 version --registry=https://registry.npmjs.org/
+npm install --save-exact formesquisse-builder@0.1.0 --registry=https://registry.npmjs.org/
+npm run build
+npm exec -- vite preview
+```
+
+Ouvrez l’application compilée et rejouez les parcours **Demande de devis** et **Inscription à un atelier**. Vérifiez les styles, les conditions et le formulaire après export et réimport. Reportez l’URL npm et les résultats dans la PR de livraison. [Parcours de référence](docs/validation-livraison.md)
 
 Le projet est distribué sous [licence MIT](LICENSE).
