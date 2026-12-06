@@ -1,98 +1,10 @@
-import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useId, useRef, useState } from 'react';
-import type { Ref } from 'react';
 import { canReferenceName } from './question-conditions.js';
 import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
 import {
-  getChoiceText, getChoiceValue, getPreservedQuestionProperties, getQuestionTitle, getSurveyText, isChoiceQuestion,
-  isEditableQuestion, isEditableText, isRangeQuestion,
+  getPreservedQuestionProperties, getSurveyText, isChoiceQuestion, isEditableText, isRangeQuestion,
 } from './question-types.js';
-import type { Choice, Question, SurveyElement } from './question-types.js';
-import { QuestionPreview } from './survey-view.js';
-
-export function QuestionRow({ id, index, question, selected, previewQuestions, buttonRef, onSelect }: {
-  id: number;
-  index: number;
-  question: SurveyElement;
-  selected: boolean;
-  previewQuestions?: SurveyElement[];
-  buttonRef?: Ref<HTMLButtonElement>;
-  onSelect: () => void;
-}) {
-  const drag = useDraggable({ id, data: { index } });
-  const drop = useDroppable({ id });
-  const sourceIndex = drop.active?.data.current?.index;
-  const dropPosition = drop.isOver && typeof sourceIndex === 'number' && sourceIndex !== index
-    ? (sourceIndex < index ? 'after' : 'before')
-    : undefined;
-  const title = getQuestionTitle(question);
-  const editable = isEditableQuestion(question);
-  const description = getSurveyText(question.description);
-
-  return (
-    <li className="fq-question-slot" ref={drop.setNodeRef} data-drop-position={dropPosition}>
-      <div
-        className="fq-question-row"
-        ref={drag.setNodeRef}
-        data-dragging={drag.isDragging || undefined}
-        style={drag.transform ? {
-          transform: `translate3d(${drag.transform.x}px, ${drag.transform.y}px, 0)`,
-        } : undefined}
-      >
-        <span
-          className="fq-drag-handle"
-          title="Glisser pour déplacer la question"
-          aria-hidden="true"
-          ref={drag.setActivatorNodeRef}
-          {...drag.listeners}
-        />
-        <button
-          className="fq-question-card"
-          type="button"
-          ref={buttonRef}
-          aria-label={!editable ? `${title}, élément en lecture seule` : question.isRequired ? `${title}, obligatoire` : title}
-          aria-pressed={selected}
-          onClick={onSelect}
-        >
-          <span className="fq-question-title">
-            {title}
-            {question.isRequired === true && <span className="fq-required" aria-hidden="true"> *</span>}
-          </span>
-          {description && <span className="fq-editor-hint">{description}</span>}
-          {editable ? <QuestionSummary question={question} /> : (
-            <span className="fq-editor-hint">
-              {question.name && question.name !== title && `${question.name} · `}{question.type} · Lecture seule
-            </span>
-          )}
-        </button>
-      </div>
-      {previewQuestions && <QuestionPreview questions={previewQuestions} />}
-    </li>
-  );
-}
-
-function QuestionSummary({ question }: { question: Question }) {
-  if (question.type === 'radiogroup' || question.type === 'checkbox') {
-    return (
-      <span className="fq-question-options" data-type={question.type} aria-hidden="true">
-        {question.choices?.map((choice) => (
-          <span className="fq-question-option" key={String(getChoiceValue(choice))}>{getChoiceText(choice)}</span>
-        ))}
-      </span>
-    );
-  }
-
-  const type = question.type === 'text' ? question.inputType ?? 'text' : question.type;
-  const placeholders = {
-    text: 'Votre réponse',
-    comment: 'Votre réponse sur plusieurs lignes',
-    number: 'Saisir un nombre',
-    date: 'Choisir une date',
-    dropdown: 'Choisir une option',
-  };
-
-  return <span className="fq-question-input" data-type={type} aria-hidden="true">{placeholders[type]}</span>;
-}
+import type { Choice, Question } from './question-types.js';
 
 export function QuestionProperties({
   question, isNameUsed, requiresRenameConfirmation, onChange, onRename, onAddChoice, onRemoveChoice,

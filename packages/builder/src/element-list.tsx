@@ -1,0 +1,133 @@
+import { useDraggable, useDroppable } from '@dnd-kit/core';
+import type { Ref } from 'react';
+import { getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isEditableQuestion } from './question-types.js';
+import type { Question, SurveyElement } from './question-types.js';
+import { isPanel } from './survey-document.js';
+import type { Container, ElementEntry, PanelEntry } from './survey-document.js';
+import { getContainerId, getElementRows } from './survey-layout.js';
+import { QuestionPreview } from './survey-view.js';
+
+interface ElementListSelection {
+  selectedId?: number;
+  previewQuestions?: SurveyElement[];
+  selectedRef: Ref<HTMLButtonElement>;
+  onSelect: (id: number) => void;
+}
+
+export function ElementList({ container, selection }: { container: Container; selection: ElementListSelection }) {
+  let index = 0;
+  return (
+    <div className="fq-question-list" role="list">
+      {getElementRows(container.elements).map((row) => (
+        <div className="fq-element-line" key={row[0].id}>
+          {row.map((entry) => (
+            <ElementCard key={entry.id} entry={entry} index={index++} parentId={getContainerId(container)} selection={selection} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ElementCard({ entry, index, parentId, selection }: {
+  entry: ElementEntry;
+  index: number;
+  parentId: string;
+  selection: ElementListSelection;
+}) {
+  const { id, definition } = entry;
+  const drag = useDraggable({ id, data: { parentId, index } });
+  const drop = useDroppable({ id });
+  const origin = drop.active?.data.current;
+  const dropPosition = drop.isOver && drop.active?.id !== id
+    ? origin?.parentId === parentId && origin.index < index ? 'after' : 'before'
+    : undefined;
+  const title = getQuestionTitle(definition);
+  const description = getSurveyText(definition.description);
+  const panel = isPanel(entry);
+  const editable = isEditableQuestion(definition);
+  const required = definition.isRequired === true;
+  const selected = id === selection.selectedId;
+  let label = title;
+  if (panel) label = `${title}, panneau`;
+  else if (!editable) label = `${title}, élément en lecture seule`;
+  else if (required) label = `${title}, obligatoire`;
+
+  return (
+    <div className="fq-question-slot" data-panel={panel || undefined} role="listitem">
+      <div className="fq-card-slot" ref={drop.setNodeRef} data-drop-position={dropPosition}>
+        <div
+          className="fq-question-row"
+          ref={drag.setNodeRef}
+          data-dragging={drag.isDragging || undefined}
+          style={drag.transform ? {
+            transform: `translate3d(${drag.transform.x}px, ${drag.transform.y}px, 0)`,
+          } : undefined}
+        >
+          <span
+            className="fq-drag-handle"
+            title={panel ? 'Glisser pour déplacer le panneau' : 'Glisser pour déplacer la question'}
+            aria-hidden="true"
+            ref={drag.setActivatorNodeRef}
+            {...drag.listeners}
+          />
+          <button
+            className="fq-question-card"
+            type="button"
+            ref={selected ? selection.selectedRef : undefined}
+            aria-label={label}
+            aria-pressed={selected}
+            onClick={() => selection.onSelect(id)}
+          >
+            <span className="fq-question-title">
+              {title}
+              {required && !panel && <span className="fq-required" aria-hidden="true"> *</span>}
+            </span>
+            {description && <span className="fq-editor-hint">{description}</span>}
+            {panel ? <span className="fq-editor-hint">Panneau</span> : editable ? <QuestionSummary question={definition} /> : (
+              <span className="fq-editor-hint">
+                {definition.name && definition.name !== title && `${definition.name} · `}{definition.type} · Lecture seule
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+      {panel && <PanelContents panel={entry} title={title} selection={selection} />}
+      {selected && selection.previewQuestions && <QuestionPreview questions={selection.previewQuestions} />}
+    </div>
+  );
+}
+
+function PanelContents({ panel, title, selection }: { panel: PanelEntry; title: string; selection: ElementListSelection }) {
+  const { isOver, setNodeRef } = useDroppable({ id: getContainerId(panel) });
+  return (
+    <div className="fq-panel-contents" ref={setNodeRef} data-drop-target={isOver || undefined} role="group" aria-label={title}>
+      {panel.elements.length > 0 ? <ElementList container={panel} selection={selection} /> : (
+        <p className="fq-editor-hint fq-empty-panel">Déposez un élément ici ou ajoutez-le depuis la palette.</p>
+      )}
+    </div>
+  );
+}
+
+function QuestionSummary({ question }: { question: Question }) {
+  if (question.type === 'radiogroup' || question.type === 'checkbox') {
+    return (
+      <span className="fq-question-options" data-type={question.type} aria-hidden="true">
+        {question.choices?.map((choice) => (
+          <span className="fq-question-option" key={String(getChoiceValue(choice))}>{getChoiceText(choice)}</span>
+        ))}
+      </span>
+    );
+  }
+
+  const type = question.type === 'text' ? question.inputType ?? 'text' : question.type;
+  const placeholders = {
+    text: 'Votre réponse',
+    comment: 'Votre réponse sur plusieurs lignes',
+    number: 'Saisir un nombre',
+    date: 'Choisir une date',
+    dropdown: 'Choisir une option',
+  };
+
+  return <span className="fq-question-input" data-type={type} aria-hidden="true">{placeholders[type]}</span>;
+}

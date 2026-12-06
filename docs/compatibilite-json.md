@@ -1,21 +1,22 @@
 # Compatibilité JSON du Builder React
 
-Le MVP utilise SurveyJS Form Library **3.3.0** pour le moteur (`survey-core`) et le rendu React (`survey-react-ui`). La grille décrit le comportement du MVP avec ces versions. [Manifeste du paquet](../packages/builder/package.json) · [Verrou npm](../package-lock.json) · [SurveyJS pour React](https://surveyjs.io/form-library/documentation/get-started-react)
+L’éditeur utilise SurveyJS Form Library **3.3.0** pour le moteur (`survey-core`) et le rendu React (`survey-react-ui`). [Manifeste du paquet](../packages/builder/package.json) · [Verrou npm](../package-lock.json) · [SurveyJS pour React](https://surveyjs.io/form-library/documentation/get-started-react)
 
 ## Grille de compatibilité
 
 La colonne **Préservé** décrit le contenu du JSON exporté après l’import et une modification ailleurs dans le formulaire. La comparaison porte sur les valeurs, les propriétés et l’ordre des tableaux. Le téléchargement reformate le fichier.
 
-| Élément SurveyJS | Éditable dans le MVP | Préservé dans le JSON | Rendu dans l’aperçu |
+| Élément SurveyJS | Éditable | Préservé dans le JSON | Rendu dans l’aperçu |
 | --- | --- | --- | --- |
-| Structure `pages` ou `elements` à la racine et alias `questions` | Pages et éléments de premier niveau. | La forme d’origine et l’ordre sont conservés lors d’une édition de libellé. Ajouter une page à un document avec liste à la racine le convertit en `pages`. | Navigation multipage ou page unique. L’alias à la racine et dans les pages est reconnu. |
+| Structure `pages` ou `elements` à la racine et alias `questions` | Pages et éléments des pages ou des panneaux statiques. | La forme d’origine et l’ordre sont conservés lors d’une édition de libellé. Ajouter une page à un document avec liste à la racine le convertit en `pages`. | Navigation multipage ou page unique. |
 | Texte, texte long, nombre et date | Nom, libellé simple, aide, obligation. Lignes et longueur du texte long, bornes du nombre et de la date. | Oui, y compris les réglages importés tels que `placeholder`. | Champs et réglages natifs de la Form Library. |
 | Choix unique, choix multiple et liste déroulante | Ajout, suppression et libellé simple des options statiques compatibles. Leur valeur technique sert aux réponses et aux conditions. | Les valeurs gardent leur type et les objets d’option gardent leurs propriétés supplémentaires. | Choix natifs de la Form Library. |
 | `visibleIf` simple sur une question | Comparaison avec une question source compatible. | Oui. | La visibilité suit la réponse de la question source. |
 | `visibleIf` composé et `calculatedValues` | Lecture seule pour les expressions composées et les calculs. Le libellé d’une question prise en charge reste modifiable. | Expressions et références conservées. | Les conditions à plusieurs critères et le montant réévalué ont été vérifiés avec « Inscription à un atelier ». |
 | Validations et réglages avancés importés | Les réglages exposés sont éditables. `validators` reste en lecture seule. | Oui, y compris le message personnalisé. | Le validateur de longueur et son message ont été vérifiés en parcourant le formulaire. |
-| Panneau `panel`, panneau répétable `paneldynamic`, matrice à choix unique `matrix` et bloc `html` | Réglages en lecture seule. Un bloc de premier niveau peut être déplacé ou supprimé. | Sous-arbres conservés, y compris les lignes, colonnes et `templateElements`. | La grille, l’ajout de participants avec sa limite et le texte calculé dans un panneau ont été vérifiés. Le HTML est filtré avant affichage. |
-| Textes localisés | Titres de pages, libellés de questions et d’options localisés en lecture seule. Le titre du formulaire suit la limite indiquée ci-dessous. | Les objets de traduction sont conservés lors d’une modification ailleurs. | Le français et le repli sur `default` ont été vérifiés avec le moteur. |
+| Panneau statique `panel` et disposition `startWithNewLine` | Création, imbrication, titre, description, déplacement et disposition sur la ligne précédente ou une nouvelle ligne. Les réglages de grille et de largeur importés restent en lecture seule. | Ordre, listes `elements` ou `questions`, noms techniques, expressions et métadonnées du panneau et de ses enfants. | Groupes imbriqués et champs côte à côte selon la largeur disponible. |
+| Panneau répétable `paneldynamic`, matrice à choix unique `matrix` et bloc `html` | Réglages en lecture seule. Le bloc peut être déplacé ou supprimé. | Sous-arbres conservés, y compris les lignes, colonnes et `templateElements`. | La grille, l’ajout de participants avec sa limite et le texte calculé dans un panneau ont été vérifiés. Le HTML est filtré avant affichage. |
+| Textes localisés | Titres de pages et de panneaux, libellés de questions et d’options localisés en lecture seule. Le titre du formulaire suit la limite indiquée ci-dessous. | Les objets de traduction sont conservés lors d’une modification ailleurs. | Le français et le repli sur `default` ont été vérifiés avec le moteur. |
 | Métadonnées inconnues, par exemple `referenceExterne`, ou type d’élément non enregistré | Lecture seule. L’éditeur affiche une carte pour un type non pris en charge. | Le JSON exporté contient les métadonnées et le bloc complet. | Le moteur ignore les métadonnées et les types qu’il ne reconnaît pas. |
 
 L’import contrôle la syntaxe, la présence d’une liste d’éléments ou de pages et les noms en double parmi les éléments de page et des panneaux statiques. L’aperçu dépend des fonctionnalités enregistrées dans le moteur. Les exemples couvrent des formulaires autonomes. Les sources de choix distantes, les intégrations personnalisées, la signature et le stockage de fichiers restent à vérifier.
@@ -31,6 +32,7 @@ Dans le MVP, **Modifier le titre** remplace par une chaîne l’objet de traduct
 | [Réglages supplémentaires](exemples/proprietes-supplementaires.json) | Métadonnées, choix mixtes, HTML et expression composée sur un champ texte. |
 | [Préférences de contact](exemples/questions-a-la-racine.json) | Liste `questions` à la racine, choix localisés et type externe conservé dans l’export. |
 | [Inscription à un atelier](exemples/inscription-atelier.json) | Métadonnées, validateur, matrice, groupe répétable et montant calculé avec une règle composée. |
+| [Coordonnées de livraison](exemples/coordonnees-en-panneaux.json) | Panneaux imbriqués, déplacement d’un champ, disposition côte à côte et condition préservée après réimport. |
 
 ## Validation avant fusion
 
@@ -61,4 +63,4 @@ Dans le MVP, **Modifier le titre** remplace par une chaîne l’objet de traduct
 
 5. Réimportez le fichier téléchargé avec **Importer le JSON → Remplacer le brouillon**. Rouvrez **Aperçu** et rejouez les trois combinaisons. Le nouveau libellé, le message du validateur, les montants et la présence du groupe doivent correspondre aux résultats des étapes précédentes.
 
-Les contrôles de la CI comparent les cinq exemples sous Vitest. Playwright télécharge le JSON avancé, le compare à l’original avec le seul libellé modifié et rejoue l’aperçu avant l’édition et après un réimport dans une session neuve. Le parcours « Demande de devis » vérifie aussi le déplacement au clavier, l’aperçu mobile et la reprise du brouillon. [Commandes de vérification](../README.md#vérifications)
+Les contrôles de la CI comparent les exemples sous Vitest. Playwright télécharge le JSON avancé, le compare à l’original avec le seul libellé modifié et rejoue l’aperçu avant l’édition et après un réimport dans une session neuve. Le parcours « Demande de devis » vérifie aussi le déplacement au clavier, l’aperçu mobile et la reprise du brouillon. [Commandes de vérification](../README.md#vérifications) · [Parcours avec panneaux](../README.md#organiser-des-champs-dans-des-panneaux)

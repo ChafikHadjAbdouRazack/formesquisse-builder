@@ -4,7 +4,7 @@ import type { SurveyObject } from './question-types.js';
 
 export interface EditorSelection {
   pageId: number;
-  questionId?: number;
+  elementId?: number;
 }
 
 interface DraftSnapshot {

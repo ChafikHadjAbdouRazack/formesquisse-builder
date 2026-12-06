@@ -40,6 +40,15 @@ Le **Choix unique**, le **Choix multiple** et la **Liste déroulante** permetten
 2. Revenez sur **Coordonnées**. Faites glisser **Nom complet** par sa poignée sur le bouton de la page **Projet**. La page **Projet** s’ouvre et la question reste sélectionnée.
 3. Au clavier, choisissez **Coordonnées** dans **Page de destination**, puis activez **Déplacer**. La question revient en fin de liste. Activez **Monter** pour la replacer devant **Statut**.
 
+## Organiser des champs dans des panneaux
+
+1. Dans la palette, choisissez **Panneau** et renseignez son **Titre du panneau**. Gardez-le sélectionné et choisissez à nouveau **Panneau** pour en créer un à l’intérieur. Les questions ajoutées depuis la palette rejoignent le panneau sélectionné ou celui de la question active. **Modifier la page** vous ramène à la racine de la page.
+2. Pour tester un déplacement, importez [Coordonnées de livraison](docs/exemples/coordonnees-en-panneaux.json). Sélectionnez **Code postal**. Dans **Déplacer vers**, choisissez **Coordonnées › Contact › Adresse**, puis activez **Déplacer**. Le champ est sélectionné à la suite de **Ville** et sa position est annoncée. **Monter** et **Descendre** changent son ordre dans le panneau. À la souris, faites glisser la poignée du champ vers l’intérieur du panneau ou la carte d’un champ.
+3. Pour **Code postal**, choisissez **Disposition → Même ligne que le précédent**. Dans **Aperçu → Bureau**, **Ville** apparaît à gauche de **Code postal**. Les champs peuvent revenir à la ligne lorsque la largeur disponible diminue. De retour dans l’éditeur, **Annuler** retire le réglage de disposition en une action, puis annule le déplacement en une deuxième action. **Rétablir** restaure les deux modifications.
+4. Exportez le JSON, puis réimportez le fichier dans une nouvelle session. Retrouvez l’ordre **Ville**, **Code postal** dans **Adresse**, et la même disposition en aperçu. Saisissez « Cotonou » et « 01 BP 1234 » dans les deux champs pour faire apparaître **Indications d’accès**.
+
+La disposition est enregistrée dans `startWithNewLine` sur la question ou le panneau. Les noms techniques, les conditions et les réglages importés restent dans le document lors d’un déplacement. [Panneaux SurveyJS](https://surveyjs.io/form-library/examples/set-properties-on-multiple-questions-using-panel/documentation) · [Disposition sur une ligne](https://surveyjs.io/form-library/examples/arrange-multiple-questions-in-single-line/documentation)
+
 ## Vérifier une condition d’affichage
 
 1. Sur **Page 1**, ajoutez un **Choix unique** et donnez-lui le libellé « Statut ». Renommez les options « Particulier » et « Entreprise ».

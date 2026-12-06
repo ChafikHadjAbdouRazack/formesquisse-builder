@@ -1,0 +1,54 @@
+{
+  "title": "Coordonnées de livraison",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "pages": [
+    {
+      "name": "coordonnees",
+      "title": "Coordonnées",
+      "elements": [
+        {
+          "type": "text",
+          "name": "code_postal",
+          "title": "Code postal",
+          "isRequired": true,
+          "placeholder": "Ex. 01 BP 1234",
+          "referenceExterne": "CP"
+        },
+        {
+          "type": "panel",
+          "name": "contact",
+          "title": "Contact",
+          "referenceExterne": { "section": "livraison" },
+          "elements": [
+            {
+              "type": "text",
+              "name": "nom",
+              "title": "Nom complet",
+              "isRequired": true
+            },
+            {
+              "type": "panel",
+              "name": "adresse",
+              "title": "Adresse",
+              "elements": [
+                {
+                  "type": "text",
+                  "name": "ville",
+                  "title": "Ville",
+                  "isRequired": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "name": "indications",
+          "title": "Indications d’accès",
+          "visibleIf": "{ville} notempty and {code_postal} notempty"
+        }
+      ]
+    }
+  ]
+}
