@@ -58,6 +58,51 @@ async function verifyMobilePreview(page: Page) {
   await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
 }
 
+async function verifyWorkshopPreview(page: Page, contactLabel: string) {
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const next = preview.getByRole('button', { name: 'Suivant' });
+  const back = preview.getByRole('button', { name: 'Précédent' });
+  const contact = preview.getByRole('textbox', { name: contactLabel });
+  const seats = preview.getByRole('spinbutton', { name: 'Nombre de places' });
+  const participants = preview.getByRole('textbox', { name: 'Nom du participant' });
+
+  await expect(contact).toHaveAttribute('placeholder', 'Exemple Amina Dossou');
+  await contact.fill('A');
+  await seats.fill('3');
+  await preview.getByText('Individuelle', { exact: true }).click();
+  await expect(preview.getByRole('radio', { name: 'Individuelle' })).toBeChecked();
+  await next.click();
+  await expect(preview.getByText('Saisissez au moins deux caractères.')).toBeVisible();
+
+  await contact.fill('Amina Dossou');
+  await next.click();
+  await expect(preview.getByText('Démonstration', { exact: true })).toBeVisible();
+  await expect(preview.getByText('Intéressé', { exact: true })).toBeVisible();
+  await expect(preview.getByText('Montant estimé de 25 €')).toBeVisible();
+  await expect(participants).toHaveCount(0);
+
+  await back.click();
+  await seats.fill('2');
+  await preview.getByText('En groupe', { exact: true }).click();
+  await expect(preview.getByRole('radio', { name: 'En groupe' })).toBeChecked();
+  await next.click();
+  await expect(preview.getByText('Montant estimé de 50 €')).toBeVisible();
+  await expect(participants).toHaveCount(0);
+
+  await back.click();
+  await seats.fill('3');
+  await next.click();
+  await expect(preview.getByText('Montant estimé de 75 €')).toBeVisible();
+  await expect(participants).toHaveCount(1);
+  const addParticipant = preview.getByRole('button', { name: 'Ajouter un participant' });
+  await addParticipant.click();
+  await expect(participants).toHaveCount(2);
+  await expect(addParticipant).toBeHidden();
+
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+}
+
 test('construit Demande de devis et rejoue le parcours après réimport', async ({ page, browser }, testInfo) => {
   await page.goto(demo);
   await page.getByRole('button', { name: 'Modifier le titre' }).click();
@@ -154,6 +199,44 @@ test('conserve les réglages importés et le brouillon après un import invalide
   await (await chooser).setFiles({ name: 'invalide.json', mimeType: 'application/json', buffer: Buffer.from('{') });
   await expect(page.getByRole('alert')).toContainText('Le brouillon en cours est intact.');
   expect((await exportForm(page, testInfo)).definition).toEqual(expected);
+});
+
+test('préserve le JSON avancé et son comportement après édition et réimport', async ({ page, browser }, testInfo) => {
+  await page.goto(demo);
+  const fixture = 'docs/exemples/inscription-atelier.json';
+  const expected = JSON.parse(await readFile(fixture, 'utf8'));
+  await confirmImport(page, fixture);
+
+  const pages = page.getByRole('navigation', { name: 'Pages du formulaire' });
+  await pages.getByRole('button', { name: 'Préférences' }).click();
+  await expect(page.getByRole('button', { name: 'Choix d’ateliers, élément en lecture seule' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Participants du groupe, élément en lecture seule' })).toBeVisible();
+  await verifyWorkshopPreview(page, 'Nom du contact');
+
+  await pages.getByRole('button', { name: 'Inscription', exact: true }).click();
+  await page.getByRole('button', { name: 'Nom du contact, obligatoire' }).click();
+  const label = page.getByLabel('Libellé', { exact: true });
+  await label.fill('Nom du responsable');
+
+  const history = page.getByRole('group', { name: 'Historique' });
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(label).toHaveValue('Nom du contact');
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(label).toHaveValue('Nom du responsable');
+
+  expected.pages[0].elements[0].title = 'Nom du responsable';
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition).toEqual(expected);
+
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await confirmImport(imported, path);
+    await verifyWorkshopPreview(imported, 'Nom du responsable');
+    expect((await exportForm(imported, testInfo)).definition).toEqual(expected);
+  } finally {
+    await imported.close();
+  }
 });
 
 test('intègre le paquet et les styles dans un projet React indépendant', async ({ page }) => {

@@ -1,0 +1,21 @@
+{
+  "title": "Préférences de contact",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "questions": [
+    {
+      "type": "checkbox",
+      "name": "canaux",
+      "title": { "default": "Preferred channels", "fr": "Canaux souhaités" },
+      "choices": [
+        { "value": 1, "text": { "default": "Email", "fr": "Courriel" } },
+        { "value": 2, "text": { "default": "SMS" } }
+      ]
+    },
+    {
+      "type": "champ-externe",
+      "name": "reference",
+      "referenceExterne": { "format": "identifiant" }
+    }
+  ]
+}

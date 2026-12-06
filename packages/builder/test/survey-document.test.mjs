@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { Model } from 'survey-core';
+import 'survey-core/i18n/french';
 import { inspectQuestionConditions } from '../dist/question-conditions.js';
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions } from '../dist/survey-expressions.js';
@@ -10,11 +11,28 @@ function example(name) {
   return readFileSync(new URL(`../../../docs/exemples/${name}.json`, import.meta.url), 'utf8');
 }
 
-test('exports the reference files without losing any SurveyJS properties', () => {
-  for (const name of ['formulaire-simple', 'demande-de-devis', 'proprietes-supplementaires']) {
-    const json = example(name);
-    assert.deepEqual(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)), JSON.parse(json));
-  }
+test.each([
+  'formulaire-simple',
+  'demande-de-devis',
+  'proprietes-supplementaires',
+  'questions-a-la-racine',
+  'inscription-atelier',
+])('exports %s without losing any SurveyJS properties', (name) => {
+  const json = example(name);
+  const exported = JSON.stringify(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)));
+  assert.deepEqual(JSON.parse(exported), JSON.parse(json));
+});
+
+test('renders localized choices from the questions alias and preserves an unregistered element', () => {
+  const draft = parseSurveyDocument(example('questions-a-la-racine'));
+  assert.deepEqual(describeSurveyDocument(draft), { pages: 1, elements: 2, readOnly: 1 });
+
+  const survey = new Model(toSurveySchema(draft));
+  assert.deepEqual(survey.getAllQuestions().map(({ name }) => name), ['canaux']);
+  const channels = survey.getQuestionByName('canaux');
+  assert.equal(channels.title, 'Canaux souhaités');
+  assert.deepEqual(channels.visibleChoices.map(({ value, text }) => [value, text]), [[1, 'Courriel'], [2, 'SMS']]);
+  survey.dispose();
 });
 
 test('editing a label preserves the custom settings, opaque elements and complex expressions', () => {
