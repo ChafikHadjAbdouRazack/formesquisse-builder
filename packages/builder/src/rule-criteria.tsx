@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useEditorLocalization } from './editor-localization.js';
 import { ConditionFields, conditionFromDraft, draftFromCondition, emptyCondition } from './condition-settings.js';
 import type { ConditionDraft, ConditionSource } from './condition-settings.js';
 import { createRuleExpression } from './question-conditions.js';
@@ -47,12 +48,13 @@ export function RuleCriteria({ group, sources, onChange, expression, expanded }:
   expression?: string;
   expanded?: boolean;
 }) {
+  const { t } = useEditorLocalization();
   return (
     <>
       {sources.length > 0 ? (
         <RuleGroup group={group} root sources={sources} onChange={onChange} expanded={expanded} />
       ) : (
-        <p className="fq-editor-hint">Ajoutez une question source compatible pour créer une condition.</p>
+        <p className="fq-editor-hint">{t('Ajoutez une question source compatible pour créer une condition.')}</p>
       )}
       {expression && <code className="fq-rule-expression">{expression}</code>}
     </>
@@ -67,6 +69,7 @@ function RuleGroup({ group, root, sources, onChange, onRemove, expanded }: {
   onRemove?: () => void;
   expanded?: boolean;
 }) {
+  const { t } = useEditorLocalization();
   function add(asGroup: boolean) {
     const id = Math.max(-1, ...group.children.map((child) => child.id)) + 1;
     const child: RuleDraft = asGroup
@@ -85,14 +88,14 @@ function RuleGroup({ group, root, sources, onChange, onRemove, expanded }: {
 
   return (
     <fieldset className="fq-rule-group fq-editor-fields">
-      <legend>{root ? 'Critères de la règle' : 'Groupe'}</legend>
+      <legend>{root ? t('Critères de la règle') : t('Groupe')}</legend>
       <label>
-        Correspondance
+        {t('Correspondance')}
         <select value={group.operator} onChange={(event) => onChange({
           ...group, operator: event.target.value === 'or' ? 'or' : 'and',
         })}>
-          <option value="and">ET · Tous les critères</option>
-          <option value="or">OU · Au moins un critère</option>
+          <option value="and">{t('ET · Tous les critères')}</option>
+          <option value="or">{t('OU · Au moins un critère')}</option>
         </select>
       </label>
       {group.children.map((child, index) => 'children' in child ? (
@@ -101,22 +104,22 @@ function RuleGroup({ group, root, sources, onChange, onRemove, expanded }: {
           onRemove={group.children.length > 1 ? () => remove(child.id) : undefined} />
       ) : (
         <fieldset className="fq-rule-criterion" key={child.id}>
-          <legend>Critère {index + 1}</legend>
+          <legend>{t('Critère')} {index + 1}</legend>
           <div className="fq-rule-comparison" data-expanded={expanded || undefined}>
             <ConditionFields draft={child} sources={sources} expanded={expanded} onChange={(next) => update({ id: child.id, ...next })} />
           </div>
           {group.children.length > 1 && (
             <button className="fq-editor-button fq-editor-danger" type="button" onClick={() => remove(child.id)}>
-              Retirer le critère
+              {t('Retirer le critère')}
             </button>
           )}
         </fieldset>
       ))}
       <div className="fq-editor-actions">
-        <button className="fq-editor-button" type="button" onClick={() => add(false)}>Ajouter un critère</button>
-        <button className="fq-editor-button" type="button" onClick={() => add(true)}>Ajouter un groupe</button>
+        <button className="fq-editor-button" type="button" onClick={() => add(false)}>{t('Ajouter un critère')}</button>
+        <button className="fq-editor-button" type="button" onClick={() => add(true)}>{t('Ajouter un groupe')}</button>
         {onRemove && (
-          <button className="fq-editor-button fq-editor-danger" type="button" onClick={onRemove}>Retirer le groupe</button>
+          <button className="fq-editor-button fq-editor-danger" type="button" onClick={onRemove}>{t('Retirer le groupe')}</button>
         )}
       </div>
     </fieldset>

@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { useEditorLocalization } from './editor-localization.js';
 import { getChoiceText, getChoiceValue, getSurveyText, isChoiceQuestion, isDisplayElement, isNumericInput } from './question-types.js';
 import type { Question } from './question-types.js';
 import { parseSurveyJson } from './survey-document.js';
@@ -11,6 +12,7 @@ export function QuizAnswerSettings({ question, onChange }: {
   question: Question;
   onChange: (answer: unknown, fromInput?: boolean) => void;
 }) {
+  const { t } = useEditorLocalization();
   const answer = question.correctAnswer;
   const choices = getQuizChoices(question);
 
@@ -25,10 +27,10 @@ export function QuizAnswerSettings({ question, onChange }: {
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>Évaluation</legend>
+      <legend>{t('Évaluation')}</legend>
       {canSelect && multiple ? (
         <>
-          <p className="fq-editor-hint">Cochez toutes les bonnes réponses.</p>
+          <p className="fq-editor-hint">{t('Cochez toutes les bonnes réponses.')}</p>
           {choices.map(({ text }, index) => (
             <label className="fq-required-checkbox" key={index}>
               <input type="checkbox" checked={selected.includes(values[index])} onChange={({ currentTarget }) => {
@@ -43,17 +45,17 @@ export function QuizAnswerSettings({ question, onChange }: {
         </>
       ) : canSelect ? (
         <label>
-          Bonne réponse
+          {t('Bonne réponse')}
           <select value={answer === undefined ? '' : values.indexOf(answer)} onChange={({ currentTarget }) => {
             onChange(currentTarget.value === '' ? undefined : values[Number(currentTarget.value)]);
           }}>
-            <option value="">Question sans score</option>
+            <option value="">{t('Question sans score')}</option>
             {choices.map(({ text }, index) => <option key={index} value={index}>{text}</option>)}
           </select>
         </label>
       ) : canType ? (
         <label>
-          Bonne réponse
+          {t('Bonne réponse')}
           <input value={answer ?? ''} onChange={({ currentTarget }) => onChange(currentTarget.value || undefined, true)} />
         </label>
       ) : (
@@ -80,6 +82,7 @@ function JsonAnswerSetting({ answer, onChange }: {
   answer: unknown;
   onChange: (answer: unknown) => void;
 }) {
+  const { t } = useEditorLocalization();
   const id = useId();
   const original = answer === undefined ? '' : JSON.stringify(answer, null, 2);
   const [input, setInput] = useState(original);
@@ -103,14 +106,14 @@ function JsonAnswerSetting({ answer, onChange }: {
   return (
     <>
       <label>
-        Bonne réponse (JSON)
+        {t('Bonne réponse (JSON)')}
         <textarea rows={3} value={input} aria-invalid={Boolean(error)} aria-describedby={id} spellCheck={false}
           onChange={({ currentTarget }) => { setInput(currentTarget.value); setError(''); }} />
       </label>
       <p id={id} className={error ? 'fq-field-error' : 'fq-editor-hint'} role={error ? 'alert' : undefined}>
-        {error || 'Utilisez la valeur technique de la réponse. Laissez vide pour retirer la question du score.'}
+        {error || t('Utilisez la valeur technique de la réponse. Laissez vide pour retirer la question du score.')}
       </p>
-      <button className="fq-editor-button" type="button" onClick={apply} disabled={input === original}>Appliquer la bonne réponse</button>
+      <button className="fq-editor-button" type="button" onClick={apply} disabled={input === original}>{t('Appliquer la bonne réponse')}</button>
     </>
   );
 }

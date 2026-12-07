@@ -1,3 +1,4 @@
+import { useEditorLocalization } from './editor-localization.js';
 import { useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
@@ -22,6 +23,7 @@ export function SurveyReferenceField({
   invalid?: boolean;
   placeholder?: string;
 }) {
+  const { t } = useEditorLocalization();
   const ownInput = useRef<HTMLInputElement>(null);
   const input = inputRef ?? ownInput;
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -74,23 +76,23 @@ export function SurveyReferenceField({
       {!readOnly && (references.answers.length > 0 || references.calculations.length > 0 || Boolean(references.result?.length)) && (
         <select
           className="fq-reference-picker"
-          aria-label={`Insérer une référence · ${label}`}
+          aria-label={t('Insérer une référence · {0}', label)}
           value=""
           onChange={(event) => insert(event.target.value)}
         >
-          <option value="">Insérer une référence</option>
+          <option value="">{t('Insérer une référence')}</option>
           {Boolean(references.result?.length) && (
-            <optgroup label="Résultat du quiz">
-              {references.result?.map(({ name, title }) => <option key={name} value={name}>{title} · {`{${name}}`}</option>)}
+            <optgroup label={t('Résultat du quiz')}>
+              {references.result?.map(({ name, title }) => <option key={name} value={name}>{t(title)} · {`{${name}}`}</option>)}
             </optgroup>
           )}
           {references.answers.length > 0 && (
-            <optgroup label="Réponses">
+            <optgroup label={t('Réponses')}>
               {references.answers.map(({ name, title }) => <option key={name} value={name}>{title} · {`{${name}}`}</option>)}
             </optgroup>
           )}
           {references.calculations.length > 0 && (
-            <optgroup label="Valeurs calculées">
+            <optgroup label={t('Valeurs calculées')}>
               {references.calculations.map((name) => <option key={name} value={name}>{`{${name}}`}</option>)}
             </optgroup>
           )}

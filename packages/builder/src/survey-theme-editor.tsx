@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import themes from 'survey-core/themes';
+import { useEditorLocalization } from './editor-localization.js';
 import { downloadJson } from './json-download.js';
 import { SurveyImportError } from './survey-document.js';
 import { isFormesquisseTheme, parseFormesquisseTheme } from './survey-theme.js';
@@ -17,7 +18,7 @@ const themeGroups = themeFamilies.map(([family, label]) => ({
   label,
   presets: themeVariants.map(([variant, description]) => {
     const id = `${family}${variant}` as const;
-    return { id, label: `${label} ${description}`, theme: themes[id] };
+    return { id, label, description, theme: themes[id] };
   }),
 }));
 const presets = themeGroups.flatMap(({ presets }) => presets);
@@ -105,6 +106,7 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
   onChange: (theme?: FormesquisseTheme) => void;
   readOnly: boolean;
 }) {
+  const { t } = useEditorLocalization();
   const headingId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const importAttempt = useRef(0);
@@ -149,7 +151,7 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
 
   function selectPreset(id: string) {
     const selected = presets.find((candidate) => candidate.id === id);
-    if (selected) changeTheme(selected.theme, `Thème « ${selected.label} » appliqué.`);
+    if (selected) changeTheme(selected.theme, t('Thème « {0} » appliqué.', t('{0} {1}', t(selected.label), t(selected.description))));
   }
 
   function applySettings() {
@@ -172,7 +174,7 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
       }
     }
     if (!isFormesquisseTheme(next as unknown)) next.cssVariables ??= {};
-    changeTheme(next, 'Réglages du thème appliqués.');
+    changeTheme(next, t('Réglages du thème appliqués.'));
   }
 
   async function importTheme(event: ChangeEvent<HTMLInputElement>) {
@@ -185,10 +187,10 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
     try {
       const text = await file.text();
       if (attempt !== importAttempt.current) return;
-      changeTheme(parseFormesquisseTheme(text), `Thème importé depuis « ${file.name} ».`);
+      changeTheme(parseFormesquisseTheme(text, t), t('Thème importé depuis « {0} ».', file.name));
     } catch (error) {
       if (attempt !== importAttempt.current) return;
-      setFeedback({ source: value, error: true, message: error instanceof SurveyImportError ? error.message : 'Le fichier de thème n’a pas pu être lu.' });
+      setFeedback({ source: value, error: true, message: error instanceof SurveyImportError ? error.message : t('Le fichier de thème n’a pas pu être lu.') });
     }
   }
 
@@ -199,35 +201,35 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
   return (
     <div className="fq-rules-layout">
       <section className="fq-editor-panel fq-editor-fields" aria-labelledby={headingId}>
-        <h2 id={headingId}>Thème du formulaire</h2>
+        <h2 id={headingId}>{t('Thème du formulaire')}</h2>
         <label>
-          Thème prédéfini
+          {t('Thème prédéfini')}
           <select value={preset?.id ?? (value === undefined ? 'DefaultLight' : '')} disabled={readOnly}
             onChange={(event) => selectPreset(event.currentTarget.value)}>
-            {value !== undefined && !preset && <option value="" disabled>{theme ? 'Thème personnalisé' : 'Thème illisible'}</option>}
+            {value !== undefined && !preset && <option value="" disabled>{theme ? t('Thème personnalisé') : t('Thème illisible')}</option>}
             {themeGroups.map(({ label, presets }) => (
-              <optgroup key={label} label={label}>
-                {presets.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+              <optgroup key={label} label={t(label)}>
+                {presets.map(({ id, label, description }) => <option key={id} value={id}>{t('{0} {1}', t(label), t(description))}</option>)}
               </optgroup>
             ))}
           </select>
         </label>
-        <p className="fq-editor-hint">Ouvrez <strong>Aperçu</strong> pour voir le thème appliqué au formulaire.</p>
+        <p className="fq-editor-hint">{t('Ouvrez')} <strong>{t('Aperçu')}</strong> {t('pour voir le thème appliqué au formulaire.')}</p>
         {value !== undefined && !theme && (
           <p className="fq-survey-json-diagnostic" data-error role="status">
-            Le thème enregistré est invalide. Choisissez un thème prédéfini ou importez un autre fichier.
+            {t('Le thème enregistré est invalide. Choisissez un thème prédéfini ou importez un autre fichier.')}
           </p>
         )}
         <input ref={fileInput} type="file" accept=".json,application/json" hidden disabled={readOnly} onChange={importTheme} />
         <div className="fq-editor-actions">
-          <button className="fq-editor-button" type="button" disabled={readOnly} onClick={() => fileInput.current?.click()}>Importer le thème</button>
+          <button className="fq-editor-button" type="button" disabled={readOnly} onClick={() => fileInput.current?.click()}>{t('Importer le thème')}</button>
           <button className="fq-editor-button" type="button" disabled={value !== undefined && !theme} onClick={() => {
             downloadJson('theme.json', theme ?? themes.DefaultLight);
-            setFeedback({ source: value, message: 'Le fichier theme.json est prêt à être téléchargé.' });
-          }}>Exporter le thème</button>
+            setFeedback({ source: value, message: t('Le fichier theme.json est prêt à être téléchargé.') });
+          }}>{t('Exporter le thème')}</button>
           <button className="fq-editor-button" type="button" disabled={readOnly || value === undefined} onClick={() => {
-            changeTheme(undefined, 'Thème standard rétabli.');
-          }}>Réinitialiser le thème</button>
+            changeTheme(undefined, t('Thème standard rétabli.'));
+          }}>{t('Réinitialiser le thème')}</button>
         </div>
         {feedback && Object.is(feedback.source, value) && (
           <p className="fq-survey-json-diagnostic" data-error={feedback.error || undefined} role={feedback.error ? 'alert' : 'status'}>
@@ -236,11 +238,11 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
         )}
       </section>
       <section className="fq-editor-panel" aria-labelledby={`${headingId}-settings`}>
-        <h2 id={`${headingId}-settings`}>Réglages d’apparence</h2>
-        <p className="fq-editor-hint">Saisissez les couleurs au format CSS, par exemple <code>#7c3aed</code>.</p>
+        <h2 id={`${headingId}-settings`}>{t('Réglages d’apparence')}</h2>
+        <p className="fq-editor-hint">{t('Saisissez les couleurs au format CSS, par exemple')} <code>#7c3aed</code>.</p>
         {settings.map(({ title, fields }) => (
           <fieldset key={title} className="fq-editor-controls fq-editor-fields fq-theme-fields" disabled={readOnly}>
-            <legend>{title}</legend>
+            <legend>{t(title)}</legend>
             {fields.map(({ field, id, text, error }) => (
               <ThemeControl key={id} field={field} value={text} error={error} onChange={(text) => updateField(id, text)} />
             ))}
@@ -248,7 +250,7 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
         ))}
         <button className="fq-editor-button fq-editor-primary" type="button"
           disabled={!changed || invalid || readOnly} onClick={applySettings}>
-          Appliquer les réglages
+          {t('Appliquer les réglages')}
         </button>
       </section>
     </div>
@@ -261,16 +263,17 @@ function ThemeControl({ field, value, error, onChange }: {
   error?: string;
   onChange: (text: string) => void;
 }) {
+  const { t } = useEditorLocalization();
   const labelId = useId();
   const errorId = `${labelId}-error`;
   return (
     <label>
-      <span id={labelId}>{field.label}</span>
+      <span id={labelId}>{t(field.label)}</span>
       {'options' in field ? (
         <select value={value} onChange={(event) => onChange(event.currentTarget.value)}>
-          <option value="">Par défaut</option>
+          <option value="">{t('Par défaut')}</option>
           {value && !field.options.some(([option]) => option === value) && <option value={value}>{value}</option>}
-          {field.options.map(([option, text]) => <option key={option} value={option}>{text}</option>)}
+          {field.options.map(([option, text]) => <option key={option} value={option}>{t(text)}</option>)}
         </select>
       ) : (
         <input
@@ -279,7 +282,7 @@ function ThemeControl({ field, value, error, onChange }: {
           max={field.kind === 'number' ? field.max : undefined}
           step={field.kind === 'number' ? field.step : undefined}
           value={value}
-          placeholder="Valeur par défaut"
+          placeholder={t('Valeur par défaut')}
           spellCheck={false}
           aria-labelledby={labelId}
           aria-invalid={error ? true : undefined}
@@ -287,7 +290,7 @@ function ThemeControl({ field, value, error, onChange }: {
           onChange={(event) => onChange(event.currentTarget.value)}
         />
       )}
-      {error && <span id={errorId} className="fq-survey-json-diagnostic" data-error role="status">{error}</span>}
+      {error && <span id={errorId} className="fq-survey-json-diagnostic" data-error role="status">{t(error)}</span>}
     </label>
   );
 }

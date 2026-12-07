@@ -1,6 +1,6 @@
 # Formesquisse Builder
 
-Éditeur visuel React en français pour créer des formulaires multipages, définir des conditions et des déclencheurs, tester le rendu et échanger le document SurveyJS en JSON.
+Éditeur visuel React en français et en anglais pour créer des formulaires multipages, définir des conditions et des déclencheurs, tester le rendu et échanger le document SurveyJS en JSON.
 
 ```sh
 npm install formesquisse-builder
@@ -20,6 +20,8 @@ export function Editeur() {
 L’application hôte peut fournir `document`, recevoir les changements avec `onChange` et afficher son état de sauvegarde avec `saveStatus`. `parseFormesquisseDocument` valide la structure d’un document JSON avant son chargement. L’onglet **Thème** enregistre le thème appliqué dans `document.formesquisseTheme` et peut l’exporter séparément au format SurveyJS `ITheme`.
 
 La prop `configuration` permet de choisir les onglets, les types de la palette et les propriétés visibles dans le concepteur. L’application peut fournir des modèles de champs ou passer l’éditeur en lecture seule. [Configuration et exemple React](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#configuration-de-lintégrateur)
+
+Pour adapter une instance, passez `configuration={{ locale: 'en', messages: { 'Aperçu': 'Test this form' }, direction: 'rtl', appearance: { accentColor: '#632bb0' } }}`. Le dictionnaire utilise les textes sources français comme clés. Le questionnaire conserve sa langue, ses traductions et son thème. [Langue et apparence de l’éditeur](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#langue-et-apparence-de-léditeur)
 
 Pour le rendu seul, passez `schema` et importez `formesquisse-builder/survey.css`. Le composant applique à ce formulaire le thème du schéma ou celui passé dans `theme`. `parseFormesquisseTheme` valide un fichier de thème autonome avant son utilisation.
 

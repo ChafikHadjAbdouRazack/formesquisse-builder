@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { settings } from 'survey-core';
+import { useEditorLocalization } from './editor-localization.js';
 import type { FormesquisseEditorProperty } from './editor-configuration.js';
 import { InputExpressionSetting } from './input-expression-setting.js';
 import { elementLayoutProperties } from './layout-settings.js';
@@ -21,6 +22,7 @@ export function PanelProperties({ panel, references, occurrenceReferences, showP
   showProperty: (property: FormesquisseEditorProperty) => boolean;
   onChange: (panel: SurveyElement, fromInput: boolean) => void;
 }) {
+  const { t } = useEditorLocalization();
   const { definition } = panel;
   const dynamic = isDynamicPanel(panel);
   const limit = settings.panel.maxPanelCount;
@@ -44,24 +46,24 @@ export function PanelProperties({ panel, references, occurrenceReferences, showP
   return (
     <div className="fq-editor-fields">
       {showProperty('title') && <SurveyReferenceField
-        label="Titre du panneau" value={getSurveyText(definition.title)} readOnly={!isEditableText(definition.title)} references={references}
+        label={t('Titre du panneau')} value={getSurveyText(definition.title)} readOnly={!isEditableText(definition.title)} references={references}
         onChange={(title, fromInput) => onChange({ ...definition, title }, fromInput)}
       />}
       {showProperty('description') && <SurveyReferenceField
-        label="Description du panneau" rows={2} value={getSurveyText(definition.description)} readOnly={!isEditableText(definition.description)}
+        label={t('Description du panneau')} rows={2} value={getSurveyText(definition.description)} readOnly={!isEditableText(definition.description)}
         references={references} onChange={(description, fromInput) => onChange({ ...definition, description }, fromInput)}
       />}
       {showProperty('typeSettings') && dynamic && (editableCounts ? <PanelCounts panel={definition} limit={limit} onChange={onChange} /> : (
-        <p className="fq-editor-hint">Les réglages d’occurrences importés sont conservés dans l’onglet JSON.</p>
+        <p className="fq-editor-hint">{t('Les réglages d’occurrences importés sont conservés dans l’onglet JSON.')}</p>
       ))}
       {showProperty('typeSettings') && dynamic && (
         <details className="fq-option-properties">
-          <summary>Expressions des occurrences</summary>
+          <summary>{t('Expressions des occurrences')}</summary>
           <div className="fq-editor-fields">
-            {canSetCount && <InputExpressionSetting label="Nombre d’occurrences calculé"
+            {canSetCount && <InputExpressionSetting label={t('Nombre d’occurrences calculé')}
               value={definition.panelCountExpression} references={references}
               onChange={(panelCountExpression) => onChange(applySettings(definition, { panelCountExpression }), false)} />}
-            <InputExpressionSetting label="Afficher une occurrence si" value={definition.templateVisibleIf}
+            <InputExpressionSetting label={t('Afficher une occurrence si')} value={definition.templateVisibleIf}
               references={occurrenceReferences}
               onChange={(templateVisibleIf) => onChange(applySettings(definition, { templateVisibleIf }), false)} />
           </div>
@@ -83,6 +85,7 @@ function PanelCounts({ panel, limit, onChange }: {
   limit: number;
   onChange: (panel: SurveyElement, fromInput: boolean) => void;
 }) {
+  const { t } = useEditorLocalization();
   const errorId = useId();
   const current = [panel.minPanelCount ?? 0, panel.panelCount ?? panel.minPanelCount ?? 0, panel.maxPanelCount ?? limit];
   const [values, setValues] = useState(() => current.map(String));
@@ -106,10 +109,10 @@ function PanelCounts({ panel, limit, onChange }: {
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>Occurrences du panneau</legend>
+      <legend>{t('Occurrences du panneau')}</legend>
       {panelCountFields.map(({ key, label, min }, index) => (
         <label key={key}>
-          {label}
+          {t(label)}
           <input
             type="number"
             min={min}
@@ -126,20 +129,21 @@ function PanelCounts({ panel, limit, onChange }: {
       ))}
       {error && <p className="fq-field-error" id={errorId} role="status">{error}</p>}
       <button className="fq-editor-button" type="button" disabled={!changed || Boolean(error)} onClick={apply}>
-        Appliquer les occurrences
+        {t('Appliquer les occurrences')}
       </button>
     </fieldset>
   );
 }
 
 export function ElementLayout({ element, onChange }: { element: SurveyElement; onChange: (value: boolean) => void }) {
+  const { t } = useEditorLocalization();
   return (
     <div className="fq-editor-fields fq-layout-setting">
       <label>
-        Disposition
+        {t('Disposition')}
         <select value={element.startWithNewLine === false ? 'same' : 'new'} onChange={(event) => onChange(event.target.value === 'new')}>
-          <option value="new">Nouvelle ligne</option>
-          <option value="same">Même ligne que le précédent</option>
+          <option value="new">{t('Nouvelle ligne')}</option>
+          <option value="same">{t('Même ligne que le précédent')}</option>
         </select>
       </label>
     </div>
@@ -154,6 +158,7 @@ export function ElementActions({ location, destinations, onReorder, onMove, onDu
   onDuplicate?: () => void;
   onDelete: () => void;
 }) {
+  const { t } = useEditorLocalization();
   const [destinationId, setDestinationId] = useState('');
   const options = destinations.map((destination) => ({
     destination,
@@ -167,10 +172,10 @@ export function ElementActions({ location, destinations, onReorder, onMove, onDu
 
   return (
     <fieldset className="fq-question-actions fq-editor-fields">
-      <legend>{panel ? 'Actions du panneau' : 'Actions de la question'}</legend>
+      <legend>{panel ? t('Actions du panneau') : t('Actions de la question')}</legend>
       <div className="fq-editor-actions">
         <button className="fq-editor-button" type="button" aria-disabled={index === 0} onClick={() => onReorder(index - 1)}>
-          Monter
+          {t('Monter')}
         </button>
         <button
           className="fq-editor-button"
@@ -178,15 +183,15 @@ export function ElementActions({ location, destinations, onReorder, onMove, onDu
           aria-disabled={index === parent.container.elements.length - 1}
           onClick={() => onReorder(index + 1)}
         >
-          Descendre
+          {t('Descendre')}
         </button>
       </div>
       {options.length > 0 && (
         <div className="fq-editor-fields">
           <label>
-            {hasPanels ? 'Déplacer vers' : 'Page de destination'}
+            {hasPanels ? t('Déplacer vers') : t('Page de destination')}
             <select value={destination ? destinationId : ''} onChange={(event) => setDestinationId(event.target.value)}>
-              <option value="" disabled>{hasPanels ? 'Choisir une page ou un panneau' : 'Choisir une page'}</option>
+              <option value="" disabled>{hasPanels ? t('Choisir une page ou un panneau') : t('Choisir une page')}</option>
               {options.map(({ id, path, destination: { container } }) => (
                 <option key={id} value={id}>
                   {path}{options.some((other) => other.id !== id && other.path === path) && (
@@ -197,14 +202,14 @@ export function ElementActions({ location, destinations, onReorder, onMove, onDu
             </select>
           </label>
           <button className="fq-editor-button" type="button" disabled={!destination} onClick={() => destination && onMove(destination)}>
-            Déplacer
+            {t('Déplacer')}
           </button>
         </div>
       )}
       <div className="fq-editor-actions">
-        {onDuplicate && <button className="fq-editor-button" type="button" onClick={onDuplicate}>Dupliquer</button>}
+        {onDuplicate && <button className="fq-editor-button" type="button" onClick={onDuplicate}>{t('Dupliquer')}</button>}
         <button className="fq-editor-button fq-editor-danger" type="button" onClick={onDelete}>
-          {panel ? 'Supprimer le panneau' : 'Supprimer la question'}
+          {panel ? t('Supprimer le panneau') : t('Supprimer la question')}
         </button>
       </div>
     </fieldset>

@@ -1,4 +1,5 @@
 import { Serializer } from 'survey-core';
+import type { FormesquisseEditorDictionary, FormesquisseEditorDirection } from './editor-localization.js';
 import type { SurveyElement } from './question-types.js';
 
 export const editorTabs = [
@@ -23,7 +24,20 @@ export interface FormesquisseFieldTemplate {
   definition: SurveyElement;
 }
 
+export interface FormesquisseEditorAppearance {
+  accentColor?: string;
+  accentTextColor?: string;
+  textColor?: string;
+  borderColor?: string;
+  panelBackground?: string;
+  panelRadius?: string;
+}
+
 export interface FormesquisseEditorConfiguration {
+  locale?: string;
+  messages?: FormesquisseEditorDictionary;
+  direction?: FormesquisseEditorDirection;
+  appearance?: FormesquisseEditorAppearance;
   tabs?: readonly FormesquisseEditorTab[];
   paletteTypes?: readonly string[];
   designerProperties?: readonly FormesquisseEditorProperty[];

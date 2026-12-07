@@ -2867,3 +2867,80 @@ test('filtre les traductions avancées, contrôle le CSV et vérifie le message 
   await preview.getByRole('button', { name: 'Complete', exact: true }).click();
   await expect(preview.getByText('Thank you for registering.')).toBeVisible();
 });
+
+test('change la langue, le sens et le style de l’éditeur indépendamment du formulaire', async ({ page }, testInfo) => {
+  const original = JSON.parse(await readFile('docs/exemples/traductions-atelier.json', 'utf8'));
+  original.formesquisseTheme = { cssVariables: { '--sjs2-color-project-brand-600': '#b45309' } };
+  const storageKey = 'formesquisse-builder.demo.draft.v1';
+  await page.addInitScript(({ key, schema }) => localStorage.setItem(key, JSON.stringify(schema)),
+    { key: storageKey, schema: original });
+  await page.goto(demo);
+
+  const editor = page.locator('.fq-editor');
+  const host = page.locator('.demo-header');
+  const palette = editor.getByRole('complementary', { name: 'Question types' });
+  const properties = editor.getByRole('complementary', { name: 'Properties' });
+  const respondentName = 'Nom complet';
+  await editor.getByRole('button', { name: `${respondentName}, obligatoire` }).click();
+  await editor.getByLabel('Libellé', { exact: true }).fill('Nom du participant');
+  const edited = await page.evaluate((key) => localStorage.getItem(key), storageKey);
+
+  await page.getByText('Langue et apparence de l’éditeur', { exact: true }).click();
+  await page.getByLabel('Langue de l’éditeur').selectOption('en');
+  await expect(editor).toHaveAttribute('lang', 'en');
+  await expect(editor.getByRole('button', { name: 'Preview', exact: true })).toBeVisible();
+  await expect(editor.getByLabel('Label', { exact: true })).toHaveValue('Nom du participant');
+  await expect(editor.getByRole('button', { name: 'Undo', exact: true })).toHaveAttribute('aria-disabled', 'false');
+  await expect(palette.getByText('Text', { exact: true })).toBeVisible();
+  const ltrPalette = await palette.boundingBox();
+  const ltrProperties = await properties.boundingBox();
+  expect(ltrPalette!.x).toBeLessThan(ltrProperties!.x);
+
+  await page.getByLabel('Sens de lecture de l’éditeur').selectOption('rtl');
+  await page.getByLabel('Style violet').check();
+  await expect(editor.getByRole('button', { name: 'Preview', exact: true })).toBeVisible();
+  await page.getByLabel('Libellé d’aperçu personnalisé').check();
+  await expect(editor).toHaveCSS('direction', 'rtl');
+  const rtlPalette = await palette.boundingBox();
+  const rtlProperties = await properties.boundingBox();
+  expect(rtlPalette!.x).toBeGreaterThan(rtlProperties!.x);
+  await expect(palette).toHaveCSS('background-color', 'rgb(247, 240, 255)');
+  await expect(host).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+
+  const designer = editor.getByRole('tab', { name: 'Designer', exact: true });
+  const settings = editor.getByRole('tab', { name: 'Settings', exact: true });
+  await designer.focus();
+  await designer.press('ArrowLeft');
+  await expect(settings).toBeFocused();
+  await expect(settings).toHaveAttribute('aria-selected', 'true');
+  await settings.press('ArrowRight');
+  await expect(designer).toBeFocused();
+  await designer.press('End');
+  await expect(editor.getByRole('tab', { name: 'JSON', exact: true })).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(designer).toBeFocused();
+
+  await editor.getByRole('button', { name: 'Test this form', exact: true }).click();
+  const preview = editor.getByRole('dialog', { name: 'Form preview' });
+  const survey = preview.locator('.sd-root-modern');
+  await expect(preview).toHaveCSS('direction', 'rtl');
+  await expect(survey).toHaveCSS('direction', 'ltr');
+  await expect(survey).toHaveAttribute('lang', 'fr');
+  await expect(survey).toHaveCSS('--sjs2-color-project-brand-600', '#b45309');
+  await expect(survey.getByText('Nom du participant', { exact: true })).toBeVisible();
+  await expect(survey.getByRole('button', { name: 'Terminer' })).toBeVisible();
+  await preview.getByRole('button', { name: 'Return to editor' }).click();
+  await expect(editor.getByRole('button', { name: 'Nom du participant, required' })).toBeFocused();
+  expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(edited);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const toolboxToggle = editor.getByRole('button', { name: 'Toolbox', exact: true });
+  await toolboxToggle.press('Enter');
+  const closeToolbox = palette.getByRole('button', { name: 'Close toolbox' });
+  await expect(closeToolbox).toBeFocused();
+  await closeToolbox.press('Enter');
+  await expect(toolboxToggle).toBeFocused();
+
+  await page.getByLabel('Langue de l’éditeur').selectOption('fr');
+  expect((await exportForm(page, testInfo)).definition).toEqual(JSON.parse(edited!));
+});

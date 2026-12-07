@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react';
+import { useEditorLocalization } from './editor-localization.js';
 import type { SurveyObject } from './question-types.js';
 import { SurveyImportError, parseSurveyDocument } from './survey-document.js';
 import type { SurveyDraft } from './survey-document.js';
@@ -14,6 +15,7 @@ export function SurveyJsonEditor({ document, onApply, onExportForCreator, readOn
   onExportForCreator: () => void;
   readOnly: boolean;
 }) {
+  const { t } = useEditorLocalization();
   const id = useId();
   const [pendingEdit, setEdit] = useState<JsonEdit>();
   const edit = readOnly ? undefined : pendingEdit;
@@ -22,15 +24,15 @@ export function SurveyJsonEditor({ document, onApply, onExportForCreator, readOn
     if (!edit) return;
 
     try {
-      return { draft: parseSurveyDocument(edit.text) };
+      return { draft: parseSurveyDocument(edit.text, t) };
     } catch (error) {
       return {
         error: error instanceof SurveyImportError
           ? error
-          : new SurveyImportError('La structure du formulaire n’a pas pu être validée.'),
+          : new SurveyImportError(t('La structure du formulaire n’a pas pu être validée.')),
       };
     }
-  }, [edit]);
+  }, [edit, t]);
   const diagnostic = validation?.error;
   const draftChanged = edit && edit.document !== document && edit.text !== source;
 
@@ -43,13 +45,14 @@ export function SurveyJsonEditor({ document, onApply, onExportForCreator, readOn
   return (
     <div className="fq-editor-panel fq-survey-json-editor">
       <div className="fq-survey-json-source">
-        <label htmlFor={id}>Document SurveyJS</label>
+        <label htmlFor={id}>{t('Document SurveyJS')}</label>
         <p className="fq-editor-hint" id={`${id}-help`}>
-          {readOnly ? 'Définition du formulaire en lecture seule.' : 'Appliquez le JSON pour mettre à jour le brouillon du formulaire.'}
+          {readOnly ? t('Définition du formulaire en lecture seule.') : t('Appliquez le JSON pour mettre à jour le brouillon du formulaire.')}
         </p>
         <textarea
           id={id}
           rows={14}
+          dir="ltr"
           readOnly={readOnly}
           value={edit?.text ?? source}
           aria-invalid={diagnostic ? true : undefined}
@@ -66,27 +69,27 @@ export function SurveyJsonEditor({ document, onApply, onExportForCreator, readOn
       </div>
       {draftChanged && (
         <p className="fq-survey-json-note" role="status">
-          Le brouillon a changé pendant la saisie. Appliquer ce JSON remplacera sa version actuelle.
+          {t('Le brouillon a changé pendant la saisie. Appliquer ce JSON remplacera sa version actuelle.')}
         </p>
       )}
       <p className="fq-survey-json-diagnostic" id={`${id}-diagnostic`} role="status" data-error={diagnostic ? true : undefined}>
         {diagnostic && (
           <>
-            <strong>{diagnostic.kind === 'syntax' ? 'Erreur de syntaxe' : 'Structure invalide'}</strong>{' · '}
+            <strong>{diagnostic.kind === 'syntax' ? t('Erreur de syntaxe') : t('Structure invalide')}</strong>{' · '}
             {diagnostic.message}
           </>
         )}
-        {validation?.draft && 'JSON valide. Vous pouvez appliquer les modifications.'}
+        {validation?.draft && t('JSON valide. Vous pouvez appliquer les modifications.')}
       </p>
       <div className="fq-editor-actions">
         <button className="fq-editor-button fq-editor-primary" type="button" disabled={readOnly} aria-disabled={!validation?.draft} onClick={apply}>
-          Appliquer le JSON
+          {t('Appliquer le JSON')}
         </button>
         <button className="fq-editor-button" type="button" disabled={readOnly} aria-disabled={!edit} onClick={() => setEdit(undefined)}>
-          Recharger depuis le brouillon
+          {t('Recharger depuis le brouillon')}
         </button>
         <button className="fq-editor-button" type="button" onClick={onExportForCreator}>
-          Exporter pour Creator
+          {t('Exporter pour Creator')}
         </button>
       </div>
     </div>

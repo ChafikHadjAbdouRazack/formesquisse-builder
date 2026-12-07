@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { ConditionsParser } from 'survey-core';
+import { useEditorLocalization } from './editor-localization.js';
 import { getSurveyText, isEditableText } from './question-types.js';
 import type { SurveyObject } from './question-types.js';
 import { SurveyReferenceField } from './survey-reference-field.js';
@@ -23,6 +24,7 @@ export function InputExpressionSetting({ label, value, references, onChange }: {
   references: SurveyReferenceOptions;
   onChange: (value?: string) => void;
 }) {
+  const { t } = useEditorLocalization();
   const errorId = useId();
   const initial = getSurveyText(value);
   const [draft, setDraft] = useState(initial);
@@ -33,17 +35,17 @@ export function InputExpressionSetting({ label, value, references, onChange }: {
 
   return (
     <div className="fq-editor-fields">
-      <SurveyReferenceField label={label} rows={2} value={draft} references={references} readOnly={readOnly}
+      <SurveyReferenceField label={t(label)} rows={2} value={draft} references={references} readOnly={readOnly}
         invalid={invalid || undefined} describedBy={invalid ? errorId : undefined}
         onChange={setDraft}
       />
-      {invalid && <p className="fq-field-error" id={errorId} role="status">Saisissez une expression SurveyJS valide.</p>}
+      {invalid && <p className="fq-field-error" id={errorId} role="status">{t('Saisissez une expression SurveyJS valide.')}</p>}
       {!readOnly && (
         <button className="fq-editor-button" type="button" disabled={!canApply} onClick={() => {
           onChange(expression || undefined);
           setDraft(expression);
         }}>
-          Appliquer · {label}
+          {t('Appliquer · {0}', t(label))}
         </button>
       )}
     </div>

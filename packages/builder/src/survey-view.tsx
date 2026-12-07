@@ -4,9 +4,10 @@ import { Model, Serializer, surveyLocalization } from 'survey-core';
 import type { ClearFilesEvent, DownloadFileEvent, ISurveyOptions, UploadFilesEvent } from 'survey-core';
 import 'survey-core/survey.i18n';
 import { Survey } from 'survey-react-ui';
+import { useEditorLocalization } from './editor-localization.js';
 import type { SurveyElement, SurveyObject } from './question-types.js';
 import { fileMessages } from './question-types.js';
-import { splitSurveyDocument } from './survey-document.js';
+import { splitSurveyDocument, surveyThemeKey } from './survey-document.js';
 import { getRenderableTheme } from './survey-theme.js';
 import type { FormesquisseTheme } from './survey-theme.js';
 
@@ -101,24 +102,32 @@ export function SurveyView({ schema, theme, attachmentHandlers, preview = false 
     events: { onUploadFiles, onDownloadFile, onClearFiles },
   }), [schema, theme, preview, onUploadFiles, onDownloadFile, onClearFiles]);
 
-  return <Survey model={model} />;
+  const survey = <Survey model={model} />;
+  return preview ? <div className="fq-survey-scope" dir={model.localeDir ?? 'ltr'} lang={model.rootLang}>{survey}</div> : survey;
 }
 
-export function QuestionPreview({ questions, calculatedValues }: { questions: SurveyElement[]; calculatedValues?: unknown }) {
+export function QuestionPreview({ questions, calculatedValues, locale, theme }: {
+  questions: SurveyElement[];
+  calculatedValues?: unknown;
+  locale: string;
+  theme: unknown;
+}) {
+  const { t } = useEditorLocalization();
   const [open, setOpen] = useState(false);
   const schema = useMemo(() => ({
-    locale: 'fr',
+    locale,
+    [surveyThemeKey]: theme,
     showQuestionNumbers: 'off',
     showNavigationButtons: false,
     checkErrorsMode: 'onValueChanged',
     validateVisitedEmptyFields: true,
     elements: structuredClone(questions),
     ...(Array.isArray(calculatedValues) ? { calculatedValues: structuredClone(calculatedValues) } : {}),
-  }), [questions, calculatedValues]);
+  }), [questions, calculatedValues, locale, theme]);
 
   return (
     <details className="fq-question-preview" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{questions.length > 1 ? 'Tester la condition' : 'Tester cette question'}</summary>
+      <summary>{questions.length > 1 ? t('Tester la condition') : t('Tester cette question')}</summary>
       {open && <SurveyView schema={schema} preview />}
     </details>
   );
