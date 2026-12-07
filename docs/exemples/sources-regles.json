@@ -1,0 +1,42 @@
+{
+  "locale": "fr",
+  "title": "Réservation d’une visite",
+  "showQuestionNumbers": "off",
+  "textUpdateMode": "onTyping",
+  "calculatedValues": [
+    { "name": "prix_total", "expression": "{participants} * 15" }
+  ],
+  "elements": [
+    { "type": "text", "name": "participants", "title": "Nombre de participants", "inputType": "number" },
+    { "type": "text", "name": "facturation", "title": "Adresse de facturation" },
+    {
+      "type": "multipletext",
+      "name": "coordonnees",
+      "title": "Coordonnées de la réservation",
+      "items": [
+        { "name": "ville", "title": "Ville" },
+        { "name": "reference", "title": "Référence interne" }
+      ]
+    },
+    { "type": "text", "name": "retrait", "title": "Lieu de retrait" },
+    {
+      "type": "paneldynamic",
+      "name": "contacts",
+      "title": "Contacts",
+      "panelCount": 2,
+      "templateTitle": "Contact {panelIndex}",
+      "templateElements": [
+        {
+          "type": "radiogroup",
+          "name": "canal",
+          "title": "Canal de contact",
+          "choices": [
+            { "value": "courriel", "text": "Courriel" },
+            { "value": "telephone", "text": "Téléphone" }
+          ]
+        },
+        { "type": "text", "name": "telephone", "title": "Numéro de téléphone" }
+      ]
+    }
+  ]
+}

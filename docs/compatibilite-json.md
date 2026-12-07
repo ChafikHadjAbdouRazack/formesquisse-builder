@@ -105,6 +105,7 @@ creator.theme = theme;
 | [Carnet de contacts](exemples/contacts-repetables.json) | Modèle répétable limité à trois contacts, règle locale et métadonnées conservées après réimport. |
 | [Inscription à une session](exemples/validations-avancees.json) | Plage numérique, longueur, format, messages personnalisés, obligation et saisie conditionnelles, validateur importé conservé. |
 | [Inscription à une visite](exemples/regles-composees.json) | Règle à trois réponses avec ET/OU, condition de modification importée, expression avec calcul et métadonnée conservées. |
+| [Réservation d’une visite](exemples/sources-regles.json) | Sources à sélectionner dans Règles, avec un total calculé, une zone de texte groupée et deux occurrences de contact. |
 | [Inscription à un atelier de découverte](exemples/navigation-declencheurs.json) | Trois pages et deux branches à configurer depuis le même choix. Questions prêtes pour des actions sur les réponses. |
 | [Estimation de commande](exemples/calculs-texte-dynamique.json) | Deux valeurs numériques pour construire un calcul, l’afficher dans un texte d’aide et vérifier une dépendance circulaire. |
 | [Thème de l’atelier](exemples/theme-atelier.json) | Thème indépendant à importer dans **Thème**, avec des couleurs, une police et un espacement personnalisés. |

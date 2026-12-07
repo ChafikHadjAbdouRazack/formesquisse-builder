@@ -1846,7 +1846,7 @@ test('crée une règle ET/OU, vérifie ses branches et retient le renommage apr�
   const apply = rules.getByRole('button', { name: 'Appliquer la règle' });
   const criteria = rules.getByRole('group', { name: 'Critères de la règle', exact: true });
   const minimum = criteria.getByRole('group', { name: 'Critère 1', exact: true });
-  await minimum.getByLabel('Question source').selectOption('participants');
+  await minimum.getByLabel('Source de la règle').selectOption('participants');
   await minimum.getByLabel('Opérateur').selectOption('greaterorequal');
   await minimum.getByLabel('Valeur').fill('3');
   await criteria.getByRole('button', { name: 'Ajouter un groupe' }).click();
@@ -1855,10 +1855,10 @@ test('crée une règle ET/OU, vérifie ses branches et retient le renommage apr�
   const group = criteria.getByRole('group', { name: 'Groupe', exact: true });
   await group.getByLabel('Correspondance').selectOption('or');
   const profile = group.getByRole('group', { name: 'Critère 1', exact: true });
-  await profile.getByLabel('Question source').selectOption('profil');
+  await profile.getByLabel('Source de la règle').selectOption('profil');
   await profile.getByLabel('Valeur').selectOption('groupe');
   const invitation = group.getByRole('group', { name: 'Critère 2', exact: true });
-  await invitation.getByLabel('Question source').selectOption('invitation');
+  await invitation.getByLabel('Source de la règle').selectOption('invitation');
   await invitation.getByLabel('Valeur').selectOption('oui');
   await apply.click();
 
@@ -1923,6 +1923,113 @@ async function verifyVisitPreview(page: Page) {
   await expect(notes).toBeEditable();
   await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
 }
+
+test('crée et filtre les règles sur un calcul, une sous-réponse et une occurrence', async ({ page, browser }, testInfo) => {
+  await page.goto(demo);
+  await confirmImport(page, 'docs/exemples/sources-regles.json');
+  const rulesTab = page.getByRole('tab', { name: 'Règles', exact: true });
+  const rules = page.getByRole('tabpanel', { name: 'Règles', exact: true });
+  const source = rules.getByLabel('Source de la règle');
+  const apply = rules.getByRole('button', { name: 'Appliquer la règle' });
+  const value = rules.getByLabel('Valeur', { exact: true });
+  const target = rules.getByLabel('Cible de la règle');
+  await rulesTab.click();
+
+  await target.selectOption({ label: 'Question · Adresse de facturation · Page 1' });
+  await source.selectOption('prix_total');
+  await rules.getByLabel('Opérateur').selectOption('greaterorequal');
+  await value.fill('60');
+  await apply.click();
+  await expect(rules.getByRole('heading', { name: 'Édition de la règle' })).toBeFocused();
+
+  await target.selectOption({ label: 'Question · Numéro de téléphone · Page 1 › Contacts' });
+  await source.selectOption('panel.canal');
+  await rules.getByRole('combobox', { name: 'Valeur', exact: true }).selectOption('telephone');
+  await apply.click();
+
+  await target.selectOption({ label: 'Question · Lieu de retrait · Page 1' });
+  await source.selectOption('coordonnees.ville');
+  await value.fill('Cotonou');
+  await apply.click();
+
+  async function verifyPreview(current: Page) {
+    await current.getByRole('button', { name: 'Aperçu', exact: true }).click();
+    const preview = current.getByRole('dialog', { name: 'Aperçu du formulaire' });
+    const count = preview.getByRole('spinbutton', { name: 'Nombre de participants' });
+    const invoice = preview.getByRole('textbox', { name: 'Adresse de facturation' });
+    const city = preview.getByRole('textbox', { name: 'Ville' });
+    const pickup = preview.getByRole('textbox', { name: 'Lieu de retrait' });
+    const phones = preview.getByRole('textbox', { name: 'Numéro de téléphone' });
+    const phoneChoices = preview.getByText('Téléphone', { exact: true });
+    const emailChoices = preview.getByText('Courriel', { exact: true });
+    await count.fill('3');
+    await expect(invoice).toBeHidden();
+    await count.fill('4');
+    await expect(invoice).toBeVisible();
+    await city.fill('Porto-Novo');
+    await expect(pickup).toBeHidden();
+    await city.fill('Cotonou');
+    await expect(pickup).toBeVisible();
+    await phoneChoices.first().click();
+    await emailChoices.last().click();
+    await expect(phones).toHaveCount(1);
+    await emailChoices.first().click();
+    await expect(phones).toHaveCount(0);
+    await phoneChoices.last().click();
+    await expect(phones).toHaveCount(1);
+    await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+  }
+
+  await verifyPreview(page);
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await page.getByRole('group', { name: 'Modèle de Contacts' }).getByRole('button', { name: 'Canal de contact' }).click();
+  await page.getByLabel('Nom technique').fill('mode_contact');
+  await page.getByRole('button', { name: 'Vérifier le renommage' }).click();
+  await page.getByRole('button', { name: 'Renommer la question', exact: true }).click();
+  await rulesTab.click();
+
+  const search = rules.getByLabel('Rechercher une règle');
+  await search.fill('ancien_canal');
+  await expect(rules.getByText('Aucune règle ne correspond aux filtres.')).toBeVisible();
+  await search.fill('mode_contact');
+  const phoneRule = rules.getByRole('button', { name: /Condition d’affichage.*Numéro de téléphone/ });
+  await expect(phoneRule).toBeVisible();
+  await expect(rules.getByText('{panel.mode_contact}', { exact: true })).toBeVisible();
+  await rules.getByLabel('Filtrer par action').selectOption('enableIf');
+  await expect(phoneRule).toBeHidden();
+  await rules.getByLabel('Filtrer par action').selectOption('visibleIf');
+  await rules.getByLabel('Filtrer par cible').selectOption({ label: 'Question · Numéro de téléphone · Page 1 › Contacts' });
+  await phoneRule.press('Enter');
+  await expect(source).toHaveValue('panel.mode_contact');
+  await rules.screenshot({ animations: 'disabled', path: testInfo.outputPath('sources-regles.png') });
+
+  const { path } = await exportForm(page, testInfo);
+  const imported = await browser.newPage();
+  try {
+    await imported.goto(page.url());
+    await confirmImport(imported, path);
+    await verifyPreview(imported);
+    await imported.setViewportSize({ width: 320, height: 900 });
+    await imported.getByRole('tab', { name: 'Règles', exact: true }).click();
+    await imported.getByRole('button', { name: /Condition d’affichage.*Numéro de téléphone/ }).click();
+    await expect.poll(() => imported.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  } finally {
+    await imported.close();
+  }
+
+  await rules.getByRole('button', { name: 'Calculs', exact: true }).click();
+  await rules.getByRole('button', { name: 'prix_total', exact: true }).click();
+  await expect(rules.getByRole('button', { name: 'Retirer le calcul' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await page.getByRole('button', { name: 'Coordonnées de la réservation' }).click();
+  await page.getByRole('button', { name: 'Supprimer la zone 1', exact: true }).click();
+  const removal = page.getByRole('dialog', { name: 'Supprimer « Ville » ?' });
+  await expect(removal.getByText('Lieu de retrait')).toBeVisible();
+  await removal.getByRole('button', { name: 'Supprimer la zone de texte' }).click();
+  const { definition } = await exportForm(page, testInfo);
+  expect(definition.elements[2].items).toEqual([{ name: 'reference', title: 'Référence interne' }]);
+  expect(definition.elements[3]).not.toHaveProperty('visibleIf');
+});
 
 test('signale les expressions invalides et les références introuvables dans Règles', async ({ page }, testInfo) => {
   await page.goto(demo);

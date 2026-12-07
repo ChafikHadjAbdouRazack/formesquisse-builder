@@ -16,7 +16,7 @@ import { downloadJson } from './json-download.js';
 import { containerLayoutProperties, ElementLayoutSettings, PageLayoutSettings } from './layout-settings.js';
 import { MatrixSettings } from './matrix-settings.js';
 import {
-  canReferenceName, createRuleExpression, getAffectedConditions, getConditionOperators, getConditionQuestions,
+  canReferenceName, createConditionExpression, createRuleExpression, getAffectedConditions, getComparisonName, getConditionOperators, getConditionQuestions,
   questionConditionLabels,
 } from './question-conditions.js';
 import type { QuestionConditionProperty } from './question-conditions.js';
@@ -41,6 +41,7 @@ import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 import { SurveyRulesEditor } from './survey-rules-editor.js';
 import type { RuleSelection } from './survey-rules-editor.js';
+import { getMemberComparisons } from './survey-rule-sources.js';
 import { applySettings, PageNavigationSettings, pageNavigationProperties, SurveySettings } from './survey-settings.js';
 import type { FormesquisseTheme } from './survey-theme.js';
 import { SurveyThemeEditor } from './survey-theme-editor.js';
@@ -222,7 +223,7 @@ function DraftEditor({
   const selectedTemplate = selected?.parent.templates.at(-1);
   const insertInto = selectedPanel ?? selected?.parent.container ?? page;
   const editableQuestion = selectedDefinition && isEditableQuestion(selectedDefinition) ? selectedDefinition : undefined;
-  const { conditions, targets: ruleTargets, globalScope } = useMemo(() => inspectSurveyConditions(draft, elements), [draft, elements]);
+  const { conditions, targets: ruleTargets, globalScope, scopesByTemplate } = useMemo(() => inspectSurveyConditions(draft, elements), [draft, elements]);
   const triggerList = draft.properties.triggers;
   const triggerQuestions = useMemo(() => getTriggerQuestions(ruleTargets), [ruleTargets]);
   const triggers = useMemo(() => inspectSurveyTriggers(triggerList, triggerQuestions, globalScope), [triggerList, triggerQuestions, globalScope]);
@@ -662,15 +663,19 @@ function DraftEditor({
 
   function removeTextItem(item: TextItem, restoreFocus: () => void) {
     if (editableQuestion?.type !== 'multipletext') return;
+    const affected = getAffectedConditions(conditions, [editableQuestion], {
+      memberChanged: ({ reference }) => reference.suffix === '.' + item.name,
+    });
     const confirm = () => {
-      updateElement({ ...editableQuestion, items: editableQuestion.items?.filter((current) => current !== item) });
+      const next = { ...editableQuestion, items: editableQuestion.items?.filter((current) => current !== item) };
+      setPages(applySurveyChanges(pages, affected, new Map([[editableQuestion, next]])));
       restoreFocus();
     };
     const preserved = getAffectedPreservedExpressions(preservedExpressions, [editableQuestion], { itemName: item.name });
-    if (preserved.length) {
+    if (affected.length || preserved.length) {
       setPendingChange({
         title: `Supprimer « ${getSurveyText(item.title) || item.name} » ?`,
-        affected: [],
+        affected,
         preserved,
         label: 'Supprimer la zone de texte',
         destructive: true,
@@ -757,21 +762,31 @@ function DraftEditor({
   function removeMatrixMember(next: MatrixQuestion, label: string, restoreFocus: () => void, columnName?: string) {
     if (!editableQuestion) return;
 
+    const affected = getAffectedConditions(conditions, [editableQuestion], {
+      memberChanged: (condition) => {
+        const member = getMemberComparisons(next, condition.source.name)
+          .find(({ suffix }) => suffix === condition.reference.suffix);
+        return !member || !createConditionExpression({ ...condition, source: member.question });
+      },
+    });
     const preserved = getAffectedPreservedExpressions(preservedExpressions, [editableQuestion], { columnName });
-    if (preserved.length) {
+    const confirm = () => {
+      setPages(applySurveyChanges(pages, affected, new Map([[editableQuestion, next]])));
+      restoreFocus();
+    };
+    if (affected.length || preserved.length) {
       setPendingChange({
         title: `Supprimer « ${label} » ?`,
         label: 'Supprimer',
-        affected: [],
+        affected,
         preserved,
         destructive: true,
-        confirm: () => updateElement(next),
+        confirm,
       });
       return;
     }
 
-    updateElement(next);
-    restoreFocus();
+    confirm();
   }
 
   function duplicateQuestion() {
@@ -913,8 +928,26 @@ function DraftEditor({
       }
       const localToPanel = Boolean(sourceTemplate);
       const value = (includeGlobal && localToPanel ? 'panel.' : '') + definition.name;
-      return [{ question: definition, pageTitle: getContainerPath(parent), value, localToPanel, unavailable }];
+      const pageTitle = includeGlobal && localToPanel ? 'Occurrence en cours' : getContainerPath(parent);
+      return [{ question: definition, pageTitle, value, localToPanel, unavailable }];
     });
+  }
+
+  function getRuleSources({ definition, template }: (typeof ruleTargets)[number]): ConditionSource[] {
+    const sources = getConditionSources(definition, template, true);
+    const scope = scopesByTemplate.get(template);
+    if (!scope) return sources;
+    for (const reference of scope.comparisons.values()) {
+      if (reference.owner === definition) continue;
+      const dependencies = [...(reference.dependencies ?? [])];
+      if (reference.owner) dependencies.push(reference.owner);
+      const createsCycle = dependencies.some((dependency) => getConditionQuestions(dependency, conditions).some((source) => source === definition));
+      sources.push({
+        question: reference.question, reference, value: getComparisonName(reference),
+        title: reference.title, pageTitle: reference.context, unavailable: createsCycle ? 'créerait un cycle' : undefined,
+      });
+    }
+    return sources;
   }
 
   function getReferences(template?: PanelEntry): SurveyReferenceOptions {
@@ -1114,6 +1147,7 @@ function DraftEditor({
                 selectedId: selection.elementId,
                 selectedRef: selectedCard,
                 previewQuestions: previewQuestions || undefined,
+                previewCalculations: calculationList,
                 readOnly,
                 onSelect: (elementId) => select({ pageId: page.id, elementId }),
               }} />
@@ -1284,7 +1318,7 @@ function DraftEditor({
             conditions={conditions}
             selection={ruleSelection}
             version={fieldsVersion}
-            getSources={({ definition, template }) => getConditionSources(definition, template, true)}
+            getSources={getRuleSources}
             onSelect={setRuleSelection}
             onChange={({ definition }, property, expression) => {
               setPages(applySurveyChanges(pages, [{ target: definition, property, expression }]));
@@ -1304,7 +1338,7 @@ function DraftEditor({
         <fieldset className="fq-editor-controls" disabled={readOnly} hidden={ruleView !== 'calculations'}>
           <SurveyCalculationsEditor
             list={calculationList} calculations={calculations} scope={calculationScope} references={globalReferences} version={fieldsVersion}
-            getUsages={(name, index) => getCalculationUsages(preservedExpressions, triggerList, name, index)}
+            getUsages={(name, index) => getCalculationUsages(preservedExpressions, triggerList, name, index, conditions, ruleTargets)}
             onChange={(index, definition) => changeRuleList('calculatedValues', index, definition)} onOpenJson={openJsonTab}
           />
         </fieldset>
