@@ -106,9 +106,11 @@ export function createConditionExpression({ source, operator, value, localToPane
   }
 }
 
-export function createRuleExpression(rule: ComposedCondition, rename?: { from: SurveyElement; to: Question }): string | undefined {
+export function createRuleExpression(rule: ComposedCondition, rename?: { from: SurveyElement; to: Question; choice?: { from: string; to: string } }): string | undefined {
   if (!('children' in rule)) {
-    return createConditionExpression(rename?.from === rule.source ? { ...rule, source: rename.to } : rule);
+    if (rename?.from !== rule.source) return createConditionExpression(rule);
+    const value = rename.choice?.from === rule.value ? rename.choice.to : rule.value;
+    return createConditionExpression({ ...rule, source: rename.to, value });
   }
 
   const expressions: string[] = [];

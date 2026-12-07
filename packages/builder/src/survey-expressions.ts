@@ -132,6 +132,9 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
         if (!path && owner && conditions.get(owner)?.[key as QuestionConditionProperty]?.editable) continue;
         if (typeof child === 'string' && (key === 'expression' || /(?:If|Expression)$/.test(key))) {
           add(label, property, getExpressionReferences(child), context);
+        } else if (typeof child === 'string' && key === 'choicesFromQuestion' && child) {
+          const name = child.toLowerCase();
+          add(label, property, context.templates.length ? [name, `panel.${name}`] : [name], context);
         } else if (!path && context.element?.type === 'text' && (key === 'min' || key === 'max')
           && typeof child === 'string' && child.startsWith('=')) {
           add(label, property, getExpressionReferences(child.slice(1)), context);
@@ -214,17 +217,19 @@ function scopedNames(source: SurveyElement, sourceTemplates: PanelEntry[], conte
 export function getAffectedPreservedExpressions(
   { expressions, scopes }: ReturnType<typeof inspectPreservedExpressions>,
   sources: SurveyElement[],
-  { removingQuestions = false, removedPage, itemName, columnName, skipManagedTriggers = false }: {
+  { removingQuestions = false, removedPage, itemName, columnName, choiceValue, skipManagedTriggers = false }: {
     removingQuestions?: boolean;
     removedPage?: Page;
     itemName?: string;
     columnName?: string;
+    choiceValue?: string;
     skipManagedTriggers?: boolean;
   } = {},
 ) {
   const member = itemName?.toLowerCase();
   const rowReference = columnName && `row.${columnName.toLowerCase()}`;
-  return expressions.filter(({ references, page, element, templates, managedTrigger }) => {
+  return expressions.filter(({ references, page, element, templates, managedTrigger, path }) => {
+    if (choiceValue !== undefined && /(?:^|\.)choicesFromQuestion$/.test(path)) return false;
     if (skipManagedTriggers && managedTrigger) return false;
     if (removedPage && removedPage === page || removingQuestions && element && sources.includes(element)) return false;
     if (rowReference && element && sources.includes(element) && references.some((reference) => (

@@ -26,6 +26,123 @@ async function confirmImport(page: Page, path: string) {
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
 }
 
+test('configure les choix locaux, dépendants et distants puis les réimporte', async ({ page }, testInfo) => {
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  await page.route('**/api/salles-test*', async (route) => {
+    const response = new URL(route.request().url()).searchParams.get('reponse');
+    if (response === 'echec') {
+      await route.fulfill({ status: 503, body: 'Service indisponible' });
+    } else {
+      await route.fulfill({ json: { salles: response === 'vide' ? [] : [{ id: 's1', nom: 'Salle bleue' }] } });
+    }
+  });
+
+  await page.goto(demo);
+  await confirmImport(page, 'docs/exemples/options-de-choix.json');
+  await page.getByRole('button', { name: 'Équipements souhaités', exact: true }).click();
+  await properties.getByLabel('Ordre des choix').selectOption('asc');
+  await properties.getByLabel('Aucune de ces réponses', { exact: true }).check();
+  await properties.getByLabel('Libellé · Aucune de ces réponses').fill('Sans équipement');
+  await properties.getByText('Réglages de l’option 1', { exact: true }).focus();
+  await page.keyboard.press('Enter');
+  const value = properties.getByLabel('Valeur technique 1');
+  await value.fill('adaptateur');
+  await expect(properties.getByText('Cette valeur est déjà utilisée par une autre option.')).toBeVisible();
+  await value.fill('micro-sans-fil');
+  await properties.getByRole('button', { name: 'Appliquer la valeur 1' }).click();
+  await page.getByRole('dialog', { name: 'Modifier la valeur de l’option « Microphone » ?' })
+    .getByRole('button', { name: 'Modifier la valeur', exact: true }).click();
+  await expect(value).toBeFocused();
+  await properties.getByLabel('Afficher l’option 1 si', { exact: true }).fill('{places} >= 2');
+  await properties.getByRole('button', { name: 'Appliquer · Afficher l’option 1 si' }).click();
+  await properties.getByText('Réglages de l’option 3', { exact: true }).click();
+  await properties.getByLabel('Activer l’option 3 si', { exact: true }).fill('{places} >= 3');
+  await properties.getByRole('button', { name: 'Appliquer · Activer l’option 3 si' }).click();
+
+  await page.getByRole('button', { name: 'Équipement prioritaire', exact: true }).click();
+  await properties.getByLabel('Source des choix').selectOption('question:equipements');
+  await properties.getByLabel('Choix à reprendre').selectOption('selected');
+  await page.getByRole('button', { name: 'Équipements souhaités', exact: true }).click();
+  await expect(properties.getByLabel('Source des choix').locator('option[value="question:priorite"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Salle', exact: true }).click();
+  await properties.getByLabel('Source des choix').selectOption('api');
+  const url = properties.getByLabel('URL de l’API');
+  await url.fill('/api/salles-test');
+  await properties.getByLabel('Chemin du tableau').fill('salles');
+  await properties.getByLabel('Champ de la valeur').fill('id');
+  await properties.getByLabel('Champ du libellé').fill('nom');
+  await properties.getByLabel('Accepter une liste vide').check();
+  await properties.getByRole('group', { name: 'Source des options' }).screenshot({
+    path: testInfo.outputPath('options-de-choix-api.png'),
+  });
+
+  async function openPreview(response = '') {
+    const loaded = page.waitForResponse((request) => request.url().includes('/api/salles-test' + response));
+    await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+    return loaded;
+  }
+
+  async function verifyChoices(capture = false) {
+    expect((await openPreview()).status()).toBe(200);
+    const equipment = preview.locator('[data-name="equipements"]');
+    const priority = preview.locator('[data-name="priorite"]');
+    await expect(equipment.getByText('Microphone')).toHaveCount(0);
+    await expect(equipment.getByText('Sans équipement')).toBeVisible();
+    const places = preview.getByRole('spinbutton', { name: 'Nombre de places' });
+    await places.fill('2');
+    await places.press('Tab');
+    await expect(equipment.getByRole('checkbox').first()).toHaveAccessibleName('Adaptateur');
+    await expect(equipment.getByRole('checkbox', { name: 'Projecteur' })).toBeDisabled();
+    await equipment.getByText('Microphone').click();
+    await expect(preview.getByRole('textbox', { name: 'Usage du microphone' })).toBeVisible();
+    await priority.getByText('Microphone').click();
+    await equipment.getByText('Adaptateur').click();
+    await expect(priority.getByText('Adaptateur')).toBeVisible();
+    await priority.getByText('Adaptateur').click();
+    await equipment.getByText('Adaptateur').click();
+    await expect(priority.getByText('Adaptateur')).toHaveCount(0);
+    await priority.getByText('Microphone').click();
+
+    const room = preview.getByRole('combobox', { name: 'Salle' });
+    await room.press('ArrowDown');
+    await expect(preview.getByRole('option', { name: 'Salle bleue' })).toBeAttached();
+    await room.press('Enter');
+    await preview.getByRole('button', { name: 'Réponses de test' }).click();
+    await expect(preview.locator('pre')).toContainText('"priorite": "micro-sans-fil"');
+    await expect(preview.locator('pre')).toContainText('"salle": "s1"');
+    if (capture) await preview.screenshot({ path: testInfo.outputPath('options-de-choix-apercu.png') });
+    await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+  }
+
+  await verifyChoices(true);
+  for (const [mode, status] of [['vide', 200], ['echec', 503]] as const) {
+    const query = '?reponse=' + mode;
+    await url.fill('/api/salles-test' + query);
+    expect((await openPreview(query)).status()).toBe(status);
+    await expect(preview.locator('[data-name="salle"] [role="alert"]')).toHaveCount(mode === 'echec' ? 1 : 0);
+    await expect(preview.getByText('Salle bleue')).toHaveCount(0);
+    await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+  }
+
+  await url.fill('/api/salles-test?reponse=reimport');
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition.elements[1]).toMatchObject({
+    choicesOrder: 'asc', showNoneItem: true,
+    choices: [{ value: 'micro-sans-fil', text: 'Microphone', visibleIf: '{places} >= 2' },
+      { value: 'adaptateur' }, { value: 'projecteur', enableIf: '{places} >= 3' }],
+  });
+  expect(definition.elements[2]).toMatchObject({
+    choicesFromQuestion: 'equipements', choicesFromQuestionMode: 'selected',
+  });
+  expect(definition.elements[3].choicesByUrl).toEqual({
+    url: '/api/salles-test?reponse=reimport', path: 'salles', valueName: 'id', titleName: 'nom', allowEmptyResponse: true,
+  });
+  expect(definition.elements[4].visibleIf).toBe("{equipements} contains 'micro-sans-fil'");
+  await confirmImport(page, path);
+  await verifyChoices();
+});
+
 test('règle une saisie masquée et des bornes calculées avant et après réimport', async ({ page }, testInfo) => {
   const fixture = 'docs/exemples/parametres-saisies.json';
   const source = JSON.parse(await readFile(fixture, 'utf8'));

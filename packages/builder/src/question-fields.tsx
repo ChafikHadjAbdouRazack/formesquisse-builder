@@ -6,17 +6,17 @@ import { ImagePickerSettings, MultipleTextSettings, RankingSettings, RatingSetti
 import { InputSettings } from './input-settings.js';
 import { elementLayoutProperties } from './layout-settings.js';
 import { canReferenceName } from './question-conditions.js';
-import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
+import { CommentSettings, RangeSettings } from './question-settings.js';
 import {
-  getPreservedQuestionProperties, getSurveyText, hasRequiredCondition, isChoiceQuestion, isEditableText, isNumericInput, isRangeQuestion,
+  getPreservedQuestionProperties, getSurveyText, hasRequiredCondition, isEditableText, isNumericInput, isRangeQuestion,
 } from './question-types.js';
-import type { Choice, Question, TextItem } from './question-types.js';
+import type { Question, TextItem } from './question-types.js';
 import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
 export function QuestionProperties({
   question, references, showProperty, isNameUsed, requiresRenameConfirmation, onChange, onRename,
-  onAddChoice, onRemoveChoice, onAddTextItem, onRemoveTextItem, children,
+  choiceSettings, onAddTextItem, onRemoveTextItem, children,
 }: {
   question: Question;
   references: SurveyReferenceOptions;
@@ -25,8 +25,7 @@ export function QuestionProperties({
   requiresRenameConfirmation: boolean;
   onChange: (question: Question, fromInput?: boolean) => void;
   onRename: (name: string, onFinish: (confirmed: boolean) => void) => void;
-  onAddChoice: () => void;
-  onRemoveChoice: (choice: Choice, restoreFocus: () => void) => void;
+  choiceSettings?: ReactNode;
   onAddTextItem: () => void;
   onRemoveTextItem: (item: TextItem, restoreFocus: () => void) => void;
   children?: ReactNode;
@@ -143,9 +142,7 @@ export function QuestionProperties({
           )}
           {question.type === 'file' && <FileSettings question={question} onChange={onChange} />}
           {question.type === 'signaturepad' && <SignatureSettings question={question} onChange={onChange} />}
-          {isChoiceQuestion(question) && (
-            <ChoiceSettings question={question} onChange={updateInput} onAddChoice={onAddChoice} onRemoveChoice={onRemoveChoice} />
-          )}
+          {choiceSettings}
           {children}
         </>
       )}

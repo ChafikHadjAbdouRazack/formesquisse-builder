@@ -35,6 +35,34 @@ SurveyJS utilise la première page comme écran de départ à partir de deux pag
 2. Sélectionnez **Nombre de places**. Dans **Validations avancées → Plage numérique**, insérez **Capacité de la salle** dans **Maximum calculé** et cliquez sur **Appliquer · Maximum calculé**. Dans l’aperçu, vérifiez que cinq places sont refusées avec une capacité de quatre. Passez la capacité à dix, videz le champ **Nombre de places** et quittez-le avec Tab. Ressaisissez cinq places et vérifiez la réponse enregistrée.
 3. Sélectionnez **Date d’arrivée**. Insérez **Ouverture des réservations** dans **Minimum calculé**, puis appliquez l’expression. Vérifiez dans l’aperçu qu’une date avant le 10 janvier est refusée. Exportez le JSON, réimportez-le et rejouez les mêmes essais.
 
+## Vérifier les options de choix avancées
+
+1. Importez [Équiper une salle](docs/exemples/options-de-choix.json) dans la démo. Sélectionnez **Équipements souhaités**. Dans **Options → Réglages de l’option 1**, remplacez la valeur de **Microphone** par `micro-sans-fil`, puis appliquez `{places} >= 2` dans **Afficher l’option 1 si**. Dans **Tri et filtres**, choisissez le tri croissant. Dans **Options spéciales**, activez **Aucune de ces réponses**.
+2. Dans **Équipement prioritaire → Source des options**, sélectionnez **Équipements souhaités** et **Choix sélectionnés**. En **Aperçu**, passez de une à deux places, cochez puis décochez **Microphone** et observez la liste des priorités. Cochez-le de nouveau et sélectionnez-le comme priorité. Dans **Réponses de test**, vérifiez que la valeur est `micro-sans-fil`.
+3. Lancez l’API de recette ci-dessous. Dans **Salle → Source des options**, sélectionnez **API distante**. Renseignez l’URL `http://127.0.0.1:4176/api/salles-test`, le chemin `salles`, le champ de valeur `id` et le champ de libellé `nom`. Cochez **Accepter une liste vide**.
+4. En **Aperçu**, sélectionnez **Salle bleue** et vérifiez que la réponse vaut `s1`. Rouvrez l’aperçu après avoir ajouté `?reponse=vide` à l’URL, puis recommencez avec `?reponse=echec`. Vérifiez que le premier cas laisse une liste vide et que le second affiche une erreur. Rétablissez l’URL de succès, exportez, réimportez et rejouez les deux parcours.
+
+```sh
+node --input-type=module <<'EOF'
+import { createServer } from 'node:http';
+
+createServer((request, response) => {
+  const { pathname, searchParams } = new URL(request.url, 'http://127.0.0.1:4176');
+  const mode = searchParams.get('reponse');
+  const status = pathname !== '/api/salles-test' ? 404 : mode === 'echec' ? 503 : 200;
+  response.writeHead(status, {
+    'Access-Control-Allow-Origin': '*',
+    'Content-Type': 'application/json',
+  });
+  response.end(JSON.stringify(status === 200
+    ? { salles: mode === 'vide' ? [] : [{ id: 's1', nom: 'Salle bleue' }] }
+    : { erreur: 'Service indisponible' }));
+}).listen(4176, '127.0.0.1');
+EOF
+```
+
+L’aperçu et le formulaire publié chargent les choix via SurveyJS. Utilisez une URL accessible depuis le navigateur et autorisez l’origine de l’application sur l’API si elle est distincte. La source par question reprend les choix et le tri de cette question. Les expressions propres à une option statique utilisent les références du formulaire. [Sources REST SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/choicesrestful) · [Reprise des choix SurveyJS](https://surveyjs.io/form-library/examples/carry-forward-responses/documentation)
+
 ## Vérifier les types de questions
 
 Ajoutez les types suivants depuis la palette. Pour chaque question, modifiez ses **Propriétés**, puis ouvrez **Tester cette question** sous sa carte. Le rendu SurveyJS applique les réglages de la question sélectionnée.
