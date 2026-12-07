@@ -58,13 +58,13 @@ test('offers each template once for an allowed question type registered with Sur
   }
 });
 
-test('recognizes attachments and keeps imported settings outside the editor controls', () => {
+test('recognizes advanced attachment settings and preserves unknown properties', () => {
   const file = { ...createQuestion('file', 'piece'), acceptedTypes: ['.pdf', 'image/*'], confirmDelete: false };
   const signature = { ...createQuestion('signaturepad', 'accord'), penMinWidth: 1 };
   assert(isEditableQuestion(file));
   assert(isEditableQuestion(signature));
-  assert.deepEqual(getPreservedQuestionProperties(file), ['confirmDelete']);
-  assert.deepEqual(getPreservedQuestionProperties(signature), ['penMinWidth']);
+  assert.deepEqual(getPreservedQuestionProperties({ ...file, referenceExterne: 'PIECE-01' }), ['referenceExterne']);
+  assert.deepEqual(getPreservedQuestionProperties(signature), []);
   assert.equal(signature.signatureAutoScaleEnabled, true);
 
   const older = { elements: [file, { ...signature, signatureWidth: '420px' }] };
