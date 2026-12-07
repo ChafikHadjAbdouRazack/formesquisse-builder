@@ -766,6 +766,13 @@
 
 .fq-theme-fields {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  align-items: start;
+  margin-block: 1rem;
+}
+
+.fq-theme-fields legend {
+  padding: 0 0 0.5rem;
+  font-weight: 650;
 }
 
 .fq-translation-selectors {
