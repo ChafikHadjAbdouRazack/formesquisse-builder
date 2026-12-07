@@ -1,0 +1,20 @@
+{
+  "title": "Réserver des places",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "elements": [
+    { "type": "text", "name": "reference", "title": "Référence du dossier", "isRequired": true },
+    { "type": "text", "inputType": "number", "name": "capacite", "title": "Capacité de la salle", "defaultValue": 4 },
+    { "type": "text", "inputType": "number", "name": "suggestion", "title": "Places suggérées" },
+    { "type": "text", "inputType": "number", "name": "places", "title": "Nombre de places", "min": 1 },
+    { "type": "text", "inputType": "date", "name": "ouverture", "title": "Ouverture des réservations", "defaultValue": "2027-01-10" },
+    { "type": "text", "inputType": "date", "name": "arrivee", "title": "Date d’arrivée" },
+    { "type": "text", "name": "contact", "title": "Courriel de contact" },
+    {
+      "type": "comment",
+      "name": "remarques",
+      "title": "Remarques",
+      "placeHolder": { "default": "Any requests?", "fr": "Avez-vous une demande ?" }
+    }
+  ]
+}

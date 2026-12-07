@@ -132,6 +132,9 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
         if (!path && owner && conditions.get(owner)?.[key as QuestionConditionProperty]?.editable) continue;
         if (typeof child === 'string' && (key === 'expression' || /(?:If|Expression)$/.test(key))) {
           add(label, property, getExpressionReferences(child), context);
+        } else if (!path && context.element?.type === 'text' && (key === 'min' || key === 'max')
+          && typeof child === 'string' && child.startsWith('=')) {
+          add(label, property, getExpressionReferences(child.slice(1)), context);
         } else {
           visit(child, label, property, context, text || textProperties.has(key));
         }

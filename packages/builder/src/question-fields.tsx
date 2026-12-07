@@ -3,11 +3,12 @@ import type { ReactNode } from 'react';
 import { FileSettings, SignatureSettings } from './attachment-settings.js';
 import type { FormesquisseEditorProperty } from './editor-configuration.js';
 import { ImagePickerSettings, MultipleTextSettings, RankingSettings, RatingSettings } from './enriched-question-settings.js';
+import { InputSettings } from './input-settings.js';
 import { elementLayoutProperties } from './layout-settings.js';
 import { canReferenceName } from './question-conditions.js';
 import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
 import {
-  getPreservedQuestionProperties, getSurveyText, hasRequiredCondition, isChoiceQuestion, isEditableText, isRangeQuestion,
+  getPreservedQuestionProperties, getSurveyText, hasRequiredCondition, isChoiceQuestion, isEditableText, isNumericInput, isRangeQuestion,
 } from './question-types.js';
 import type { Choice, Question, TextItem } from './question-types.js';
 import { SurveyReferenceField } from './survey-reference-field.js';
@@ -128,7 +129,12 @@ export function QuestionProperties({
       {showProperty('typeSettings') && (
         <>
           {question.type === 'comment' && <CommentSettings question={question} onChange={updateInput} />}
-          {isRangeQuestion(question) && question.inputType === 'date' && <RangeSettings question={question} onChange={updateInput} />}
+          {(question.type === 'text' || question.type === 'comment') && (
+            <InputSettings question={question} references={references} onChange={onChange} />
+          )}
+          {isRangeQuestion(question) && !isNumericInput(question.inputType) && (
+            <RangeSettings key={question.inputType} question={question} references={references} onChange={onChange} />
+          )}
           {question.type === 'rating' && <RatingSettings question={question} onChange={onChange} />}
           {question.type === 'ranking' && <RankingSettings question={question} onChange={onChange} />}
           {question.type === 'imagepicker' && <ImagePickerSettings question={question} onChange={onChange} />}

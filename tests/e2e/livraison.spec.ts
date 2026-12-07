@@ -26,6 +26,107 @@ async function confirmImport(page: Page, path: string) {
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
 }
 
+test('règle une saisie masquée et des bornes calculées avant et après réimport', async ({ page }, testInfo) => {
+  const fixture = 'docs/exemples/parametres-saisies.json';
+  const source = JSON.parse(await readFile(fixture, 'utf8'));
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+
+  async function verifyPreview(capture = false) {
+    await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+    const reference = preview.locator('[data-name="reference"] input');
+    const capacity = preview.getByRole('spinbutton', { name: 'Capacité de la salle' });
+    const places = preview.getByRole('spinbutton', { name: 'Nombre de places' });
+    const arrival = preview.locator('[data-name="arrivee"] input');
+    const complete = preview.getByRole('button', { name: 'Terminer' });
+    await expect(reference).toHaveValue('RS-012');
+    await expect(reference).toHaveAttribute('placeholder', 'RS-000');
+    await expect(preview.getByRole('spinbutton', { name: 'Places suggérées' })).toHaveValue('2');
+    await expect(places).toHaveAttribute('max', '4');
+    await expect(arrival).toHaveAttribute('min', '2027-01-10');
+    await expect(preview.getByRole('textbox', { name: 'Courriel de contact' })).toHaveAttribute('type', 'email');
+    await expect(preview.getByRole('textbox', { name: 'Remarques' })).toHaveAttribute('placeholder', 'Avez-vous une demande ?');
+    if (capture) await preview.screenshot({ path: testInfo.outputPath('parametres-saisies-apercu.png') });
+
+    await reference.press('Home');
+    await reference.press('Shift+End');
+    await reference.pressSequentially('x34');
+    await places.fill('5');
+    await places.press('Tab');
+    await arrival.fill('2027-01-09');
+    await complete.click();
+    await expect(preview.getByText('Choisissez un nombre de places adapté à la capacité.')).toBeVisible();
+    await expect(reference).toHaveValue('RS-34_');
+    expect(await arrival.evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow)).toBe(true);
+
+    await reference.pressSequentially('5');
+    await expect(reference).toHaveValue('RS-345');
+    await capacity.fill('10');
+    await capacity.press('Tab');
+    await expect(places).toHaveAttribute('max', '10');
+    await places.clear();
+    await places.press('Tab');
+    await places.fill('5');
+    await places.press('Tab');
+    await expect(places).toHaveValue('5');
+    await arrival.fill('2027-01-11');
+    await complete.click();
+    await preview.getByRole('button', { name: 'Réponses de test' }).click();
+    await expect(preview.locator('pre')).toContainText('"reference": "RS-345"');
+    await expect(preview.locator('pre')).toContainText('"places": 5');
+    await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+  }
+
+  await page.goto(demo);
+  await confirmImport(page, fixture);
+  await page.getByRole('button', { name: 'Référence du dossier, obligatoire' }).click();
+  await properties.getByLabel('Texte indicatif', { exact: true }).fill('RS-000');
+  await properties.getByLabel('Type de masque').selectOption('pattern');
+  await properties.getByLabel('Motif', { exact: true }).fill('RS-999');
+  await properties.getByLabel('Enregistrer la réponse avec le masque').check();
+  await properties.getByLabel('Valeur initiale', { exact: true }).fill('RS-012');
+  await properties.getByRole('group', { name: 'Paramètres de saisie' }).screenshot({
+    path: testInfo.outputPath('parametres-saisies-proprietes.png'),
+  });
+  await page.getByRole('button', { name: 'Courriel de contact', exact: true }).click();
+  await properties.getByLabel('Format de saisie').selectOption('email');
+  await page.getByRole('button', { name: 'Date d’arrivée', exact: true }).click();
+  await properties.getByLabel('Insérer une référence · Minimum calculé').selectOption('ouverture');
+  await properties.getByRole('button', { name: 'Appliquer · Minimum calculé' }).click();
+
+  await page.getByRole('button', { name: 'Places suggérées', exact: true }).click();
+  await properties.getByLabel('Valeur initiale calculée', { exact: true }).fill('{capacite} / 2');
+  await properties.getByRole('button', { name: 'Appliquer · Valeur initiale calculée' }).click();
+  await page.getByRole('button', { name: 'Nombre de places', exact: true }).click();
+  await properties.getByText('Validations avancées', { exact: true }).click();
+  const applyMaximum = properties.getByRole('button', { name: 'Appliquer · Maximum calculé' });
+  await properties.getByLabel('Maximum calculé', { exact: true }).fill('{capacite} +');
+  await expect(applyMaximum).toBeDisabled();
+  await expect(properties.getByText('Saisissez une expression SurveyJS valide.')).toBeVisible();
+  await properties.getByRole('textbox', { name: 'Maximum calculé', exact: true }).clear();
+  await properties.getByLabel('Insérer une référence · Maximum calculé').selectOption('capacite');
+  await applyMaximum.click();
+  await expect(properties.getByLabel('Maximum', { exact: true })).toHaveAttribute('readonly', '');
+  await properties.getByLabel('Message au-dessus du maximum').fill('Choisissez un nombre de places adapté à la capacité.');
+  await verifyPreview(true);
+
+  const [reference, capacity, suggestion, places, opening, arrival, contact, remarks] = source.elements;
+  const exported = await exportForm(page, testInfo);
+  expect(exported.definition).toEqual({ ...source, elements: [
+    { ...reference, placeholder: 'RS-000', maskType: 'pattern', maskSettings: { pattern: 'RS-999', saveMaskedValue: true }, defaultValue: 'RS-012' },
+    capacity,
+    { ...suggestion, defaultValueExpression: '{capacite} / 2' },
+    { ...places, maxValueExpression: '{capacite}',
+      maxErrorText: 'Choisissez un nombre de places adapté à la capacité.' },
+    opening,
+    { ...arrival, minValueExpression: '{ouverture}' },
+    { ...contact, inputType: 'email' },
+    remarks,
+  ] });
+  await confirmImport(page, exported.path);
+  await verifyPreview();
+});
+
 test('met en page les champs d’un panneau et conserve la grille après réimport', async ({ page }, testInfo) => {
   const fixture = 'docs/exemples/mise-en-page-panneaux.json';
   const source = JSON.parse(await readFile(fixture, 'utf8'));

@@ -1,12 +1,14 @@
 import { useId, useRef, useState } from 'react';
 import { RangeSettings } from './question-settings.js';
-import { getSurveyText, isEditableText, isRangeQuestion, isSurveyObject, supportsTextValidators } from './question-types.js';
+import { getSurveyText, isEditableText, isNumericInput, isRangeQuestion, isSurveyObject, supportsTextValidators } from './question-types.js';
 import type { Question, SurveyObject } from './question-types.js';
+import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
 type MessageProperty = 'requiredErrorText' | 'minErrorText' | 'maxErrorText';
 
-export function ValidationSettings({ question, onChange }: {
+export function ValidationSettings({ question, references, onChange }: {
   question: Question;
+  references: SurveyReferenceOptions;
   onChange: (question: Question, fromInput?: boolean) => void;
 }) {
   function messageField(property: MessageProperty, label: string) {
@@ -26,10 +28,10 @@ export function ValidationSettings({ question, onChange }: {
   return (
     <div className="fq-editor-fields">
       {messageField('requiredErrorText', 'Message pour une réponse manquante')}
-      {isRangeQuestion(question) && question.inputType === 'number' && (
+      {isRangeQuestion(question) && isNumericInput(question.inputType) && (
         <fieldset className="fq-option-properties">
           <legend>Plage numérique</legend>
-          <RangeSettings question={question} onChange={(next) => onChange(next, true)} />
+          <RangeSettings key={question.inputType} question={question} references={references} onChange={onChange} />
           {messageField('minErrorText', 'Message sous le minimum')}
           {messageField('maxErrorText', 'Message au-dessus du maximum')}
         </fieldset>

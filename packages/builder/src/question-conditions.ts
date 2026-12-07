@@ -1,6 +1,6 @@
 import { BinaryOperand, ConditionsParser, Const, Variable } from 'survey-core';
 import type { Operand } from 'survey-core';
-import { getChoiceValue, isChoiceQuestion, isEditableQuestion, isRangeQuestion } from './question-types.js';
+import { getChoiceValue, isChoiceQuestion, isEditableQuestion, isNumericInput, isRangeQuestion } from './question-types.js';
 import type { Question, SurveyElement, SurveyObject } from './question-types.js';
 
 export const conditionOperators = {
@@ -93,7 +93,7 @@ export function createConditionExpression({ source, operator, value, localToPane
     }
   }
 
-  const expected = choice !== undefined ? getChoiceValue(choice) : inputType === 'number' ? Number(value) : value;
+  const expected = choice !== undefined ? getChoiceValue(choice) : isNumericInput(inputType) ? Number(value) : value;
   if (typeof expected === 'number' && !Number.isFinite(expected)) return;
 
   const literal = typeof expected === 'string' ? `'${expected.replace(/['"]/g, '\\$&')}'` : String(expected);
@@ -149,7 +149,7 @@ function readEditableCondition(operand: Operand, byName: ReadonlyMap<string, Sur
   if (isChoiceQuestion(source)) {
     if (!source.choices?.some((choice) => getChoiceValue(choice) === value)) return;
   } else {
-    const isNumeric = source.type === 'text' && source.inputType === 'number';
+    const isNumeric = source.type === 'text' && isNumericInput(source.inputType);
     if (typeof value !== (isNumeric ? 'number' : 'string')) return;
   }
 
