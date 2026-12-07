@@ -196,6 +196,14 @@ L’onglet **Règles** gère l’affichage, l’autorisation de saisie et l’ob
 
 La comparaison visuelle accepte aussi les lignes de matrices, les cellules compatibles et l’index d’une occurrence (`panelIndex`, à partir de zéro). Une comparaison sur une valeur calculée peut utiliser un nombre, du texte ou un booléen. Les expressions hors de ce périmètre restent accessibles dans **JSON**.
 
+## Vérifier les matrices et panneaux dynamiques avancés
+
+1. Lancez `npm ci` puis `npm run dev`. Importez **Préparation d’un atelier**. [Formulaire de départ](docs/exemples/matrices-panneaux-avances.json)
+2. Sélectionnez **Matériel à préparer**. Dans **Lignes → Visibilité de la ligne 2**, appliquez `{places} >= 2`. Dans **Colonne 1 → Expressions et validations des cellules**, appliquez `{places} >= 2 and {rowName} = 'prioritaire'` à **Afficher la cellule si**. Appliquez `{rowName} = 'prioritaire'` à **Exiger une réponse dans la cellule si** et `{places}` à **Minimum calculé de la cellule**. Ajoutez une **Condition de validation** avec `{row.quantite} <= 5` et le message « Prévoyez au plus cinq kits. ».
+3. Dans **Colonne 2 → Expressions et validations des cellules**, prenez **Formats disponibles** comme source et **Choix sélectionnés** comme mode. Dans **Badges → Expressions de la matrice**, appliquez `{places}` à **Nombre de lignes calculé**. Dans **Participants → Expressions des occurrences**, appliquez `{places}` à **Nombre d’occurrences calculé** et `{panel.masquer} <> true` à **Afficher une occurrence si**.
+4. En **Aperçu**, avec **1** place, vérifiez que la cellule de quantité et la ligne **Kit standard** sont masquées et que le formulaire affiche un badge et un participant. Passez à **2**. Vérifiez que **Kit standard** et la cellule du **Kit prioritaire** apparaissent, avec deux badges et deux participants. La quantité **1** est sous le minimum, **6** déclenche le message personnalisé et **2** est acceptée. Cochez uniquement **Papier** et vérifiez que la liste de formats de la matrice propose seulement **Papier**.
+5. Passez à **5** places. Vérifiez que la matrice **Badges** et le panneau **Participants** s’arrêtent à trois occurrences. Activez **Masquer ce participant** dans la première occurrence et vérifiez que seules les deux autres restent visibles. Exportez le JSON, réimportez-le et rejouez l’aperçu.
+
 ## Vérifier la navigation et les déclencheurs
 
 1. Importez **Inscription à un atelier de découverte**. Ouvrez **Règles → Déclencheurs → Nouveau déclencheur**. Choisissez **Sauter vers une question**, sélectionnez **Adresse électronique** comme destination et ajoutez le critère **Souhaitez-vous participer ? = Oui, je participe**. Cliquez sur **Appliquer le déclencheur**. [Fichier JSON](docs/exemples/navigation-declencheurs.json)

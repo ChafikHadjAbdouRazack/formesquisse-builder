@@ -1,0 +1,54 @@
+{
+  "title": "Préparation d’un atelier",
+  "showQuestionNumbers": "off",
+  "checkErrorsMode": "onValueChanged",
+  "pages": [
+    {
+      "name": "atelier",
+      "elements": [
+        { "type": "text", "name": "places", "title": "Nombre de places", "inputType": "number", "defaultValue": 1, "min": 1, "max": 5 },
+        {
+          "type": "checkbox",
+          "name": "formats",
+          "title": "Formats disponibles",
+          "choices": [{ "value": "papier", "text": "Papier" }, { "value": "pdf", "text": "PDF" }]
+        },
+        {
+          "type": "matrixdropdown",
+          "name": "materiel",
+          "title": "Matériel à préparer",
+          "rows": [
+            { "value": "prioritaire", "text": "Kit prioritaire", "referenceExterne": "kit-01" },
+            { "value": "standard", "text": "Kit standard" }
+          ],
+          "columns": [
+            { "name": "quantite", "title": "Quantité prioritaire", "cellType": "text", "inputType": "number" },
+            { "name": "format", "title": "Format du kit", "cellType": "dropdown", "width": "35%" }
+          ]
+        },
+        {
+          "type": "matrixdynamic",
+          "name": "badges",
+          "title": "Badges",
+          "rowCount": 1,
+          "minRowCount": 1,
+          "maxRowCount": 3,
+          "columns": [{ "name": "badge", "title": "Nom sur le badge", "cellType": "text" }]
+        },
+        {
+          "type": "paneldynamic",
+          "name": "participants",
+          "title": "Participants",
+          "panelCount": 1,
+          "minPanelCount": 1,
+          "maxPanelCount": 3,
+          "templateTitle": "Participant {panelIndex}",
+          "templateElements": [
+            { "type": "text", "name": "identite", "title": "Nom du participant", "placeholder": "Prénom et nom" },
+            { "type": "boolean", "name": "masquer", "title": "Masquer ce participant", "defaultValue": false }
+          ]
+        }
+      ]
+    }
+  ]
+}

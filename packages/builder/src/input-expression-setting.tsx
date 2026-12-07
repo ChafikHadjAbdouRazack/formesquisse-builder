@@ -1,8 +1,21 @@
 import { useId, useState } from 'react';
 import { ConditionsParser } from 'survey-core';
 import { getSurveyText, isEditableText } from './question-types.js';
+import type { SurveyObject } from './question-types.js';
 import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
+
+export function ExpressionSettings({ definition, fields, references, onChange }: {
+  definition: SurveyObject;
+  fields: readonly (readonly [property: string, label: string])[];
+  references: SurveyReferenceOptions;
+  onChange: (changes: SurveyObject) => void;
+}) {
+  return fields.map(([property, label]) => (
+    <InputExpressionSetting key={property} label={label} value={definition[property]} references={references}
+      onChange={(value) => onChange({ [property]: value })} />
+  ));
+}
 
 export function InputExpressionSetting({ label, value, references, onChange }: {
   label: string;

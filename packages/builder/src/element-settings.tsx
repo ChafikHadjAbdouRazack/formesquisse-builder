@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { settings } from 'survey-core';
 import type { FormesquisseEditorProperty } from './editor-configuration.js';
+import { InputExpressionSetting } from './input-expression-setting.js';
 import { elementLayoutProperties } from './layout-settings.js';
 import { PreservedProperties } from './question-fields.js';
 import { getSurveyText, isEditableText, isSurveyObject } from './question-types.js';
@@ -11,18 +12,20 @@ import { getContainerId, getContainerPath } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
 import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
+import { applySettings } from './survey-settings.js';
 
-export function PanelProperties({ panel, references, showProperty, onChange }: {
+export function PanelProperties({ panel, references, occurrenceReferences, showProperty, onChange }: {
   panel: PanelEntry;
   references: SurveyReferenceOptions;
+  occurrenceReferences: SurveyReferenceOptions;
   showProperty: (property: FormesquisseEditorProperty) => boolean;
   onChange: (panel: SurveyElement, fromInput: boolean) => void;
 }) {
   const { definition } = panel;
   const dynamic = isDynamicPanel(panel);
   const limit = settings.panel.maxPanelCount;
-  const editableCounts = dynamic && !definition.panelCountExpression && !definition.dataSource
-    && !(isSurveyObject(definition.bindings) && definition.bindings.panelCount)
+  const canSetCount = !definition.dataSource && !(isSurveyObject(definition.bindings) && definition.bindings.panelCount);
+  const editableCounts = dynamic && canSetCount
     && panelCountFields.every(({ key }) => {
       const value = definition[key];
       return value === undefined || typeof value === 'number' && Number.isSafeInteger(value) && value <= limit;
@@ -32,7 +35,11 @@ export function PanelProperties({ panel, references, showProperty, onChange }: {
   if (isEditableText(definition.description)) editable.push('description');
   if (definition.startWithNewLine === undefined || typeof definition.startWithNewLine === 'boolean') editable.push('startWithNewLine');
   if (showProperty('layout')) editable.push(...elementLayoutProperties(definition));
-  if (editableCounts) editable.push(...panelCountFields.map(({ key }) => key));
+  if (showProperty('typeSettings') && dynamic) {
+    if (editableCounts) editable.push(...panelCountFields.map(({ key }) => key));
+    if (canSetCount && isEditableText(definition.panelCountExpression)) editable.push('panelCountExpression');
+    if (isEditableText(definition.templateVisibleIf)) editable.push('templateVisibleIf');
+  }
 
   return (
     <div className="fq-editor-fields">
@@ -47,6 +54,19 @@ export function PanelProperties({ panel, references, showProperty, onChange }: {
       {showProperty('typeSettings') && dynamic && (editableCounts ? <PanelCounts panel={definition} limit={limit} onChange={onChange} /> : (
         <p className="fq-editor-hint">Les réglages d’occurrences importés sont conservés dans l’onglet JSON.</p>
       ))}
+      {showProperty('typeSettings') && dynamic && (
+        <details className="fq-option-properties">
+          <summary>Expressions des occurrences</summary>
+          <div className="fq-editor-fields">
+            {canSetCount && <InputExpressionSetting label="Nombre d’occurrences calculé"
+              value={definition.panelCountExpression} references={references}
+              onChange={(panelCountExpression) => onChange(applySettings(definition, { panelCountExpression }), false)} />}
+            <InputExpressionSetting label="Afficher une occurrence si" value={definition.templateVisibleIf}
+              references={occurrenceReferences}
+              onChange={(templateVisibleIf) => onChange(applySettings(definition, { templateVisibleIf }), false)} />
+          </div>
+        </details>
+      )}
       <PreservedProperties names={Object.keys(definition).filter((key) => !editable.includes(key))} />
     </div>
   );

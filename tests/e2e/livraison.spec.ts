@@ -1587,6 +1587,117 @@ test('configure les matrices et retrouve leurs réponses après réimport', asyn
   }
 });
 
+test('configure les cellules et les occurrences calculées puis rejoue le formulaire réimporté', async ({ page }, testInfo) => {
+  page.setDefaultTimeout(5000);
+  await page.goto(demo);
+  await confirmImport(page, 'docs/exemples/matrices-panneaux-avances.json');
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  const cellSettings = 'Expressions et validations des cellules';
+
+  async function applyExpression(label: string, expression: string, scope: Locator = properties) {
+    await scope.getByRole('textbox', { name: label, exact: true }).fill(expression);
+    await scope.getByRole('button', { name: 'Appliquer · ' + label, exact: true }).press('Enter');
+  }
+
+  await page.getByRole('button', { name: 'Matériel à préparer', exact: true }).click();
+  await properties.getByText('Visibilité de la ligne 2', { exact: true }).click();
+  await applyExpression('Afficher la ligne 2 si', '{places} >= 2');
+  const quantity = properties.getByRole('group', { name: 'Colonne 1', exact: true });
+  await quantity.getByText(cellSettings, { exact: true }).press('Enter');
+  const visibility = 'Afficher la cellule si';
+  await quantity.getByRole('textbox', { name: visibility, exact: true }).fill('{places} >=');
+  await expect(quantity.getByRole('button', { name: 'Appliquer · ' + visibility, exact: true })).toBeDisabled();
+  await applyExpression(visibility, "{places} >= 2 and {rowName} = 'prioritaire'", quantity);
+  await applyExpression('Exiger une réponse dans la cellule si', "{rowName} = 'prioritaire'", quantity);
+  await applyExpression('Minimum calculé de la cellule', '{places}', quantity);
+  await quantity.getByLabel('Ajouter une validation').selectOption('expression');
+  await quantity.getByLabel('La réponse est valide si', { exact: true }).fill('{row.quantite} <= 5');
+  await quantity.getByLabel('Message si la réponse est invalide').fill('Prévoyez au plus cinq kits.');
+  await quantity.getByRole('button', { name: 'Appliquer la validation' }).press('Enter');
+
+  const format = properties.getByRole('group', { name: 'Colonne 2', exact: true });
+  await format.getByText(cellSettings, { exact: true }).click();
+  await format.getByLabel('Source des choix de la cellule').selectOption('formats');
+  await format.getByLabel('Choix à reprendre dans la cellule').selectOption('selected');
+
+  await page.getByRole('button', { name: 'Badges', exact: true }).click();
+  await properties.getByText('Expressions de la matrice', { exact: true }).press('Enter');
+  const rowCount = 'Nombre de lignes calculé';
+  await properties.getByLabel('Insérer une référence · ' + rowCount).selectOption('places');
+  await expect(properties.getByRole('textbox', { name: rowCount, exact: true })).toBeFocused();
+  await properties.getByRole('button', { name: 'Appliquer · ' + rowCount, exact: true }).press('Enter');
+
+  const panelCard = page.getByRole('button', { name: 'Participants, panneau répétable', exact: true });
+  await panelCard.click();
+  await properties.getByText('Expressions des occurrences', { exact: true }).press('Enter');
+  await applyExpression('Nombre d’occurrences calculé', '{places}');
+  await applyExpression('Afficher une occurrence si', '{panel.masquer} <> true');
+
+  async function verifyPreview(capture = false) {
+    await page.getByRole('button', { name: 'Aperçu', exact: true }).press('Enter');
+    const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+    const places = preview.getByRole('spinbutton', { name: 'Nombre de places' });
+    const table = preview.locator('[data-name="materiel"]');
+    const cell = table.getByRole('spinbutton');
+    const badges = preview.locator('[data-name="badges"]').getByRole('textbox');
+    const names = preview.getByPlaceholder('Prénom et nom');
+    await expect(cell).toHaveCount(0);
+    await expect(table.getByText('Kit standard')).toHaveCount(0);
+    await expect(badges).toHaveCount(1);
+    await expect(names).toHaveCount(1);
+
+    await places.fill('2');
+    await places.press('Tab');
+    await expect(table.getByText('Kit standard')).toBeVisible();
+    await expect(cell).toHaveCount(1);
+    await expect(badges).toHaveCount(2);
+    await expect(names).toHaveCount(2);
+    await cell.fill('6');
+    await cell.press('Tab');
+    await expect(table.getByText('Prévoyez au plus cinq kits.')).toBeVisible();
+    await cell.fill('1');
+    await expect(cell).toHaveAttribute('min', '2');
+    await cell.fill('2');
+    await cell.press('Tab');
+    await expect(table.getByText('Prévoyez au plus cinq kits.')).toHaveCount(0);
+    await preview.getByText('Papier', { exact: true }).click();
+    const firstChoice = table.getByRole('combobox').first();
+    await firstChoice.press('ArrowDown');
+    await expect(preview.getByRole('option', { name: 'Papier', exact: true })).toBeVisible();
+    await expect(preview.getByRole('option', { name: 'PDF', exact: true })).toHaveCount(0);
+    await firstChoice.press('Enter');
+
+    if (capture) {
+      await page.setViewportSize({ width: 1440, height: 1840 });
+      await places.click();
+      await places.blur();
+      await preview.screenshot({ animations: 'disabled', path: testInfo.outputPath('matrices-panneaux-avances.png') });
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    }
+    await places.fill('5');
+    await places.press('Tab');
+    await expect(badges).toHaveCount(3);
+    await expect(names).toHaveCount(3);
+    await preview.getByRole('switch', { name: 'Masquer ce participant' }).first().press('Space');
+    await expect(names).toHaveCount(2);
+    await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).press('Enter');
+  }
+
+  await verifyPreview(true);
+  await expect(panelCard).toBeFocused();
+  const { path, definition } = await exportForm(page, testInfo);
+  const [, , matrix, dynamic, panel] = definition.pages[0].elements;
+  expect(matrix.rows[0].referenceExterne).toBe('kit-01');
+  expect(matrix.rows[1].visibleIf).toBe('{places} >= 2');
+  expect(matrix.columns[1]).toMatchObject({ width: '35%', choicesFromQuestion: 'formats', choicesFromQuestionMode: 'selected' });
+  expect(dynamic).toMatchObject({ rowCountExpression: '{places}', minRowCount: 1, maxRowCount: 3 });
+  expect(panel).toMatchObject({ panelCountExpression: '{places}', minPanelCount: 1, maxPanelCount: 3, templateVisibleIf: '{panel.masquer} <> true' });
+  expect(panel.templateElements[0].placeholder).toBe('Prénom et nom');
+  await confirmImport(page, path);
+  await verifyPreview();
+  expect((await exportForm(page, testInfo)).definition).toEqual(definition);
+});
+
 test('crée un panneau répétable et valide ses occurrences et sa condition locale', async ({ page }, testInfo) => {
   await page.goto(demo);
   const palette = page.getByRole('complementary', { name: 'Types de questions' });

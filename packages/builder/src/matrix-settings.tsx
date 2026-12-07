@@ -1,10 +1,18 @@
 import { useId, useRef, useState } from 'react';
 import { settings } from 'survey-core';
+import { choiceSourceModes } from './choice-settings.js';
+import type { ChoiceSource } from './choice-settings.js';
+import { ExpressionSettings, InputExpressionSetting } from './input-expression-setting.js';
+import { SelectSetting } from './question-settings.js';
 import {
   canEditMatrixRowCounts, createMatrixChoice, createMatrixColumn, getChoiceText, getChoiceValue, getSurveyText,
-  isEditableChoiceList, isEditableText, textInputTypes,
+  isEditableChoiceList, isEditableText, isNumericInput, isSurveyObject, textInputTypes,
 } from './question-types.js';
-import type { CellMatrix, Choice, DynamicMatrix, MatrixColumn, MatrixQuestion } from './question-types.js';
+import type { CellMatrix, Choice, DynamicMatrix, MatrixColumn, MatrixQuestion, SurveyObject } from './question-types.js';
+import { canInsertReference } from './survey-calculations.js';
+import type { SurveyReferenceOptions } from './survey-reference-field.js';
+import { applySettings } from './survey-settings.js';
+import { TextValidationSettings } from './validation-settings.js';
 
 const cellTypes = {
   checkbox: 'Cases à cocher',
@@ -26,8 +34,35 @@ const choiceLists = {
 };
 type ChoiceListKind = keyof typeof choiceLists;
 
+const cellExpressionFields = [
+  ['visibleIf', 'Afficher la cellule si'],
+  ['enableIf', 'Activer la cellule si'],
+  ['requiredIf', 'Exiger une réponse dans la cellule si'],
+] as const;
+const choiceExpressionFields = [
+  ['choicesVisibleIf', 'Filtrer les choix de la cellule si'],
+  ['choicesEnableIf', 'Activer les choix de la cellule si'],
+] as const;
+const boundExpressionFields = [
+  ['minValueExpression', 'Minimum calculé de la cellule'],
+  ['maxValueExpression', 'Maximum calculé de la cellule'],
+] as const;
+
+function matrixRowReferences(matrix: CellMatrix, references: SurveyReferenceOptions): SurveyReferenceOptions {
+  const local = [
+    matrix.type === 'matrixdynamic' ? { name: 'rowIndex', title: 'Numéro de la ligne' } : { name: 'rowName', title: 'Valeur de la ligne' },
+    ...(matrix.columns ?? []).filter(({ name }) => !name.includes('.') && canInsertReference(`row.${name}`))
+      .map(({ name, title }) => ({ name: `row.${name}`, title: getSurveyText(title) || name })),
+  ];
+  const localNames = new Set(local.map(({ name }) => name.toLowerCase()));
+  return { ...references, answers: [...local, ...references.answers.filter(({ name }) => !localNames.has(name.toLowerCase()))] };
+}
+
 interface MatrixSettingsProps {
   question: MatrixQuestion;
+  references: SurveyReferenceOptions;
+  sources: ChoiceSource[];
+  showValidators: boolean;
   nextOptionNumber: number;
   onChange: (question: MatrixQuestion, fromInput?: boolean) => void;
   onAdd: (question: MatrixQuestion) => void;
@@ -35,16 +70,46 @@ interface MatrixSettingsProps {
 }
 
 export function MatrixSettings(props: MatrixSettingsProps) {
-  const { question, nextOptionNumber, onChange, onAdd, onRemove } = props;
+  const { question, references, showValidators, nextOptionNumber, onChange, onAdd, onRemove } = props;
+  const itemReferences = { ...references, answers: [
+    { name: 'item', title: 'Valeur de la ligne ou de la colonne' },
+    ...references.answers.filter(({ name }) => name.toLowerCase() !== 'item'),
+  ] };
+  const rowReferences = question.type === 'matrix' ? itemReferences
+    : matrixRowReferences(question, question.type === 'matrixdynamic' ? references : itemReferences);
+  const canSetCount = !question.dataSource && !(isSurveyObject(question.bindings) && question.bindings.rowCount);
 
   return (
     <>
+      <details className="fq-option-properties">
+        <summary>Expressions de la matrice</summary>
+        <div className="fq-editor-fields">
+          <InputExpressionSetting label="Filtrer les lignes si" value={question.rowsVisibleIf} references={rowReferences}
+            onChange={(rowsVisibleIf) => onChange(applySettings(question, { rowsVisibleIf }))} />
+          <InputExpressionSetting label="Filtrer les colonnes si" value={question.columnsVisibleIf} references={itemReferences}
+            onChange={(columnsVisibleIf) => onChange(applySettings(question, { columnsVisibleIf }))} />
+          {question.type === 'matrixdynamic' && canSetCount && (
+            <InputExpressionSetting label="Nombre de lignes calculé" value={question.rowCountExpression} references={references}
+              onChange={(rowCountExpression) => onChange(applySettings(question, { rowCountExpression }))} />
+          )}
+          {question.type === 'matrix' && showValidators
+            && (question.eachRowRequired === undefined || typeof question.eachRowRequired === 'boolean') && (
+            <label className="fq-required-checkbox">
+              <input type="checkbox" checked={question.eachRowRequired === true}
+                onChange={(event) => onChange(applySettings(question, { eachRowRequired: event.target.checked || undefined }))} />
+              Exiger une réponse sur chaque ligne
+            </label>
+          )}
+        </div>
+      </details>
       {question.type === 'matrixdynamic' ? (
         <DynamicRowSettings question={question} onChange={onChange} />
       ) : (
         <MatrixChoiceList
           kind="ligne"
           choices={question.rows ?? []}
+          references={rowReferences}
+          rowEnable={question.type === 'matrixdropdown'}
           nextOptionNumber={nextOptionNumber}
           onChange={(rows) => onChange({ ...question, rows }, true)}
           onAdd={(rows) => onAdd({ ...question, rows })}
@@ -55,6 +120,7 @@ export function MatrixSettings(props: MatrixSettingsProps) {
         <MatrixChoiceList
           kind="colonne"
           choices={question.columns ?? []}
+          references={itemReferences}
           nextOptionNumber={nextOptionNumber}
           onChange={(columns) => onChange({ ...question, columns }, true)}
           onAdd={(columns) => onAdd({ ...question, columns })}
@@ -67,10 +133,12 @@ export function MatrixSettings(props: MatrixSettingsProps) {
   );
 }
 
-function MatrixChoiceList({ kind, title, choices, nextOptionNumber, onChange, onAdd, onRemove }: {
+function MatrixChoiceList({ kind, title, choices, references, rowEnable, nextOptionNumber, onChange, onAdd, onRemove }: {
   kind: ChoiceListKind;
   title?: string;
   choices: Choice[];
+  references?: SurveyReferenceOptions;
+  rowEnable?: boolean;
   nextOptionNumber: number;
   onChange: (choices: Choice[]) => void;
   onAdd: (choices: Choice[]) => void;
@@ -79,17 +147,16 @@ function MatrixChoiceList({ kind, title, choices, nextOptionNumber, onChange, on
   const addButton = useRef<HTMLButtonElement>(null);
   const labels = choiceLists[kind];
 
-  function changeLabel(choice: Choice, text: string) {
-    const definition = typeof choice === 'object' ? choice : { value: choice };
-    onChange(choices.map((item) => item === choice ? { ...definition, text } : item));
-  }
-
   return (
     <fieldset className="fq-option-properties">
       <legend>{title ?? labels.title}</legend>
       {choices.map((choice, index) => {
         const value = String(getChoiceValue(choice));
+        const definition = typeof choice === 'object' ? choice : { value: choice };
         const text = typeof choice === 'object' ? choice.text : undefined;
+        const itemLabel = `${kind === 'ligne' ? 'la ligne' : 'la colonne'} ${index + 1}`;
+        const expressions: [string, string][] = [['visibleIf', `Afficher ${itemLabel} si`]];
+        if (rowEnable) expressions.push(['enableIf', `Activer ${itemLabel} si`]);
         return (
           <div className="fq-choice-property" key={value}>
             <label>
@@ -97,9 +164,17 @@ function MatrixChoiceList({ kind, title, choices, nextOptionNumber, onChange, on
               <input
                 value={typeof text === 'string' ? text : getChoiceText(choice)}
                 readOnly={!isEditableText(text)}
-                onChange={(event) => changeLabel(choice, event.target.value)}
+                onChange={(event) => onChange(choices.map((item) => item === choice ? { ...definition, text: event.target.value } : item))}
               />
             </label>
+            {references && (
+              <details className="fq-option-properties">
+                <summary>Visibilité {labels.label} {index + 1}</summary>
+                <ExpressionSettings definition={definition} fields={expressions}
+                  references={references} onChange={(changes) => onChange(choices.map((item) =>
+                    item === choice ? applySettings(definition, changes) : item))} />
+              </details>
+            )}
             <div className="fq-choice-actions">
               <small>Valeur <code>{value}</code></small>
               <button
@@ -128,15 +203,15 @@ function MatrixChoiceList({ kind, title, choices, nextOptionNumber, onChange, on
   );
 }
 
-function MatrixCellSettings({ question, nextOptionNumber, onChange, onAdd, onRemove }: MatrixSettingsProps & { question: CellMatrix }) {
+function MatrixCellSettings({ question, references, sources, showValidators, nextOptionNumber, onChange, onAdd, onRemove }: MatrixSettingsProps & { question: CellMatrix }) {
   const addColumn = useRef<HTMLButtonElement>(null);
   const defaultType = question.cellType ?? settings.matrix.defaultCellType;
   const columns = question.columns ?? [];
   const usesCommonChoices = choiceCellTypes.includes(defaultType)
     || columns.some(({ cellType }) => cellType && choiceCellTypes.includes(cellType));
 
-  function withColumn(column: MatrixColumn, changes: Partial<MatrixColumn>): CellMatrix {
-    return { ...question, columns: columns.map((item) => item === column ? { ...item, ...changes } : item) };
+  function withColumn(column: MatrixColumn, changes: SurveyObject): CellMatrix {
+    return { ...question, columns: columns.map((item) => item === column ? applySettings(item, changes) : item) };
   }
 
   return (
@@ -203,6 +278,9 @@ function MatrixCellSettings({ question, nextOptionNumber, onChange, onAdd, onRem
                   <small className="fq-editor-hint">Options importées conservées dans le JSON.</small>
                 )
               )}
+              <MatrixColumnExpressions column={column} matrix={question} effectiveType={effectiveType}
+                references={references} sources={sources} showValidators={showValidators}
+                onChange={(changes) => onChange(withColumn(column, changes))} />
               <div className="fq-choice-actions">
                 <small>Nom technique <code>{column.name}</code></small>
                 <button
@@ -230,6 +308,70 @@ function MatrixCellSettings({ question, nextOptionNumber, onChange, onAdd, onRem
         </button>
       </fieldset>
     </>
+  );
+}
+
+function MatrixColumnExpressions({ column, matrix, effectiveType, references, sources, showValidators, onChange }: {
+  column: MatrixColumn;
+  matrix: CellMatrix;
+  effectiveType: string;
+  references: SurveyReferenceOptions;
+  sources: ChoiceSource[];
+  showValidators: boolean;
+  onChange: (changes: SurveyObject) => void;
+}) {
+  const cellReferences = matrixRowReferences(matrix, references);
+  const choiceReferences = { ...cellReferences, answers: [
+    { name: 'item', title: 'Valeur du choix' }, ...cellReferences.answers.filter(({ name }) => name.toLowerCase() !== 'item'),
+  ] };
+  const linked = typeof column.choicesFromQuestion === 'string' ? column.choicesFromQuestion : '';
+  const canSelectSource = !column.choicesByUrl && !column.choiceValuesFromQuestion && !column.choiceTextsFromQuestion
+    && isEditableText(column.choicesFromQuestion);
+
+  return (
+    <details className="fq-option-properties">
+      <summary>Expressions et validations des cellules</summary>
+      <div className="fq-editor-fields">
+        <p className="fq-editor-hint">
+          Ces réglages s’appliquent à la colonne. Pour cibler une seule cellule, indiquez aussi sa ligne avec
+          {' '}<code>{matrix.type === 'matrixdynamic' ? '{rowIndex}' : '{rowName}'}</code>.
+        </p>
+        <ExpressionSettings definition={column} fields={showValidators ? cellExpressionFields : cellExpressionFields.slice(0, 2)}
+          references={cellReferences} onChange={onChange} />
+        {effectiveType === 'text' && isNumericInput(column.inputType) && (
+          <ExpressionSettings definition={column} fields={boundExpressionFields} references={cellReferences} onChange={onChange} />
+        )}
+        {choiceCellTypes.includes(effectiveType) && (
+          <>
+            {canSelectSource && <label>
+              Source des choix de la cellule
+              <select value={linked} onChange={(event) => onChange({ choicesFromQuestion: event.target.value || undefined })}>
+                <option value="">Options de la matrice ou de la colonne</option>
+                {sources.map(({ name, title }) => <option key={name} value={name}>{title} ({name})</option>)}
+                {linked && !sources.some(({ name }) => name === linked) && <option value={linked}>{linked} (source importée)</option>}
+              </select>
+            </label>}
+            {linked && canSelectSource && (
+              <SelectSetting label="Choix à reprendre dans la cellule" value={column.choicesFromQuestionMode ?? 'all'}
+                options={choiceSourceModes} onChange={(choicesFromQuestionMode) => onChange({ choicesFromQuestionMode })} />
+            )}
+            {!column.choicesFromQuestion && <ExpressionSettings definition={column} fields={choiceExpressionFields}
+              references={choiceReferences} onChange={onChange} />}
+          </>
+        )}
+        {showValidators && (
+          <>
+            <label>
+              Message pour une cellule obligatoire
+              <input value={getSurveyText(column.requiredErrorText)} readOnly={!isEditableText(column.requiredErrorText)}
+                onChange={(event) => onChange({ requiredErrorText: event.target.value || undefined })} />
+            </label>
+            <TextValidationSettings value={column.validators} references={cellReferences}
+              onChange={(validators) => onChange({ validators })} />
+          </>
+        )}
+      </div>
+    </details>
   );
 }
 

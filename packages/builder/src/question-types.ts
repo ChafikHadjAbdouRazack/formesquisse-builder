@@ -405,7 +405,7 @@ function hasEditableMatrixColumns(columns: unknown) {
 }
 
 export function canEditMatrixRowCounts(question: DynamicMatrix) {
-  return !question.rowCountExpression && !question.dataSource
+  return !question.dataSource && !(isSurveyObject(question.bindings) && question.bindings.rowCount)
     && [question.rowCount, question.minRowCount, question.maxRowCount].every((count) => (
       count === undefined || Number.isSafeInteger(count) && count >= 0
     ));
@@ -504,6 +504,13 @@ export function getPreservedQuestionProperties(question: Question) {
   if (question.type === 'multipletext') editable.push('items', 'colCount');
   if (isMatrixQuestion(question)) {
     editable.push('columns');
+    for (const property of ['rowsVisibleIf', 'columnsVisibleIf']) {
+      if (isEditableText(question[property])) editable.push(property);
+    }
+    if (question.type === 'matrixdynamic' && !question.dataSource
+      && !(isSurveyObject(question.bindings) && question.bindings.rowCount)
+      && isEditableText(question.rowCountExpression)) editable.push('rowCountExpression');
+    if (question.type === 'matrix' && isOptionalBoolean(question.eachRowRequired)) editable.push('eachRowRequired');
     if (question.type !== 'matrixdynamic') editable.push('rows');
     if (question.type !== 'matrix') {
       editable.push('cellType');
