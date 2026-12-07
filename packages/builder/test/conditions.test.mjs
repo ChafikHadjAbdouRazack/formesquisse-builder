@@ -183,3 +183,72 @@ test('keeps global and occurrence responses distinct in a rule inside a repeated
   assert.equal(first.getQuestionByName('detail').isVisible, false);
   survey.dispose();
 });
+
+test('round-trips typed calculation, matrix and neighboring occurrence comparisons', () => {
+  const schema = {
+    calculatedValues: [
+      { name: 'total', expression: '{indisponible} + 1' },
+      { name: 'autorise', expression: '{total} >= 2' },
+    ],
+    elements: [
+      { ...text('indisponible', '{autorise} = true'), inputType: 'number' },
+      { type: 'matrixdropdown', name: 'stocks', rows: ['carnets'], columns: [{ name: 'quantite', cellType: 'text', inputType: 'number' }] },
+      { type: 'matrixdynamic', name: 'materiel', rowCount: 1, columns: [{ name: 'reference', cellType: 'text' }] },
+      text('message', "{autorise} = true and {stocks.carnets.quantite} >= 3 and {materiel[0].reference} = 'A'"),
+      { type: 'paneldynamic', name: 'contacts', panelCount: 3, templateElements: [
+        text('canal'),
+        text('local', "{panel.canal} = 'oui'"),
+        text('precedent', "{prevPanel.canal} = 'oui'"),
+        text('suivant', "{nextPanel.canal} = 'oui'"),
+        text('index', '{panelIndex} = 1'),
+        { type: 'paneldynamic', name: 'notes', panelCount: 1, templateElements: [
+          text('detail', "{parentPanel.canal} = 'oui'"),
+        ] },
+      ] },
+    ],
+  };
+  const draft = parseSurveyDocument(JSON.stringify(schema));
+  const { conditions, targets } = inspectSurveyConditions(draft, getSurveyLayout(draft.pages).elements);
+  const definitions = new Map(targets.map(({ definition }) => [definition.name, definition]));
+  for (const name of ['message', 'local', 'precedent', 'suivant', 'index', 'detail']) {
+    const definition = definitions.get(name);
+    const rule = conditions.get(definition).visibleIf;
+    assert.deepEqual(rule.missingReferences, []);
+    assert.equal(createRuleExpression(rule.editable), definition.visibleIf);
+  }
+  assert.equal(conditions.get(definitions.get('indisponible')).visibleIf.editable, undefined);
+
+  const stock = definitions.get('stocks');
+  const rule = conditions.get(definitions.get('message')).visibleIf.editable;
+  assert.equal(createRuleExpression(rule, { from: stock, to: { ...stock, name: 'stock_atelier' } }),
+    "{autorise} = true and {stock_atelier.carnets.quantite} >= 3 and {materiel[0].reference} = 'A'");
+  const canal = definitions.get('canal');
+  const parentRule = conditions.get(definitions.get('detail')).visibleIf.editable;
+  assert.equal(createRuleExpression(parentRule, { from: canal, to: { ...canal, name: 'mode' } }), "{parentPanel.mode} = 'oui'");
+  assert.equal(getAffectedConditions(conditions, [stock], {
+    memberChanged: ({ reference }) => reference.suffix === '.carnets.quantite',
+  }).length, 1);
+
+  const survey = new Model(toSurveySchema(draft));
+  survey.data = {
+    indisponible: 1,
+    stocks: { carnets: { quantite: 3 } },
+    materiel: [{ reference: 'A' }],
+    contacts: [{ canal: 'non', notes: [{}] }, { canal: 'oui', notes: [{}] }, { canal: 'non', notes: [{}] }],
+  };
+  assert.equal(survey.getQuestionByName('message').isVisible, true);
+  survey.setValue('stocks', { carnets: { quantite: 2 } });
+  assert.equal(survey.getQuestionByName('message').isVisible, false);
+  const panels = survey.getQuestionByName('contacts').panels;
+  for (const [name, expected] of [
+    ['local', [false, true, false]],
+    ['precedent', [false, false, true]],
+    ['suivant', [true, false, false]],
+    ['index', [false, true, false]],
+  ]) {
+    assert.deepEqual(panels.map((panel) => panel.getQuestionByName(name).isVisible), expected);
+  }
+  assert.deepEqual(panels.map((panel) => panel.getQuestionByName('notes').panels[0].getQuestionByName('detail').isVisible),
+    [false, true, false]);
+  survey.dispose();
+});

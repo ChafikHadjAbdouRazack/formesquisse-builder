@@ -4,7 +4,7 @@ import { test } from 'vitest';
 import { ComponentCollection, Model } from 'survey-core';
 import 'survey-core/i18n/french';
 import { getFieldTemplates } from '../dist/editor-configuration.js';
-import { getConditionOperators } from '../dist/question-conditions.js';
+import { getAffectedConditions, getConditionOperators } from '../dist/question-conditions.js';
 import { canEditRatingScale, createQuestion, getPreservedQuestionProperties, isEditableQuestion, questionTypes } from '../dist/question-types.js';
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from '../dist/survey-expressions.js';
@@ -192,6 +192,7 @@ test('preserves custom scales and distinguishes references to separate text item
         { name: 'CHAMP_9', title: 'Téléphone', inputType: 'tel', referenceExterne: 'TEL' },
       ] },
       { type: 'text', name: 'quartier', title: 'Quartier', visibleIf: "{reponse.ville} = 'Cotonou'" },
+      { type: 'text', name: 'indicatif', title: 'Indicatif', visibleIf: "startsWith({reponse.CHAMP_9}, '+229')" },
     ],
   };
   const draft = parseSurveyDocument(JSON.stringify(schema));
@@ -202,8 +203,12 @@ test('preserves custom scales and distinguishes references to separate text item
   assert.deepEqual(toSurveySchema(draft), schema);
   const { conditions } = inspectSurveyConditions(draft, getSurveyLayout(draft.pages).elements);
   const preserved = inspectPreservedExpressions(draft, conditions);
-  assert.deepEqual(getAffectedPreservedExpressions(preserved, [contact.definition], { itemName: 'ville' }), ['Quartier (visibleIf)']);
-  assert.deepEqual(getAffectedPreservedExpressions(preserved, [contact.definition], { itemName: 'CHAMP_9' }), []);
+  const affected = getAffectedConditions(conditions, [contact.definition], {
+    memberChanged: ({ reference }) => reference.suffix === '.ville',
+  });
+  assert.deepEqual(affected.map(({ target }) => target.name), ['quartier']);
+  assert.deepEqual(getAffectedPreservedExpressions(preserved, [contact.definition], { itemName: 'ville' }), []);
+  assert.deepEqual(getAffectedPreservedExpressions(preserved, [contact.definition], { itemName: 'CHAMP_9' }), ['Indicatif (visibleIf)']);
 });
 
 test('keeps SurveyJS matrix answer shapes and row limits through a JSON round trip', () => {

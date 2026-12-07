@@ -166,7 +166,7 @@ Les propriétés sont natives SurveyJS. Le mode grille déduit le nombre de colo
 3. Ouvrez **Aperçu**. Vérifiez qu’il y a une entrée au départ et que vous pouvez en ajouter deux. Le bouton d’ajout disparaît à trois entrées. Retirez deux entrées et vérifiez que le bouton de retrait disparaît à une entrée.
 4. Importez [Carnet de contacts](docs/exemples/contacts-repetables.json). Renommez le **Libellé** « Nom » en « Nom complet ». Vérifiez **Annuler**, puis **Rétablir**. En aperçu, choisissez **Téléphone** au premier contact et **Courriel** au deuxième. Le champ **Numéro de téléphone** apparaît uniquement pour le premier. Exportez puis réimportez le JSON. Rejouez le parcours et vérifiez que le nom technique `nom`, les expressions et les propriétés supplémentaires sont conservés.
 
-Un champ du modèle se réorganise au sein de son panneau répétable. Les conditions simples entre les champs de la même occurrence utilisent `{panel.nom_du_champ}`. Les expressions entre occurrences et le nombre calculé d’occurrences se règlent dans l’onglet **JSON**. [Panneaux répétables SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/dynamic-panel-model) · [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
+Un champ du modèle se réorganise au sein de son panneau répétable. Dans **Règles → Conditions**, les sources compatibles peuvent venir de l’occurrence courante, parente, précédente ou suivante. Le nombre calculé d’occurrences se règle dans l’onglet **JSON**. [Panneaux répétables SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/dynamic-panel-model) · [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
 
 ## Vérifier les validations avancées
 
@@ -185,6 +185,16 @@ Dans **Validations avancées**, **Condition d’obligation** rend une réponse o
 4. Dans le **Concepteur**, renommez le nom technique de **Profil** en `profil_visite`. Vérifiez que le dialogue cite **Nom de l’organisation**. Après confirmation, l’onglet **Règles** affiche la nouvelle référence. Exportez, réimportez et rejouez les deux chemins. La règle de **Nom de l’accompagnateur**, qui utilise un calcul, reste modifiable dans **JSON**.
 
 L’onglet **Règles** gère l’affichage, l’autorisation de saisie et l’obligation sur les questions compatibles, les panneaux et les pages SurveyJS. L’obligation d’une page ou d’un panneau statique demande au moins une réponse dans cette section. Dans un panneau répétable, une règle peut combiner les réponses du formulaire avec celles de l’occurrence courante. Les expressions qui utilisent d’autres opérations restent accessibles dans **JSON**. La liste signale les erreurs de syntaxe, les références introuvables dans le document et les dépendances circulaires entre les règles. [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité) · [Conditions SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic)
+
+## Vérifier les sources et les filtres des règles
+
+1. Importez **Réservation d’une visite**. Dans **Règles → Conditions**, choisissez **Adresse de facturation** et l’effet **Afficher**. Choisissez la source **prix_total**, le type **Nombre**, l’opérateur **est supérieur ou égal à** et la valeur **60**. Cliquez sur **Appliquer la règle**. [Fichier JSON](docs/exemples/sources-regles.json)
+2. Créez une règle **Afficher** pour **Numéro de téléphone** avec **Canal de contact** dans l’occurrence en cours et **Téléphone** comme valeur. Créez aussi une règle **Afficher** pour **Lieu de retrait** lorsque **Coordonnées de la réservation › Ville** est égale à **Cotonou**.
+3. Dans **Aperçu**, passez de **3** à **4** participants. L’adresse de facturation apparaît à **4**. Passez de **Porto-Novo** à **Cotonou** pour faire apparaître le lieu de retrait. Choisissez **Téléphone** au premier contact et **Courriel** au second. Inversez les réponses. Le numéro apparaît uniquement dans l’occurrence qui a choisi **Téléphone**.
+4. Dans le **Concepteur**, renommez **Canal de contact** avec le nom technique `mode_contact` et confirmez la mise à jour. Dans **Règles**, recherchez `mode_contact`, filtrez par **Numéro de téléphone** et par **Afficher**. Vérifiez la référence `{panel.mode_contact}`. Exportez, réimportez et rejouez l’aperçu.
+5. Dans **Règles → Calculs**, vérifiez que **Retirer le calcul** est désactivé pour `prix_total` tant qu’une règle l’utilise. Dans le **Concepteur**, ouvrez **Coordonnées de la réservation** et cliquez sur **Supprimer la zone 1**. Le dialogue cite **Lieu de retrait**. Après confirmation, vérifiez que cette règle a disparu et que la zone **Référence interne** est toujours présente.
+
+La comparaison visuelle accepte aussi les lignes de matrices, les cellules compatibles et l’index d’une occurrence (`panelIndex`, à partir de zéro). Une comparaison sur une valeur calculée peut utiliser un nombre, du texte ou un booléen. Les expressions hors de ce périmètre restent accessibles dans **JSON**.
 
 ## Vérifier la navigation et les déclencheurs
 

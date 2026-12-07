@@ -9,6 +9,7 @@ import { getContainerPath, getSurveyLayout } from './survey-layout.js';
 import type { ElementLocation } from './survey-layout.js';
 import { getTriggerType } from './survey-triggers.js';
 import { matchesValueReference } from './survey-calculations.js';
+import { getAdditionalRuleSources } from './survey-rule-sources.js';
 
 interface ExpressionContext {
   page?: Page;
@@ -35,9 +36,14 @@ export interface SurveyRuleTarget {
 
 export function inspectSurveyConditions(draft: SurveyDraft, elements: ElementLocation[]) {
   const scopes = new Map<PanelEntry | undefined, Map<string, SurveyElement>>([[undefined, new Map()]]);
-  for (const { entry, parent: { templates } } of elements) {
+  const locations = new Map<PanelEntry | undefined, ElementLocation[]>();
+  for (const location of elements) {
+    const { entry, parent: { templates } } = location;
     if (isPanel(entry) && !isDynamicPanel(entry)) continue;
     const template = templates.at(-1);
+    const scopedLocations = locations.get(template) ?? [];
+    if (!locations.has(template)) locations.set(template, scopedLocations);
+    scopedLocations.push(location);
     const byName = scopes.get(template) ?? new Map<string, SurveyElement>();
     if (!scopes.has(template)) scopes.set(template, byName);
     for (const name of getElementNames(entry.definition)) byName.set(name.toLowerCase(), entry.definition);
@@ -52,13 +58,31 @@ export function inspectSurveyConditions(draft: SurveyDraft, elements: ElementLoc
   }
 
   const global = scopes.get(undefined)!;
-  const contexts = new Map<PanelEntry | undefined, { byName: ReadonlyMap<string, SurveyElement>; knownReferences: ReadonlySet<string> }>();
-  contexts.set(undefined, { byName: global, knownReferences });
+  const globalScope = { byName: global, knownReferences };
+  const scopesByTemplate = new Map<PanelEntry | undefined, {
+    byName: ReadonlyMap<string, SurveyElement>;
+    knownReferences: ReadonlySet<string>;
+    comparisons: ReturnType<typeof getAdditionalRuleSources>;
+  }>();
+
+  function registerScope(
+    byName: ReadonlyMap<string, SurveyElement>, knownReferences: ReadonlySet<string>, templates: PanelEntry[],
+  ) {
+    const comparisons = getAdditionalRuleSources(locations, templates, calculatedValues, global);
+    for (const [name, reference] of comparisons) {
+      if (byName.has(name) && byName.get(name) !== reference.owner) comparisons.delete(name);
+    }
+    const scope = { byName, knownReferences, comparisons };
+    scopesByTemplate.set(templates.at(-1), scope);
+    return scope;
+  }
+
+  registerScope(global, knownReferences, []);
   const targets: SurveyRuleTarget[] = [];
   const conditions = new Map<SurveyObject, ConditionsByProperty>();
 
   function add(target: SurveyRuleTarget, templates: PanelEntry[] = []) {
-    let context = contexts.get(target.template);
+    let context = scopesByTemplate.get(target.template);
     if (!context) {
       const byName = new Map(global);
       const contextualReferences = new Set([...knownReferences, 'panelindex', 'panel', 'parentpanel', 'prevpanel', 'nextpanel']);
@@ -69,12 +93,9 @@ export function inspectSurveyConditions(draft: SurveyDraft, elements: ElementLoc
       }
       const parent = templates.at(-2);
       if (parent) for (const name of scopes.get(parent)?.keys() ?? []) contextualReferences.add('parentpanel.' + name);
-      context = { byName, knownReferences: contextualReferences };
-      contexts.set(target.template, context);
+      context = registerScope(byName, contextualReferences, templates);
     }
-    const rules = inspectConditions(target.definition, context.byName, {
-      editable: target.editable, knownReferences: context.knownReferences,
-    });
+    const rules = inspectConditions(target.definition, context.byName, { ...context, editable: target.editable });
     targets.push(target);
     if (Object.keys(rules).length) conditions.set(target.definition, rules);
   }
@@ -97,7 +118,7 @@ export function inspectSurveyConditions(draft: SurveyDraft, elements: ElementLoc
       editable: isPanel(entry) || isEditableQuestion(definition),
     }, parent.templates);
   }
-  return { conditions, targets, globalScope: { byName: global, knownReferences } };
+  return { conditions, targets, globalScope, scopesByTemplate };
 }
 
 const templateTextProperties = new Set(['templateTitle', 'templateTabTitle', 'templateDescription']);
@@ -180,6 +201,7 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
 
 export function getCalculationUsages(
   { expressions }: ReturnType<typeof inspectPreservedExpressions>, triggers: unknown, name: string, index: number,
+  conditions?: QuestionConditions, targets: SurveyRuleTarget[] = [],
 ) {
   const ownExpression = `calculatedValues[${index + 1}].expression`;
   const normalized = name.toLowerCase();
@@ -187,6 +209,14 @@ export function getCalculationUsages(
   for (const { path, page, references, label } of expressions) {
     if (!page && path === ownExpression) continue;
     if (references.some((reference) => matchesValueReference(reference, normalized))) usages.add(label);
+  }
+  for (const target of targets) {
+    for (const [property, rule] of Object.entries(conditions?.get(target.definition) ?? {})) {
+      if (rule.editable && rule.references.some((reference) => matchesValueReference(reference, normalized))) {
+        const path = [target.parentPath, target.title].filter(Boolean).join(' › ');
+        usages.add(`${path} (${property})`);
+      }
+    }
   }
   if (Array.isArray(triggers)) {
     triggers.forEach((definition: unknown, index) => {

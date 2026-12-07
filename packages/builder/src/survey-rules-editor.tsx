@@ -1,9 +1,10 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { ConditionSource } from './condition-settings.js';
 import { createRuleExpression, getConditionQuestions, questionConditionLabels, questionConditionProperties } from './question-conditions.js';
 import type { QuestionCondition, QuestionConditionProperty, QuestionConditions } from './question-conditions.js';
 import { RuleCriteria, useRuleCriteria } from './rule-criteria.js';
 import type { SurveyRuleTarget } from './survey-expressions.js';
+import { getQuestionTitle } from './question-types.js';
 
 export interface RuleSelection {
   targetId: string;
@@ -17,6 +18,10 @@ const effectLabels = {
   requiredIf: 'Rendre obligatoire',
 };
 
+function searchable(text: string) {
+  return text.toLocaleLowerCase('fr').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
 export function SurveyRulesEditor({ targets, conditions, selection, version, getSources, onSelect, onChange, onOpenJson }: {
   targets: SurveyRuleTarget[];
   conditions: QuestionConditions;
@@ -28,6 +33,9 @@ export function SurveyRulesEditor({ targets, conditions, selection, version, get
   onOpenJson?: () => void;
 }) {
   const editorHeading = useRef<HTMLHeadingElement>(null);
+  const [query, setQuery] = useState('');
+  const [savedTargetFilter, setTargetFilter] = useState('');
+  const [effectFilter, setEffectFilter] = useState('');
   const target = targets.find(({ id }) => id === selection?.targetId);
   const property = selection?.property ?? 'visibleIf';
   const condition = target && conditions.get(target.definition)?.[property];
@@ -36,16 +44,47 @@ export function SurveyRulesEditor({ targets, conditions, selection, version, get
     const rule = conditions.get(item.definition)?.[effect];
     return rule ? [{ target: item, effect, rule }] : [];
   }));
+  const targetFilter = targets.some(({ id }) => id === savedTargetFilter) ? savedTargetFilter : '';
+  const filtered = existing.filter(({ target: item, effect, rule }) => {
+    if (targetFilter && item.id !== targetFilter || effectFilter && effect !== effectFilter) return false;
+    const terms = [item.title, item.parentPath, item.definition.name, effectLabels[effect],
+      ...rule.references, ...rule.sources.map(getQuestionTitle)];
+    return searchable(terms.join(' ')).includes(searchable(query.trim()));
+  });
 
   return (
     <div className="fq-rules-layout">
       <section className="fq-editor-panel">
         <h2>Règles du formulaire</h2>
+        {existing.length > 0 && (
+          <div className="fq-rule-filters fq-editor-fields">
+            <label>
+              Rechercher une règle
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
+            </label>
+            <label>
+              Filtrer par cible
+              <select value={targetFilter} onChange={(event) => setTargetFilter(event.target.value)}>
+                <option value="">Toutes les cibles</option>
+                {targets.map((item) => <option key={item.id} value={item.id}>{targetLabel(item, targets)}</option>)}
+              </select>
+            </label>
+            <label>
+              Filtrer par action
+              <select value={effectFilter} onChange={(event) => setEffectFilter(event.target.value)}>
+                <option value="">Toutes les actions</option>
+                {questionConditionProperties.map((effect) => <option key={effect} value={effect}>{effectLabels[effect]}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
         {!existing.length ? (
           <p className="fq-editor-hint">Aucune règle. Choisissez une cible et un effet pour en créer une.</p>
+        ) : !filtered.length ? (
+          <p className="fq-editor-hint" role="status">Aucune règle ne correspond aux filtres.</p>
         ) : (
           <ul className="fq-rules-list">
-            {existing.map(({ target: item, effect, rule }) => (
+            {filtered.map(({ target: item, effect, rule }) => (
               <li key={item.id + '-' + effect}>
                 <button
                   className="fq-rule-selection"
@@ -66,7 +105,9 @@ export function SurveyRulesEditor({ targets, conditions, selection, version, get
                 {rule.missingReferences.map((name) => (
                   <p className="fq-field-error" key={name}>Référence introuvable dans le formulaire « {name} ».</p>
                 ))}
-                {rule.sources.some((source) => getConditionQuestions(source, conditions).some((question) => question === item.definition)) && (
+                {[...rule.sources, ...(rule.dependencies ?? [])].some((source) => (
+                  getConditionQuestions(source, conditions).some((question) => question === item.definition)
+                )) && (
                   <p className="fq-field-error">Dépendance circulaire entre les règles.</p>
                 )}
               </li>
@@ -85,10 +126,7 @@ export function SurveyRulesEditor({ targets, conditions, selection, version, get
                   <option value="">Choisir une cible</option>
                   {selectable.map((item) => (
                     <option value={item.id} key={item.id}>
-                      {targetLabels[item.kind]} · {item.title}{item.parentPath && ' · ' + item.parentPath}
-                      {selectable.some((other) => other !== item
-                        && other.kind === item.kind && other.title === item.title && other.parentPath === item.parentPath)
-                        && typeof item.definition.name === 'string' && ' (' + item.definition.name + ')'}
+                      {targetLabel(item, selectable)}
                     </option>
                   ))}
                 </select>
@@ -131,6 +169,13 @@ export function SurveyRulesEditor({ targets, conditions, selection, version, get
   );
 }
 
+function targetLabel(item: SurveyRuleTarget, targets: SurveyRuleTarget[]) {
+  const duplicate = targets.some((other) => other !== item
+    && other.kind === item.kind && other.title === item.title && other.parentPath === item.parentPath);
+  return [targetLabels[item.kind], item.title, item.parentPath].filter(Boolean).join(' · ')
+    + (duplicate && typeof item.definition.name === 'string' ? ` (${item.definition.name})` : '');
+}
+
 function RuleForm({ rule, sources, onChange }: {
   rule?: QuestionCondition;
   sources: ConditionSource[];
@@ -141,7 +186,7 @@ function RuleForm({ rule, sources, onChange }: {
 
   return (
     <>
-      <RuleCriteria group={group} sources={sources} onChange={setGroup} expression={expression} />
+      <RuleCriteria group={group} sources={sources} onChange={setGroup} expression={expression} expanded />
       <div className="fq-editor-actions">
         <button
           className="fq-editor-button fq-editor-primary"

@@ -10,6 +10,7 @@ import { QuestionPreview } from './survey-view.js';
 interface ElementListSelection {
   selectedId?: number;
   previewQuestions?: SurveyElement[];
+  previewCalculations?: unknown;
   selectedRef: Ref<HTMLButtonElement>;
   readOnly: boolean;
   onSelect: (id: number) => void;
@@ -99,7 +100,9 @@ function ElementCard({ entry, index, parentId, selection }: {
         </div>
       </div>
       {panel && <PanelContents panel={entry} title={title} selection={selection} />}
-      {selected && selection.previewQuestions && <QuestionPreview questions={selection.previewQuestions} />}
+      {selected && selection.previewQuestions && (
+        <QuestionPreview questions={selection.previewQuestions} calculatedValues={selection.previewCalculations} />
+      )}
     </div>
   );
 }

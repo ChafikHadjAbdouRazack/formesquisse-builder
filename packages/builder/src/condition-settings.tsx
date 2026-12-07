@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
-import { conditionOperators, createConditionExpression, getConditionOperators, questionConditionLabels } from './question-conditions.js';
-import type { ComposedCondition, ConditionOperator, EditableCondition, QuestionConditionProperty } from './question-conditions.js';
+import { conditionOperators, createConditionExpression, getComparisonOperators, questionConditionLabels } from './question-conditions.js';
+import type { ComposedCondition, ConditionOperator, ConditionReference, EditableCondition, QuestionConditionProperty } from './question-conditions.js';
 import { getChoiceText, getChoiceValue, getQuestionTitle, isChoiceQuestion } from './question-types.js';
 import type { Question } from './question-types.js';
 
@@ -10,26 +10,32 @@ export interface ConditionSource {
   value: string;
   localToPanel?: boolean;
   unavailable?: string;
+  reference?: ConditionReference;
+  title?: string;
 }
 
 export interface ConditionDraft {
   sourceName: string;
   operator: ConditionOperator;
   value: string;
+  valueType?: EditableCondition['valueType'];
 }
 
 export const emptyCondition: ConditionDraft = { sourceName: '', operator: 'equal', value: '' };
 
 export function draftFromCondition(condition: EditableCondition, sources: ConditionSource[]): ConditionDraft {
   const source = sources.find((option) => option.question === condition.source
-    && Boolean(option.localToPanel) === Boolean(condition.localToPanel));
-  return { sourceName: source?.value ?? '', operator: condition.operator, value: condition.value };
+    && option.reference === condition.reference && Boolean(option.localToPanel) === Boolean(condition.localToPanel));
+  return { sourceName: source?.value ?? '', operator: condition.operator, value: condition.value, valueType: condition.valueType };
 }
 
 export function conditionFromDraft(draft: ConditionDraft, sources: ConditionSource[]): EditableCondition | undefined {
   const source = sources.find((option) => option.value === draft.sourceName);
   if (!source || source.unavailable) return;
-  return { source: source.question, localToPanel: source.localToPanel, operator: draft.operator, value: draft.value };
+  return {
+    source: source.question, localToPanel: source.localToPanel, reference: source.reference,
+    operator: draft.operator, value: draft.value, valueType: draft.valueType,
+  };
 }
 
 const conditionControls = {
@@ -118,10 +124,11 @@ export function ConditionSettings({ question, property, condition, sources, onCh
   );
 }
 
-export function ConditionFields({ draft, sources, sourceLabel = 'Question source', onChange }: {
+export function ConditionFields({ draft, sources, sourceLabel = 'Question source', expanded, onChange }: {
   draft: ConditionDraft;
   sources: ConditionSource[];
   sourceLabel?: string;
+  expanded?: boolean;
   onChange: (draft: ConditionDraft) => void;
 }) {
   const errorId = useId();
@@ -129,37 +136,58 @@ export function ConditionFields({ draft, sources, sourceLabel = 'Question source
   const source = selected?.question;
   const condition = conditionFromDraft(draft, sources);
   const hasInvalidValue = Boolean(draft.value.trim() && condition && !createConditionExpression(condition));
+  const operators = source ? getComparisonOperators(source, draft.valueType) : [];
+  const valueSource = source && draft.valueType === 'number' ? { ...source, type: 'text' as const, inputType: 'number' as const } : source;
 
   return (
     <>
       <label>
-        {sourceLabel}
+        {expanded ? 'Source de la règle' : sourceLabel}
         <select value={draft.sourceName} onChange={(event) => {
           const next = sources.find(({ value }) => value === event.target.value);
-          if (next) onChange({ sourceName: next.value, operator: getConditionOperators(next.question)[0], value: '' });
+          if (!next) return;
+          const valueType = next.reference?.dynamicValue ? 'number' : undefined;
+          onChange({ sourceName: next.value, operator: getComparisonOperators(next.question, valueType)[0], value: '', valueType });
         }}>
-          <option value="" disabled>Choisir une question</option>
-          {sources.map(({ question, pageTitle, value, unavailable }) => {
-            const title = getQuestionTitle(question);
+          <option value="" disabled>{expanded ? 'Choisir une source' : 'Choisir une question'}</option>
+          {sources.map(({ question, pageTitle, value, unavailable, title = getQuestionTitle(question), reference, localToPanel }) => {
             const sharedLabel = sources.some((other) => other.question !== question
               && other.pageTitle === pageTitle && getQuestionTitle(other.question) === title);
             return (
               <option key={value} value={value} disabled={Boolean(unavailable)}>
-                {title}{sharedLabel && ' (' + question.name + ')'} · {pageTitle}{unavailable && ' (' + unavailable + ')'}
+                {title}{sharedLabel && !reference && ' (' + question.name + ')'} · {pageTitle}
+                {(reference || expanded && localToPanel) && ' · {' + value + '}'}{unavailable && ' (' + unavailable + ')'}
               </option>
             );
           })}
         </select>
       </label>
-      {source && (
+      {valueSource && (
         <>
+          {selected?.reference?.dynamicValue && (
+            <label>
+              Type de valeur
+              <select value={draft.valueType} onChange={(event) => {
+                const valueType = event.target.value as EditableCondition['valueType'];
+                const nextOperators = getComparisonOperators(selected.question, valueType);
+                onChange({
+                  ...draft, valueType, value: '',
+                  operator: nextOperators.includes(draft.operator) ? draft.operator : nextOperators[0],
+                });
+              }}>
+                <option value="number">Nombre</option>
+                <option value="string">Texte</option>
+                <option value="boolean">Vrai / Faux</option>
+              </select>
+            </label>
+          )}
           <label>
             Opérateur
             <select
               value={draft.operator}
               onChange={(event) => onChange({ ...draft, operator: event.target.value as ConditionOperator })}
             >
-              {getConditionOperators(source).map((operator) => (
+              {operators.map((operator) => (
                 <option key={operator} value={operator}>{conditionOperators[operator].label}</option>
               ))}
             </select>
@@ -167,7 +195,8 @@ export function ConditionFields({ draft, sources, sourceLabel = 'Question source
           <label>
             Valeur
             <ConditionValue
-              source={source}
+              source={valueSource}
+              boolean={draft.valueType === 'boolean'}
               value={draft.value}
               errorId={hasInvalidValue ? errorId : undefined}
               onChange={(value) => onChange({ ...draft, value })}
@@ -175,7 +204,7 @@ export function ConditionFields({ draft, sources, sourceLabel = 'Question source
           </label>
         </>
       )}
-      {selected?.unavailable && <p className="fq-field-error">Question indisponible ({selected.unavailable}).</p>}
+      {selected?.unavailable && <p className="fq-field-error">Source indisponible ({selected.unavailable}).</p>}
       {hasInvalidValue && (
         <p className="fq-field-error" id={errorId} role="status">
           Cette valeur ne peut pas être utilisée dans une condition SurveyJS.
@@ -185,13 +214,23 @@ export function ConditionFields({ draft, sources, sourceLabel = 'Question source
   );
 }
 
-function ConditionValue({ source, value, errorId, onChange }: {
+function ConditionValue({ source, value, errorId, boolean, onChange }: {
   source: Question;
   value: string;
   errorId?: string;
+  boolean?: boolean;
   onChange: (value: string) => void;
 }) {
   const field = { value, 'aria-invalid': Boolean(errorId), 'aria-describedby': errorId };
+  if (boolean) {
+    return (
+      <select {...field} onChange={(event) => onChange(event.target.value)}>
+        <option value="" disabled>Choisir une valeur</option>
+        <option value="true">Vrai</option>
+        <option value="false">Faux</option>
+      </select>
+    );
+  }
   if (isChoiceQuestion(source)) {
     return (
       <select {...field} onChange={(event) => onChange(event.target.value)}>

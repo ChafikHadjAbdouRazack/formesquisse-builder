@@ -40,16 +40,17 @@ export function useRuleCriteria(rule: ComposedCondition | undefined, sources: Co
   return { group, setGroup, expression: condition && createRuleExpression(condition) };
 }
 
-export function RuleCriteria({ group, sources, onChange, expression }: {
+export function RuleCriteria({ group, sources, onChange, expression, expanded }: {
   group: GroupDraft;
   sources: ConditionSource[];
   onChange: (group: GroupDraft) => void;
   expression?: string;
+  expanded?: boolean;
 }) {
   return (
     <>
       {sources.length > 0 ? (
-        <RuleGroup group={group} root sources={sources} onChange={onChange} />
+        <RuleGroup group={group} root sources={sources} onChange={onChange} expanded={expanded} />
       ) : (
         <p className="fq-editor-hint">Ajoutez une question source compatible pour créer une condition.</p>
       )}
@@ -58,12 +59,13 @@ export function RuleCriteria({ group, sources, onChange, expression }: {
   );
 }
 
-function RuleGroup({ group, root, sources, onChange, onRemove }: {
+function RuleGroup({ group, root, sources, onChange, onRemove, expanded }: {
   group: GroupDraft;
   root?: boolean;
   sources: ConditionSource[];
   onChange: (group: GroupDraft) => void;
   onRemove?: () => void;
+  expanded?: boolean;
 }) {
   function add(asGroup: boolean) {
     const id = Math.max(-1, ...group.children.map((child) => child.id)) + 1;
@@ -95,12 +97,13 @@ function RuleGroup({ group, root, sources, onChange, onRemove }: {
       </label>
       {group.children.map((child, index) => 'children' in child ? (
         <RuleGroup key={child.id} group={child} sources={sources} onChange={update}
+          expanded={expanded}
           onRemove={group.children.length > 1 ? () => remove(child.id) : undefined} />
       ) : (
         <fieldset className="fq-rule-criterion" key={child.id}>
           <legend>Critère {index + 1}</legend>
-          <div className="fq-rule-comparison">
-            <ConditionFields draft={child} sources={sources} onChange={(next) => update({ id: child.id, ...next })} />
+          <div className="fq-rule-comparison" data-expanded={expanded || undefined}>
+            <ConditionFields draft={child} sources={sources} expanded={expanded} onChange={(next) => update({ id: child.id, ...next })} />
           </div>
           {group.children.length > 1 && (
             <button className="fq-editor-button fq-editor-danger" type="button" onClick={() => remove(child.id)}>

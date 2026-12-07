@@ -94,7 +94,7 @@ export function SurveyView({ schema, theme, attachmentHandlers, preview = false 
   return <Survey model={model} />;
 }
 
-export function QuestionPreview({ questions }: { questions: SurveyElement[] }) {
+export function QuestionPreview({ questions, calculatedValues }: { questions: SurveyElement[]; calculatedValues?: unknown }) {
   const [open, setOpen] = useState(false);
   const schema = useMemo(() => ({
     locale: 'fr',
@@ -103,7 +103,8 @@ export function QuestionPreview({ questions }: { questions: SurveyElement[] }) {
     checkErrorsMode: 'onValueChanged',
     validateVisitedEmptyFields: true,
     elements: structuredClone(questions),
-  }), [questions]);
+    ...(Array.isArray(calculatedValues) ? { calculatedValues: structuredClone(calculatedValues) } : {}),
+  }), [questions, calculatedValues]);
 
   return (
     <details className="fq-question-preview" onToggle={(event) => setOpen(event.currentTarget.open)}>
