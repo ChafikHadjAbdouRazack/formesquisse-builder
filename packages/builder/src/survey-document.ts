@@ -4,6 +4,14 @@ import {
 import type { MatrixQuestion } from './question-types.js';
 import type { SurveyElement, SurveyObject } from './question-types.js';
 
+export const surveyThemeKey = 'formesquisseTheme';
+export const surveyLocalesKey = 'formesquisseLocales';
+
+export function splitSurveyDocument(document: SurveyObject) {
+  const { [surveyThemeKey]: theme, [surveyLocalesKey]: _locales, ...definition } = document;
+  return { definition, theme };
+}
+
 export interface ElementEntry {
   id: number;
   definition: SurveyElement;

@@ -1,0 +1,9 @@
+{
+  "themeName": "default",
+  "colorPalette": "light",
+  "isPanelless": false,
+  "cssVariables": {
+    "--sjs2-color-project-brand-600": "#7c3aed",
+    "--sjs2-color-utility-surface-survey": "#f2edff"
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "locale": "fr",
+  "title": {
+    "default": "Workshop registration",
+    "fr": "Inscription à l’atelier"
+  },
+  "completedHtml": {
+    "default": "<h3>Registration complete</h3>",
+    "fr": "<h3>Inscription terminée</h3>"
+  },
+  "pages": [
+    {
+      "name": "inscription",
+      "elements": [
+        {
+          "type": "radiogroup",
+          "name": "profil",
+          "title": {
+            "default": "How will you attend?",
+            "fr": "Comment participez-vous ?"
+          },
+          "isRequired": true,
+          "choices": [
+            {
+              "value": "individuel",
+              "text": {
+                "default": "Individual",
+                "fr": "Seul"
+              }
+            },
+            {
+              "value": "groupe",
+              "text": {
+                "default": "As a group",
+                "fr": "En groupe"
+              }
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "name": "nom",
+          "title": {
+            "default": "Full name",
+            "fr": "Nom complet"
+          },
+          "isRequired": true
+        },
+        {
+          "type": "code-dossier-externe",
+          "name": "dossier",
+          "title": "Référence du dossier"
+        }
+      ],
+      "title": {
+        "default": "Registration",
+        "fr": "Inscription"
+      }
+    },
+    {
+      "name": "organisation",
+      "elements": [
+        {
+          "type": "text",
+          "name": "organisation",
+          "title": {
+            "default": "Organization name",
+            "fr": "Nom de l’organisation"
+          },
+          "isRequired": true
+        }
+      ],
+      "visibleIf": "{profil} = 'groupe'",
+      "title": {
+        "default": "Your group",
+        "fr": "Votre groupe"
+      }
+    }
+  ],
+  "referenceExterne": {
+    "source": "agenda",
+    "campagne": "atelier-decouverte"
+  }
+}

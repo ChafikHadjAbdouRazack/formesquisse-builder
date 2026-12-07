@@ -46,6 +46,47 @@ Modifiez les textes déjà localisés dans **Traductions**. Les réponses d’es
 
 La langue, la page affichée, le profil d’écran et l’orientation de l’**Aperçu** sont des réglages de la session de test. Les options de l’application hôte, dont la palette, les modèles de champs et la lecture seule, sont fournies à l’éditeur via `configuration`. Elles restent dans l’application.
 
+## Échange avec SurveyJS Creator
+
+| Fichier | Exporter depuis Formesquisse | Charger dans Creator |
+| --- | --- | --- |
+| `formulaire-surveyjs.json` | **JSON → Exporter pour Creator** télécharge le schéma du brouillon appliqué. Il contient les pages, la logique, `locale`, les textes localisés et les extensions du formulaire. Les deux métadonnées Formesquisse de racine sont retirées. | Coller le contenu dans **JSON Editor** ou l’affecter à `creator.JSON`. |
+| `theme.json` | **Thème → Exporter le thème** télécharge le thème appliqué au format SurveyJS `ITheme`. | **Themes → Import** ou `creator.theme = theme`. |
+| `formulaire.json` | **Exporter le JSON** télécharge le document de sauvegarde. `formesquisseTheme` contient le thème et `formesquisseLocales` mémorise les langues ajoutées dans l’éditeur, y compris les langues encore sans traduction. | Garder ce fichier pour la réédition dans Formesquisse. Dans une intégration Creator, affecter séparément le schéma et le thème. |
+
+Pour revenir depuis Creator, exportez le schéma via `creator.JSON` et le thème via `creator.theme` ou **Themes → Export**. Dans Formesquisse, chargez-les avec **Importer le JSON** puis **Thème → Importer le thème**. Les traductions intégrées au schéma restent dans leurs objets localisés. Le sélecteur de langue de l’aperçu tient aussi compte de la langue associée à `default` dans un schéma multilingue. [JSON et thème dans Creator](https://surveyjs.io/survey-creator/documentation/api-reference/surveycreator) · [Import et export des thèmes](https://surveyjs.io/survey-creator/documentation/end-user-guide/user-interface#theme-tab)
+
+**Compatibilité SurveyJS** indique le chemin des propriétés et des types d’éléments inconnus du moteur installé. Les deux exports de formulaire conservent ces données. Le moteur ignore un élément tant que son type est absent de l’application hôte. Creator standard omet ces extensions lorsqu’il sérialise à nouveau le formulaire. Pour les retrouver dans un export Creator, enregistrez les extensions correspondantes dans Creator avant le chargement. [Propriétés personnalisées](https://surveyjs.io/form-library/documentation/customize-question-types/add-custom-properties-to-a-form) · [Types de questions personnalisés](https://surveyjs.io/form-library/documentation/customize-question-types/create-specialized-question-types)
+
+Avec Creator, la langue associée à `default` se configure via `surveyLocalization.defaultLocale`. L’exemple Creator utilise l’anglais comme référence et `fr` pour les textes français. L’ancien exemple Formesquisse utilise le français comme texte de repli et `en` pour l’anglais. Pour ce dernier, configurez la référence de Creator sur `fr` avant de charger le formulaire. Au réexport, Creator peut omettre `locale` quand elle correspond à sa valeur par défaut. Renseignez alors `locale: "fr"` avant de réimporter dans Formesquisse pour garder l’ouverture en français. Les fichiers exportés par Formesquisse gardent leurs clés de traduction originales. [Langue de référence dans Creator](https://surveyjs.io/survey-creator/documentation/survey-localization-translate-surveys-to-different-languages#localize-survey-contents)
+
+### Validation avant fusion de la PR 30
+
+1. Dans la démo de la branche, importez `portabilite-creator.json` et confirmez le remplacement du brouillon. Dépliez **Compatibilité SurveyJS**. Vérifiez les entrées pour `referenceExterne` et `pages[0].elements[2]`, puis importez le thème violet dans **Thème → Importer le thème**. [Formulaire issu de Creator 3.3.0](exemples/portabilite-creator.json) · [Thème](exemples/portabilite-creator-theme.json)
+2. Dans **Traductions**, choisissez **Français (fr)** et la question **Full name**. Remplacez « Nom complet » par « Nom du contact ». En **Aperçu**, vérifiez le champ obligatoire et passez à **Anglais (en)** pour retrouver « Full name ». Le choix **Seul** permet de terminer sur la première page après saisie du nom. **En groupe** ouvre une page qui demande le nom de l’organisation.
+3. Téléchargez le schéma via **JSON → Exporter pour Creator** et le thème via **Thème → Exporter le thème**. Par rapport au formulaire source, seul le libellé français a changé. `referenceExterne` et le champ `code-dossier-externe` figurent dans l’export. Les réglages du thème correspondent au fichier d’origine.
+4. Chargez les deux fichiers dans Creator et rejouez **Preview** en français et en anglais. Vérifiez le thème violet, le nom obligatoire, le nouveau libellé français et les deux branches. Pour tester le rendu du champ `dossier` et le réexport des extensions, utilisez une instance Creator 3.3.0 configurée comme ci-dessous. [Démo Creator pour les champs natifs](https://surveyjs.io/create-free-survey)
+5. Recommencez avec `apercu-avance-atelier.json`. Vérifiez que **Exporter le JSON** conserve `formesquisseTheme` et `formesquisseLocales`. Chargez le schéma et le thème séparés dans Creator avec `defaultLocale` à `fr`. Testez **Seul → Coordonnées** et **En groupe → Votre groupe → Coordonnées**, puis retrouvez « Nom du contact » en français et « Contact name » en anglais. [Ancien formulaire Formesquisse](exemples/apercu-avance-atelier.json)
+
+Dans l’application de test Creator, `schema` et `theme` désignent les deux fichiers téléchargés après lecture du JSON.
+
+```ts
+import { ComponentCollection, Serializer, surveyLocalization } from 'survey-core';
+import 'survey-core/i18n/french';
+import { SurveyCreator } from 'survey-creator-react';
+
+surveyLocalization.defaultLocale = 'en'; // 'fr' pour l’ancien exemple Formesquisse
+Serializer.addProperty('survey', { name: 'referenceExterne' });
+ComponentCollection.Instance.add({
+  name: 'code-dossier-externe',
+  questionJSON: { type: 'text' },
+});
+
+const creator = new SurveyCreator({ showThemeTab: true, previewAllowSelectLanguage: true });
+creator.JSON = schema;
+creator.theme = theme;
+```
+
 ## Fichiers de référence
 
 | Fichier | Ce qu’il couvre |

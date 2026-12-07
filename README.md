@@ -197,6 +197,8 @@ Chaque saisie dans un même champ forme une étape d’historique jusqu’à la 
 
 **Exporter le JSON** inclut le thème appliqué dans la propriété de racine `formesquisseTheme`. Cette propriété accompagne le document reçu par `onChange` et enregistré dans le navigateur par la démo. **Réinitialiser le thème** retire cette propriété et rétablit l’apparence standard de SurveyJS. Choisir un préréglage remplace les réglages du thème courant. **Annuler** permet de les récupérer.
 
+Pour ouvrir le formulaire dans SurveyJS Creator, téléchargez son schéma avec **JSON → Exporter pour Creator** et le fichier de thème avec **Thème → Exporter le thème**. [Guide d’échange avec Creator](docs/compatibilite-json.md#échange-avec-surveyjs-creator)
+
 ## Vérifier les traductions
 
 1. Importez **Inscription à l’atelier** avec **Importer le JSON → Remplacer le brouillon**. Dans **Traductions**, vérifiez que **Langue d’ouverture** indique **Français (fr)**. Choisissez **Anglais (en)** dans **Ajouter une langue**, puis cliquez sur **Ajouter la langue**. [Formulaire à importer](docs/exemples/traductions-atelier.json)

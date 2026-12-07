@@ -26,18 +26,18 @@ import {
 import type { Choice, MatrixQuestion, Question, QuestionType, SurveyElement, SurveyObject, TextItem } from './question-types.js';
 import {
   SurveyImportError, createElementEntry, describeSurveyDocument, emptyDraft, getElementNames, getPageTitle,
-  isDynamicPanel, isPanel, parseSurveyDocument, toSurveySchema,
+  isDynamicPanel, isPanel, parseSurveyDocument, splitSurveyDocument, surveyThemeKey, toSurveySchema,
 } from './survey-document.js';
 import type { Container, ElementEntry, Page, PanelEntry, SurveyDraft } from './survey-document.js';
 import { canInsertReference, getCalculationScope, inspectSurveyCalculations } from './survey-calculations.js';
 import { SurveyCalculationsEditor } from './survey-calculations-editor.js';
+import { SurveyCompatibility } from './survey-compatibility.js';
 import { getAffectedPreservedExpressions, getCalculationUsages, inspectPreservedExpressions, inspectSurveyConditions } from './survey-expressions.js';
 import { SurveyJsonEditor } from './survey-json-editor.js';
 import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 import { SurveyRulesEditor } from './survey-rules-editor.js';
 import type { RuleSelection } from './survey-rules-editor.js';
-import { surveyThemeKey } from './survey-theme.js';
 import type { FormesquisseTheme } from './survey-theme.js';
 import { SurveyThemeEditor } from './survey-theme-editor.js';
 import { getSurveyLocales, getTranslationGroups, localeLabel } from './survey-translations.js';
@@ -400,6 +400,12 @@ function DraftEditor({
   function exportJson() {
     downloadJson('formulaire.json', currentDocument);
     setJsonFeedback({ message: 'Le fichier formulaire.json est prêt à être téléchargé.' });
+  }
+
+  function exportCreatorJson() {
+    const { definition } = splitSurveyDocument(currentDocument);
+    downloadJson('formulaire-surveyjs.json', definition);
+    setJsonFeedback({ message: 'Le fichier formulaire-surveyjs.json est prêt à être téléchargé.' });
   }
 
   function setPages(next: Page[], { selection, fromInput, properties }: DraftChange = {}) {
@@ -915,6 +921,7 @@ function DraftEditor({
           {jsonFeedback.message}
         </p>
       )}
+      <SurveyCompatibility document={currentDocument} />
       {visibleTabs.length > 0 && (
         <div ref={editorTabList} className="fq-editor-tabs" role="tablist" aria-label="Vues de l’éditeur" onKeyDown={navigateTabs}>
           {visibleTabs.map(({ name, label }) => (
@@ -1196,7 +1203,7 @@ function DraftEditor({
           onChange={(next, fromInput) => setPages(next.pages, { properties: next.properties, fromInput })} />
       </EditorTabPanel>
       <EditorTabPanel headingId={headingId} name="json" active={activeTab} visible={showTab('json')}>
-        <SurveyJsonEditor document={currentDocument} onApply={applyJson} readOnly={readOnly} />
+        <SurveyJsonEditor document={currentDocument} onApply={applyJson} onExportForCreator={exportCreatorJson} readOnly={readOnly} />
       </EditorTabPanel>
 
       <p className="fq-editor-status" role="status">{announcement}</p>

@@ -8,9 +8,10 @@ interface JsonEdit {
   text: string;
 }
 
-export function SurveyJsonEditor({ document, onApply, readOnly }: {
+export function SurveyJsonEditor({ document, onApply, onExportForCreator, readOnly }: {
   document: SurveyObject;
   onApply: (draft: SurveyDraft) => void;
+  onExportForCreator: () => void;
   readOnly: boolean;
 }) {
   const id = useId();
@@ -83,6 +84,9 @@ export function SurveyJsonEditor({ document, onApply, readOnly }: {
         </button>
         <button className="fq-editor-button" type="button" disabled={readOnly} aria-disabled={!edit} onClick={() => setEdit(undefined)}>
           Recharger depuis le brouillon
+        </button>
+        <button className="fq-editor-button" type="button" onClick={onExportForCreator}>
+          Exporter pour Creator
         </button>
       </div>
     </div>
