@@ -1,4 +1,6 @@
 import { useId, useState } from 'react';
+import { FormLayoutSettings } from './layout-settings.js';
+import { SelectSetting } from './question-settings.js';
 import { isEditableText, isSurveyObject } from './question-types.js';
 import type { SurveyObject } from './question-types.js';
 import { PreservedProperties } from './question-fields.js';
@@ -31,31 +33,14 @@ export const pageNavigationProperties = [
   'showNavigationButtons', 'navigationButtonsVisibility', 'navigationTitle', 'navigationDescription',
 ];
 
-export function applySettings(properties: SurveyObject, changes: SurveyObject) {
+export function applySettings<T extends SurveyObject>(properties: T, changes: SurveyObject): T {
   const next = { ...properties };
+  const result: SurveyObject = next;
   for (const [key, value] of Object.entries(changes)) {
-    if (value === undefined) delete next[key];
-    else next[key] = value;
+    if (value === undefined) delete result[key];
+    else result[key] = value;
   }
   return next;
-}
-
-function SelectSetting({ label, value, options, onChange }: {
-  label: string;
-  value: unknown;
-  options: Record<string, string>;
-  onChange: (value: string) => void;
-}) {
-  const normalized = typeof value === 'string' ? Object.keys(options).find((key) => key.toLowerCase() === value.toLowerCase()) : undefined;
-  return (
-    <label>
-      {label}
-      <select value={normalized ?? ''} onChange={(event) => onChange(event.target.value)}>
-        {!normalized && <option value="" disabled>Valeur importée dans le JSON</option>}
-        {Object.entries(options).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-      </select>
-    </label>
-  );
 }
 
 function ToggleSetting({ label, checked, onChange }: {
@@ -214,6 +199,7 @@ export function SurveySettings({ draft, references, onChange, readOnly }: {
             ? <RedirectSetting value={properties.navigateToUrl ?? ''} onChange={onChange} />
             : <PreservedProperties names={['navigateToUrl']} />}
         </fieldset>
+        <FormLayoutSettings properties={properties} onChange={onChange} />
       </div>
       {localized && <p className="fq-editor-hint">Les champs déjà traduits modifient la langue d’ouverture du formulaire, {localeLabel(locale)}.</p>}
     </fieldset>

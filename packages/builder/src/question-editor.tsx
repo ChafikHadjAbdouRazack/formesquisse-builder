@@ -12,6 +12,7 @@ import { ElementList } from './element-list.js';
 import { ElementActions, ElementLayout, PanelProperties } from './element-settings.js';
 import { FormPreview } from './form-preview.js';
 import { downloadJson } from './json-download.js';
+import { containerLayoutProperties, ElementLayoutSettings, PageLayoutSettings } from './layout-settings.js';
 import { MatrixSettings } from './matrix-settings.js';
 import {
   canReferenceName, createRuleExpression, getAffectedConditions, getConditionOperators, getConditionQuestions,
@@ -236,6 +237,7 @@ function DraftEditor({
   const hasComplexConditions = Boolean(pendingChange?.preserved?.length);
   const formTitle = getSurveyText(draft.properties.title);
   const pageDescription = getSurveyText(page.properties.description);
+  const gridLayout = draft.properties.gridLayoutEnabled === true;
   const globalReferences = getReferences();
   const selectedReferences = selectedTemplate ? getReferences(selectedTemplate) : globalReferences;
 
@@ -1082,6 +1084,12 @@ function DraftEditor({
                   ...selectedDefinition, startWithNewLine,
                 })} />
               )}
+              {showProperty('layout') && (selectedPanel || editableQuestion) && (
+                <ElementLayoutSettings key={`layout-${selected.entry.id}-${fieldsVersion}`} definition={selectedDefinition}
+                  panel={selectedPanel || undefined} grid={gridLayout} onChange={(changes) => updateElement(
+                    applySettings(selectedDefinition, changes),
+                  )} />
+              )}
               {editableQuestion && (
                 <>
                   {(showProperty('validators') || advancedConditions.length > 0) && (
@@ -1146,9 +1154,12 @@ function DraftEditor({
                 locale={getOpeningLocale(draft.properties)} onChange={(changes, fromInput) => updatePage(
                   { ...page, properties: applySettings(page.properties, changes) }, { fromInput },
                 )} />}
+              {showProperty('layout') && <PageLayoutSettings key={`layout-${page.id}-${fieldsVersion}`} properties={page.properties}
+                container={page} grid={gridLayout} onChange={(changes) => updatePage({ ...page, properties: applySettings(page.properties, changes) })} />}
               <PreservedProperties names={Object.keys(page.properties).filter((key) => key !== 'name'
                 && (!(key === 'title' || key === 'description') || !isEditableText(page.properties[key]))
-                && (!showProperty('pageSettings') || !pageNavigationProperties.includes(key)))} />
+                && (!showProperty('pageSettings') || !pageNavigationProperties.includes(key))
+                && (!showProperty('layout') || !containerLayoutProperties.includes(key)))} />
               <button
                 className="fq-editor-button fq-editor-danger"
                 type="button"

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { FileSettings, SignatureSettings } from './attachment-settings.js';
 import type { FormesquisseEditorProperty } from './editor-configuration.js';
 import { ImagePickerSettings, MultipleTextSettings, RankingSettings, RatingSettings } from './enriched-question-settings.js';
+import { elementLayoutProperties } from './layout-settings.js';
 import { canReferenceName } from './question-conditions.js';
 import { ChoiceSettings, CommentSettings, RangeSettings } from './question-settings.js';
 import {
@@ -36,6 +37,7 @@ export function QuestionProperties({
   const nameError = getNameError(nameInput);
   const renamePending = requiresRenameConfirmation && nameInput.trim() !== question.name;
   const conditionalRequirement = hasRequiredCondition(question);
+  const layoutProperties = showProperty('layout') ? elementLayoutProperties(question) : [];
 
   function updateInput(question: Question) {
     onChange(question, true);
@@ -141,7 +143,7 @@ export function QuestionProperties({
           {children}
         </>
       )}
-      <PreservedProperties names={getPreservedQuestionProperties(question)} />
+      <PreservedProperties names={getPreservedQuestionProperties(question).filter((key) => !layoutProperties.includes(key))} />
     </div>
   );
 }

@@ -1,0 +1,40 @@
+{
+  "title": "Préparer une livraison",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "pages": [
+    {
+      "name": "coordonnees",
+      "title": "Coordonnées",
+      "elements": [
+        {
+          "type": "panel",
+          "name": "contact",
+          "title": "Contact",
+          "referenceExterne": { "section": "livraison" },
+          "elements": [
+            { "type": "text", "name": "nom", "title": "Nom du contact", "isRequired": true },
+            { "type": "text", "name": "reference", "title": "Référence du dossier", "valueName": "dossier" },
+            {
+              "type": "panel",
+              "name": "adresse",
+              "title": "Adresse",
+              "gridLayoutColumns": [{ "width": 50, "referenceExterne": "voie" }, {}],
+              "elements": [
+                { "type": "text", "name": "rue", "title": "Rue" },
+                { "type": "text", "name": "ville", "title": "Ville", "startWithNewLine": false },
+                { "type": "text", "name": "acces", "title": "Indications d’accès", "visibleIf": "{dossier} notempty" }
+              ]
+            },
+            {
+              "type": "checkbox",
+              "name": "creneaux",
+              "title": "Créneaux possibles",
+              "choices": [{ "value": "matin", "text": "Matin" }, { "value": "apres_midi", "text": "Après-midi" }]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
