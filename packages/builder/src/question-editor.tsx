@@ -891,8 +891,9 @@ function DraftEditor({
         unavailable = 'nom technique incompatible';
       } else if (definition.valueName && definition.valueName !== definition.name) {
         unavailable = 'nom de réponse distinct';
-      } else if (isChoiceQuestion(definition) && !definition.choices?.length) {
-        unavailable = 'aucune option';
+      } else if (isChoiceQuestion(definition)) {
+        if (definition.choicesFromQuestion || definition.choicesByUrl) unavailable = 'options dynamiques';
+        else if (!definition.choices?.length) unavailable = 'aucune option';
       }
       const localToPanel = Boolean(sourceTemplate);
       const value = (includeGlobal && localToPanel ? 'panel.' : '') + definition.name;
