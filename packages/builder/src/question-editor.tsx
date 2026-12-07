@@ -5,12 +5,16 @@ import type { ChangeEvent, CSSProperties, KeyboardEvent, ReactNode, RefObject } 
 import { EditorLocalization, useEditorLanguage, useEditorLocalization } from './editor-localization.js';
 import { ChoiceSettings } from './choice-settings.js';
 import { ConditionSettings } from './condition-settings.js';
+import { CustomProperties, getPropertyGroups } from './custom-properties.js';
 import type { ConditionSource } from './condition-settings.js';
 import { createDraftHistory, recordDraftChange, restoreDraft } from './draft-history.js';
 import type { EditorSelection, HistoryDirection } from './draft-history.js';
 import { editorTabs, getFieldTemplates, getPaletteType } from './editor-configuration.js';
 import { QuestionPalette } from './question-palette.js';
-import type { FormesquisseEditorConfiguration, FormesquisseEditorProperty, FormesquisseEditorTab, FormesquisseFieldTemplate } from './editor-configuration.js';
+import type {
+  FormesquisseEditorConfiguration, FormesquisseEditorProperty, FormesquisseEditorTab, FormesquisseFieldTemplate,
+  FormesquissePropertyValue,
+} from './editor-configuration.js';
 import { ElementList } from './element-list.js';
 import { ElementActions, ElementLayout, PanelProperties } from './element-settings.js';
 import { FormPreview } from './form-preview.js';
@@ -196,6 +200,7 @@ function DraftEditor({
   const visibleTabs = editorTabs.filter(({ name }) => !tabs || tabs.includes(name));
   const showTab = (tab: FormesquisseEditorTab) => visibleTabs.some(({ name }) => name === tab);
   const showProperty = (property: FormesquisseEditorProperty) => !designerProperties || designerProperties.includes(property);
+  const propertyGroups = showProperty('customProperties') ? configuration.propertyGroups : undefined;
   const showType = (type: string) => !paletteTypes || paletteTypes.includes(type);
   const questionPalette = (Object.keys(questionTypes) as QuestionType[]).filter(showType);
   const panelPalette = (Object.keys(panelTypes) as PanelType[]).filter(showType);
@@ -240,6 +245,8 @@ function DraftEditor({
   const page = pages.find(({ id }) => id === selection.pageId) ?? pages[0];
   const selected = elements.find(({ entry }) => entry.id === selection.elementId);
   const selectedDefinition = selected?.entry.definition;
+  const designerGroups = getPropertyGroups(propertyGroups, selectedDefinition ? { type: selectedDefinition.type } : 'page');
+  const customPropertyNames = new Set(designerGroups.flatMap(({ properties }) => properties.map(({ name }) => name)));
   const selectedPanel = selected && isPanel(selected.entry) ? selected.entry : undefined;
   const selectedTemplate = selected?.parent.templates.at(-1);
   const insertInto = selectedPanel ?? selected?.parent.container ?? page;
@@ -629,6 +636,27 @@ function DraftEditor({
         ? { ...entry, definition, nextOptionNumber: nextOptionNumber ?? entry.nextOptionNumber }
         : current)
       : container.elements), { fromInput });
+  }
+
+  function updateCustomProperty(target: 'survey' | 'designer', name: string, value: FormesquissePropertyValue | undefined) {
+    if (!canEdit()) return;
+    const changes = { [name]: structuredClone(value) };
+    setHistory((previous) => {
+      const current = previous.current.draft;
+      if (target === 'survey') {
+        return recordDraftChange(previous, { ...current, properties: applySettings(current.properties, changes) });
+      }
+      const next = selected
+        ? mapSurveyContainers(current.pages, (container) => container.elements.map((entry) => (
+          entry.id === selected.entry.id && entry.definition.type === selected.entry.definition.type
+            ? { ...entry, definition: applySettings(entry.definition, changes) }
+            : entry
+        )))
+        : current.pages.map((entry) => entry.id === page.id
+          ? { ...entry, properties: applySettings(entry.properties, changes) }
+          : entry);
+      return recordDraftChange(previous, { ...current, pages: next });
+    });
   }
 
   function renameQuestion(name: string, onFinish: (confirmed: boolean) => void) {
@@ -1223,7 +1251,7 @@ function DraftEditor({
                 <PanelProperties
                   key={`${selectedPanel.id}-${fieldsVersion}`} panel={selectedPanel}
                   references={selectedReferences} occurrenceReferences={getReferences(selectedPanel)}
-                  showProperty={showProperty} onChange={updateElement}
+                  showProperty={showProperty} onChange={updateElement} customPropertyNames={customPropertyNames}
                 />
               ) : editableQuestion && selectedDependents ? (
                 <QuestionProperties
@@ -1231,6 +1259,7 @@ function DraftEditor({
                   question={editableQuestion}
                   references={selectedReferences}
                   showProperty={showProperty}
+                  customPropertyNames={customPropertyNames}
                   isNameUsed={(name) => isNameUsed(name, selected)}
                   requiresRenameConfirmation={Boolean(
                     selectedDependents.affected.length || selectedDependents.preserved.length || selectedDependents.triggers.length,
@@ -1261,6 +1290,9 @@ function DraftEditor({
                     />
                   )}
                 </QuestionProperties>
+              ) : designerGroups.length ? (
+                <PreservedProperties names={Object.keys(selectedDefinition).filter((key) =>
+                  key !== 'type' && key !== 'name' && !customPropertyNames.has(key))} />
               ) : (
                 <p className="fq-editor-hint">{t('Cet élément est en lecture seule. Sa configuration est conservée à l’export.')}</p>
               )}
@@ -1311,6 +1343,8 @@ function DraftEditor({
                   )}
                 </>
               )}
+              <CustomProperties key={`element-${selected.entry.id}-${fieldsVersion}`} definition={selectedDefinition}
+                groups={designerGroups} readOnly={readOnly} onChange={(name, value) => updateCustomProperty('designer', name, value)} />
               <ElementActions
                 key={`${getContainerId(selected.parent.container)}-${selected.entry.id}-${fieldsVersion}`}
                 location={selected}
@@ -1343,7 +1377,9 @@ function DraftEditor({
                 )} />}
               {showProperty('layout') && <PageLayoutSettings key={`layout-${page.id}-${fieldsVersion}`} properties={page.properties}
                 container={page} grid={gridLayout} onChange={(changes) => updatePage({ ...page, properties: applySettings(page.properties, changes) })} />}
-              <PreservedProperties names={Object.keys(page.properties).filter((key) => key !== 'name'
+              <CustomProperties key={`page-${page.id}-${fieldsVersion}`} definition={page.properties}
+                groups={designerGroups} readOnly={readOnly} onChange={(name, value) => updateCustomProperty('designer', name, value)} />
+              <PreservedProperties names={Object.keys(page.properties).filter((key) => key !== 'name' && !customPropertyNames.has(key)
                 && (!(key === 'title' || key === 'description') || !isEditableText(page.properties[key]))
                 && (!showProperty('pageSettings') || !pageNavigationProperties.includes(key))
                 && (!showProperty('layout') || !containerLayoutProperties.includes(key)))} />
@@ -1361,7 +1397,10 @@ function DraftEditor({
       </EditorTabPanel>
       <EditorTabPanel headingId={headingId} name="settings" active={activeTab} visible={showTab('settings')}>
         <SurveySettings key={fieldsVersion} draft={draft} references={globalReferences} readOnly={readOnly}
-          onChange={(changes, fromInput) => setPages(pages, { properties: applySettings(draft.properties, changes), fromInput })} />
+          onChange={(changes, fromInput) => setPages(pages, { properties: applySettings(draft.properties, changes), fromInput })}>
+          <CustomProperties definition={draft.properties} groups={getPropertyGroups(propertyGroups, 'survey')}
+            readOnly={readOnly} onChange={(name, value) => updateCustomProperty('survey', name, value)} />
+        </SurveySettings>
       </EditorTabPanel>
       <EditorTabPanel headingId={headingId} name="rules" active={activeTab} visible={showTab('rules')}>
         <div className="fq-editor-actions fq-rule-views" role="group" aria-label={t('Types de règles')}>

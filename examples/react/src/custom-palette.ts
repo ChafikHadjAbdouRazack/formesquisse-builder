@@ -3,7 +3,7 @@ import { ComponentCollection } from 'survey-core';
 
 const components = ComponentCollection.Instance;
 const specializedType = 'formesquisse-courriel-professionnel';
-const compositeType = 'formesquisse-coordonnees';
+export const compositeType = 'formesquisse-coordonnees';
 
 if (!components.getCustomQuestionByName(specializedType)) {
   components.add({

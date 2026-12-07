@@ -87,6 +87,68 @@ test('organise la palette hôte et conserve ses types SurveyJS après réimport'
   await verifyFields(page.locator('main'));
 });
 
+test('édite les propriétés de l’hôte et retrouve leurs valeurs après historique et réimport', async ({ page }, testInfo) => {
+  await page.goto('exemple-react/');
+  const palette = page.getByRole('complementary', { name: 'Types de questions' });
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  const history = page.getByRole('group', { name: 'Historique' });
+  const channel = properties.getByRole('combobox', { name: 'Canal de suivi' });
+  const addComposite = palette.getByRole('button', { name: 'Coordonnées complètes', exact: true });
+  await page.getByRole('checkbox', { name: 'Utiliser la palette personnalisée' }).check();
+  await confirmImport(page, 'docs/exemples/proprietes-supplementaires.json');
+
+  await properties.getByLabel('Code de traitement').fill('QUALIFICATION');
+  await page.getByRole('tab', { name: 'Réglages' }).click();
+  const service = page.getByRole('textbox', { name: 'Service de référence' });
+  await expect(service).toHaveValue('Devis');
+  await service.fill('Relations clients');
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await palette.getByText('Modèles de contact', { exact: true }).press('Enter');
+  await addComposite.press('Enter');
+  await expect(properties.locator('legend').filter({ hasText: /Suivi du contact|Classement/ }))
+    .toHaveText(['Suivi du contact', 'Classement']);
+  await expect(properties.getByRole('group', { name: 'Suivi du contact' }).locator('label'))
+    .toHaveText(['Canal de suivi', 'Code interne']);
+  await expect(channel).toHaveAccessibleDescription('Choisissez le canal utilisé pour traiter ce contact.');
+  await channel.focus();
+  await page.keyboard.press('Tab');
+  await expect(properties.getByLabel('Code interne')).toBeFocused();
+  await channel.selectOption('courriel');
+  await channel.selectOption('telephone');
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(channel).toHaveValue('courriel');
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(channel).toHaveValue('telephone');
+  await properties.getByLabel('Code interne').fill('REL-01');
+  await properties.getByLabel('Dossier interne').fill('Contacts');
+  await properties.getByRole('group', { name: 'Suivi du contact' }).scrollIntoViewIfNeeded();
+  await properties.screenshot({ path: testInfo.outputPath('pr-49-proprietes-personnalisees.png') });
+
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition.referenceExterne).toEqual({ version: 2, service: 'Relations clients' });
+  expect(definition.pages[0].codeTraitement).toBe('QUALIFICATION');
+  expect(definition.pages[0].elements).toContainEqual(expect.objectContaining({
+    type: 'formesquisse-coordonnees', canalDeSuivi: 'telephone', codeInterne: 'REL-01', dossierInterne: 'Contacts',
+  }));
+  expect(definition).not.toHaveProperty('propertyGroups');
+  await confirmImport(page, path);
+  await page.getByRole('button', { name: /Vos coordonnées/ }).click();
+  await expect(channel).toHaveValue('telephone');
+  await expect(properties.getByLabel('Code interne')).toHaveValue('REL-01');
+  await expect(properties.getByLabel('Dossier interne')).toHaveValue('Contacts');
+  await page.getByRole('checkbox', { name: 'Lecture seule' }).check();
+  await expect(channel).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Lecture seule' }).uncheck();
+  await channel.selectOption('');
+  const cleared = (await exportForm(page, testInfo)).definition.pages[0].elements;
+  expect(cleared.find(({ type }) => type === 'formesquisse-coordonnees')).not.toHaveProperty('canalDeSuivi');
+
+  await page.getByRole('button', { name: /Nom complet/ }).click();
+  await expect(channel).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Réglages' }).click();
+  await expect(service).toHaveValue('Relations clients');
+});
+
 test('ajoute et règle les sept types natifs puis rejoue le formulaire réimporté', async ({ page }, testInfo) => {
   page.setDefaultTimeout(5000);
   const palette = page.getByRole('complementary', { name: 'Types de questions' });

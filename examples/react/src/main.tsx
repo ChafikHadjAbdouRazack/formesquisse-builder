@@ -6,6 +6,7 @@ import 'formesquisse-builder/editor.css';
 import 'formesquisse-builder/survey.css';
 import { CodeMirrorJsonEditor } from './code-mirror-json-editor';
 import { customPalette, customTemplates } from './custom-palette';
+import { customPropertyGroups } from './custom-properties';
 
 const storageKey = 'exemple-react.formulaire';
 
@@ -151,6 +152,7 @@ function App() {
             ...(limited ? limitedConfiguration : undefined), readOnly,
             jsonEditor: useCodeMirror ? CodeMirrorJsonEditor : undefined,
             palette: useCustomPalette ? { ...customPalette, compact: compactPalette } : undefined,
+            propertyGroups: useCustomPalette ? customPropertyGroups : undefined,
             fieldTemplates: useCustomPalette
               ? [...(limited ? limitedConfiguration.fieldTemplates ?? [] : []), ...customTemplates]
               : limited ? limitedConfiguration.fieldTemplates : undefined,

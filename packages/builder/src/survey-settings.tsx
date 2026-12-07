@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useEditorLocalization } from './editor-localization.js';
 import { FormLayoutSettings } from './layout-settings.js';
 import { IntegerSetting, SelectSetting } from './question-settings.js';
@@ -136,11 +137,12 @@ function RedirectSetting({ value, onChange }: { value: string; onChange: Setting
   );
 }
 
-export function SurveySettings({ draft, references, onChange, readOnly }: {
+export function SurveySettings({ draft, references, onChange, readOnly, children }: {
   draft: SurveyDraft;
   references: SurveyReferenceOptions;
   onChange: SettingsChange;
   readOnly: boolean;
+  children?: ReactNode;
 }) {
   const { locale: editorLocale, t } = useEditorLocalization();
   const { properties, pages } = draft;
@@ -232,6 +234,7 @@ export function SurveySettings({ draft, references, onChange, readOnly }: {
             : <PreservedProperties names={['navigateToUrl']} />}
         </fieldset>
         <FormLayoutSettings properties={properties} onChange={onChange} />
+        {children}
       </div>
       {localized && <p className="fq-editor-hint">{t('Les champs déjà traduits modifient la langue d’ouverture du formulaire,')} {localeLabel(locale, editorLocale)}.</p>}
     </fieldset>

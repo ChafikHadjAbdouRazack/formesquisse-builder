@@ -544,6 +544,14 @@ Pour ajouter un type spécialisé, enregistrez-le dans `ComponentCollection.Inst
 
 Pour tester avec l’archive dans l’application React indépendante, exécutez `npm ci`, `npm run build` et `npm run test:package`. Lancez ensuite `npm run preview -- --outDir ../../dist/verification --host 127.0.0.1 --port 4175` et ouvrez `http://127.0.0.1:4175/exemple-react/`. Cochez **Utiliser la palette personnalisée**, ouvrez **Contact → Modèles de contact** et ajoutez **Coordonnées complètes**.
 
+#### Propriétés personnalisées
+
+`configuration.propertyGroups` affiche les groupes et leurs propriétés dans l’ordre des tableaux. Ciblez les réglages du formulaire avec `target: 'survey'`, les propriétés d’une page avec `target: 'page'` ou un type d’élément exact avec `target: { type: 'formesquisse-coordonnees' }`. Pour chaque propriété, indiquez le nom de la clé JSON, le libellé, une aide facultative (`description`) et le composant React `editor`. Les groupes sont propres à l’instance hôte. La première occurrence d’un nom pour une cible prévaut. Si vous utilisez `designerProperties`, ajoutez-y `customProperties` pour afficher ces groupes.
+
+Le composant reçoit `value`, `onChange`, `readOnly`, `id`, `labelledBy` et, si une aide est fournie, `describedBy`. Reliez ces identifiants au contrôle pour donner accès au libellé et à l’aide. La valeur lue est de type `unknown` pour laisser le composant traiter les données importées. Appelez `onChange` avec une valeur JSON, ou avec `undefined` pour retirer la propriété. La valeur rejoint le brouillon, `onChange` de l’éditeur, l’historique et les exports. Les noms de structure et les propriétés natives gardent leurs contrôles existants.
+
+Enregistrez également la propriété avec `Serializer.addProperty` dans chaque application qui doit l’exploiter sur un modèle SurveyJS. Une clé supplémentaire peut aussi servir uniquement de métadonnée dans le document. Dans l’exemple React indépendant, activez **Utiliser la palette personnalisée**, ajoutez **Coordonnées complètes**, puis sélectionnez un **Canal de suivi**. Le groupe **Intégration** de l’onglet **Réglages** édite la référence du formulaire. [Exemple de configuration et de contrôles](examples/react/src/custom-properties.tsx)
+
 #### Langue et apparence de l’éditeur
 
 Les réglages ci-dessous s’appliquent à chaque instance de l’éditeur. L’interface est en français par défaut. Le questionnaire et son aperçu répondant suivent toujours leur propre propriété `locale`, leurs traductions et leur thème SurveyJS.
