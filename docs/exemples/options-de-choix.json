@@ -14,7 +14,7 @@
       ]
     },
     { "type": "radiogroup", "name": "priorite", "title": "Équipement prioritaire" },
-    { "type": "dropdown", "name": "salle", "title": "Salle" },
+    { "type": "radiogroup", "name": "salle", "title": "Salle" },
     {
       "type": "text",
       "name": "usage_micro",

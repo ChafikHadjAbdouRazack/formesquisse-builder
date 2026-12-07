@@ -104,14 +104,14 @@ test('configure les choix locaux, dépendants et distants puis les réimporte', 
     await expect(priority.getByText('Adaptateur')).toHaveCount(0);
     await priority.getByText('Microphone').click();
 
-    const room = preview.getByRole('combobox', { name: 'Salle' });
-    await room.press('ArrowDown');
-    await expect(preview.getByRole('option', { name: 'Salle bleue' })).toBeAttached();
-    await room.press('Enter');
+    await preview.locator('[data-name="salle"]').getByText('Salle bleue', { exact: true }).click();
     await preview.getByRole('button', { name: 'Réponses de test' }).click();
     await expect(preview.locator('pre')).toContainText('"priorite": "micro-sans-fil"');
     await expect(preview.locator('pre')).toContainText('"salle": "s1"');
-    if (capture) await preview.screenshot({ path: testInfo.outputPath('options-de-choix-apercu.png') });
+    if (capture) {
+      await equipment.evaluate((question) => question.scrollIntoView({ block: 'start' }));
+      await preview.screenshot({ animations: 'disabled', path: testInfo.outputPath('options-de-choix-apercu.png') });
+    }
     await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
   }
 
@@ -127,15 +127,15 @@ test('configure les choix locaux, dépendants et distants puis les réimporte', 
 
   await url.fill('/api/salles-test?reponse=reimport');
   const { path, definition } = await exportForm(page, testInfo);
-  expect(definition.elements[1]).toMatchObject({
+  expect(definition.elements.find(({ name }) => name === 'equipements')).toMatchObject({
     choicesOrder: 'asc', showNoneItem: true,
     choices: [{ value: 'micro-sans-fil', text: 'Microphone', visibleIf: '{places} >= 2' },
       { value: 'adaptateur' }, { value: 'projecteur', enableIf: '{places} >= 3' }],
   });
-  expect(definition.elements[2]).toMatchObject({
+  expect(definition.elements.find(({ name }) => name === 'priorite')).toMatchObject({
     choicesFromQuestion: 'equipements', choicesFromQuestionMode: 'selected',
   });
-  expect(definition.elements[3].choicesByUrl).toEqual({
+  expect(definition.elements.find(({ name }) => name === 'salle').choicesByUrl).toEqual({
     url: '/api/salles-test?reponse=reimport', path: 'salles', valueName: 'id', titleName: 'nom', allowEmptyResponse: true,
   });
   expect(definition.elements[4].visibleIf).toBe("{equipements} contains 'micro-sans-fil'");
