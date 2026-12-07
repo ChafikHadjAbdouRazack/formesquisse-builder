@@ -1,7 +1,9 @@
 import { useId, useRef, useState } from 'react';
+import { ConditionsParser } from 'survey-core';
 import { RangeSettings } from './question-settings.js';
 import { getSurveyText, isEditableText, isNumericInput, isRangeQuestion, isSurveyObject, supportsTextValidators } from './question-types.js';
 import type { Question, SurveyObject } from './question-types.js';
+import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
 type MessageProperty = 'requiredErrorText' | 'minErrorText' | 'maxErrorText';
@@ -50,12 +52,14 @@ const textValidators = {
   text: { label: 'Longueur du texte', fields: ['minLength', 'maxLength'] },
   regex: { label: 'Expression régulière', fields: ['regex'] },
   email: { label: 'Adresse électronique', fields: [] },
+  expression: { label: 'Condition de validation', fields: ['expression'] },
 } as const;
 
 const inputLabels = {
   minLength: 'Longueur minimale',
   maxLength: 'Longueur maximale',
   regex: 'Expression régulière',
+  expression: 'La réponse est valide si',
   text: 'Message si la réponse est invalide',
 } as const;
 
@@ -76,13 +80,14 @@ function isEditableValidator(value: unknown): value is TextValidator {
   return fields.every((field) => {
     const setting = value[field];
     if (setting === undefined) return true;
-    if (field === 'regex') return typeof setting === 'string';
+    if (field === 'regex' || field === 'expression') return typeof setting === 'string';
     return typeof setting === 'number' && Number.isSafeInteger(setting) && setting >= 0;
   });
 }
 
-export function TextValidationSettings({ value, onChange }: {
+export function TextValidationSettings({ value, references, onChange }: {
   value: unknown;
+  references?: SurveyReferenceOptions;
   onChange: (validators: unknown[] | undefined) => void;
 }) {
   const [editing, setEditing] = useState<number | ValidatorType>();
@@ -92,6 +97,7 @@ export function TextValidationSettings({ value, onChange }: {
   }
 
   const validators: unknown[] = value ?? [];
+  const types = references ? validatorTypes : validatorTypes.filter((type) => type !== 'expression');
   const current = typeof editing === 'number' ? validators[editing] : undefined;
   const selected = isEditableValidator(current) ? current : undefined;
   const type = selected?.type ?? (typeof editing === 'string' ? editing : undefined);
@@ -111,7 +117,7 @@ export function TextValidationSettings({ value, onChange }: {
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>Longueur et format</legend>
+      <legend>{references ? 'Validations des cellules' : 'Longueur et format'}</legend>
       {validators.length > 0 && (
         <ul className="fq-validation-list">
           {validators.map((validator, index) => {
@@ -120,7 +126,7 @@ export function TextValidationSettings({ value, onChange }: {
             return (
               <li key={index}>
                 <span>{label}</span>
-                {isEditableValidator(validator) ? (
+                {isEditableValidator(validator) && types.includes(validator.type) ? (
                   <button
                     className="fq-editor-button"
                     type="button"
@@ -140,7 +146,7 @@ export function TextValidationSettings({ value, onChange }: {
         Ajouter une validation
         <select ref={addField} value="" onChange={(event) => setEditing(event.target.value as ValidatorType)}>
           <option value="" disabled>Choisir un type de validation</option>
-          {validatorTypes.map((kind) => <option value={kind} key={kind}>{textValidators[kind].label}</option>)}
+          {types.map((kind) => <option value={kind} key={kind}>{textValidators[kind].label}</option>)}
         </select>
       </label>
       {type && (
@@ -148,6 +154,7 @@ export function TextValidationSettings({ value, onChange }: {
           key={editing}
           type={type}
           validator={selected}
+          references={references}
           onApply={changeValidator}
           onCancel={closeEditor}
         />
@@ -156,9 +163,10 @@ export function TextValidationSettings({ value, onChange }: {
   );
 }
 
-function TextValidatorEditor({ type, validator, onApply, onCancel }: {
+function TextValidatorEditor({ type, validator, references, onApply, onCancel }: {
   type: ValidatorType;
   validator?: TextValidator;
+  references?: SurveyReferenceOptions;
   onApply: (next?: TextValidator) => void;
   onCancel: () => void;
 }) {
@@ -183,7 +191,11 @@ function TextValidatorEditor({ type, validator, onApply, onCancel }: {
   return (
     <fieldset className="fq-option-properties">
       <legend>{textValidators[type].label}</legend>
-      {fields.map((field) => (
+      {fields.map((field) => field === 'expression' && references ? (
+        <SurveyReferenceField key={field} label={inputLabels[field]} value={draft[field]} rows={2} references={references}
+          invalid={validation?.fields.includes(field) || undefined} describedBy={validation ? errorId : undefined}
+          onChange={(expression) => setDraft({ ...draft, expression })} />
+      ) : (
         <label key={field}>
           {inputLabels[field]}
           <input
@@ -238,5 +250,8 @@ function getValidatorError(type: ValidatorType, draft: Record<ValidatorField, st
     } catch {
       return { fields: ['regex'], message: 'Cette expression régulière est invalide.' };
     }
+  }
+  if (type === 'expression' && !new ConditionsParser().parseExpression(draft.expression.trim())) {
+    return { fields: ['expression'], message: 'Saisissez une expression SurveyJS valide.' };
   }
 }

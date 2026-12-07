@@ -6,7 +6,7 @@ import { SelectSetting } from './question-settings.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
 const orders = { none: 'Ordre de saisie', asc: 'Alphabétique croissant', desc: 'Alphabétique décroissant', random: 'Aléatoire' };
-const modes = { all: 'Tous les choix', selected: 'Choix sélectionnés', unselected: 'Choix non sélectionnés' };
+export const choiceSourceModes = { all: 'Tous les choix', selected: 'Choix sélectionnés', unselected: 'Choix non sélectionnés' };
 const specialChoices = [
   ['showOtherItem', 'otherText', 'Autre'],
   ['showNoneItem', 'noneText', 'Aucune de ces réponses'],
@@ -82,7 +82,7 @@ export function ChoiceSettings({ question, sources, references, onChange, onAddC
           </select>
         </label>
         {linkedQuestion && <SelectSetting label="Choix à reprendre" value={question.choicesFromQuestionMode ?? 'all'}
-          options={modes} onChange={(choicesFromQuestionMode) => onChange({ ...question, choicesFromQuestionMode })} />}
+          options={choiceSourceModes} onChange={(choicesFromQuestionMode) => onChange({ ...question, choicesFromQuestionMode })} />}
         {!linkedQuestion && hasRemote && (
           <>
             {apiFields.filter(([key]) => key !== 'imageLinkName' || question.type === 'imagepicker').map(([key, label]) => (

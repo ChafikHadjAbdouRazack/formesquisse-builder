@@ -959,6 +959,7 @@ function DraftEditor({
       if (!isDisplayElement(definition)) addAnswer(valueName, title);
     }
     if (template) {
+      addAnswer('panelIndex', 'Index de l’occurrence (à partir de 0)');
       for (const { valueName, title, definition } of getTriggerQuestions(ruleTargets, template)) {
         if (!isDisplayElement(definition)) addAnswer('panel.' + valueName, title);
       }
@@ -1169,7 +1170,8 @@ function DraftEditor({
               {selectedPanel ? (
                 <PanelProperties
                   key={`${selectedPanel.id}-${fieldsVersion}`} panel={selectedPanel}
-                  references={selectedReferences} showProperty={showProperty} onChange={updateElement}
+                  references={selectedReferences} occurrenceReferences={getReferences(selectedPanel)}
+                  showProperty={showProperty} onChange={updateElement}
                 />
               ) : editableQuestion && selectedDependents ? (
                 <QuestionProperties
@@ -1197,6 +1199,9 @@ function DraftEditor({
                   {isMatrixQuestion(editableQuestion) && (
                     <MatrixSettings
                       question={editableQuestion}
+                      references={selectedReferences}
+                      sources={getChoiceSources(selected)}
+                      showValidators={showProperty('validators')}
                       nextOptionNumber={selected.entry.nextOptionNumber}
                       onChange={updateElement}
                       onAdd={(next) => updateElement(next, false, selected.entry.nextOptionNumber + 1)}
