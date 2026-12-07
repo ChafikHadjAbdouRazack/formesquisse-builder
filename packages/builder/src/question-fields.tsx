@@ -8,7 +8,7 @@ import { elementLayoutProperties } from './layout-settings.js';
 import { canReferenceName } from './question-conditions.js';
 import { CommentSettings, RangeSettings } from './question-settings.js';
 import {
-  getPreservedQuestionProperties, getSurveyText, hasRequiredCondition, isEditableText, isNumericInput, isRangeQuestion,
+  getPreservedQuestionProperties, getSurveyText, hasRequiredCondition, isDisplayElement, isEditableText, isNumericInput, isRangeQuestion,
 } from './question-types.js';
 import type { Question, TextItem } from './question-types.js';
 import { SurveyReferenceField } from './survey-reference-field.js';
@@ -73,11 +73,11 @@ export function QuestionProperties({
 
   return (
     <div className="fq-editor-fields">
-      {showProperty('title') && <SurveyReferenceField
+      {showProperty('title') && question.type !== 'html' && question.type !== 'image' && <SurveyReferenceField
         label="Libellé" value={getSurveyText(question.title)} readOnly={!isEditableText(question.title)} references={references}
         onChange={(title, fromInput) => onChange({ ...question, title }, fromInput)}
       />}
-      {showProperty('description') && <SurveyReferenceField
+      {showProperty('description') && question.type !== 'html' && question.type !== 'image' && <SurveyReferenceField
         label="Texte d’aide" rows={2} value={getSurveyText(question.description)} readOnly={!isEditableText(question.description)} references={references}
         onChange={(description, fromInput) => onChange({ ...question, description }, fromInput)}
       />}
@@ -108,7 +108,7 @@ export function QuestionProperties({
           </button>
         )}
       </div>}
-      {showProperty('isRequired') && (
+      {showProperty('isRequired') && !isDisplayElement(question) && question.type !== 'expression' && (
         <>
           <label className="fq-required-checkbox">
             <input

@@ -22,9 +22,10 @@ import {
 import type { QuestionConditionProperty } from './question-conditions.js';
 import { PreservedProperties, QuestionProperties } from './question-fields.js';
 import {
-  createChoice, createQuestion, createTextItem, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion,
+  createChoice, createQuestion, createTextItem, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion, isDisplayElement,
   isEditableQuestion, isEditableText, isMatrixQuestion, questionTypes,
 } from './question-types.js';
+import { NativeQuestionSettings } from './native-question-settings.js';
 import type { Choice, ChoiceQuestion, ChoiceValue, MatrixQuestion, Question, QuestionType, SurveyElement, SurveyObject, TextItem } from './question-types.js';
 import {
   SurveyImportError, createElementEntry, describeSurveyDocument, emptyDraft, getElementNames, getPageTitle,
@@ -879,6 +880,21 @@ function DraftEditor({
     });
   }
 
+  function getFilterTargets() {
+    const inScope = new Map<string, SurveyElement>();
+    for (const { entry: { definition }, parent } of elements) {
+      const scope = parent.templates.at(-1);
+      const name = definition.name;
+      if (name && (!scope || scope === selectedTemplate) && (!inScope.has(name) || scope === selectedTemplate)) {
+        inScope.set(name, definition);
+      }
+    }
+    return [...inScope].flatMap(([name, definition]) => (
+      ['matrixdropdown', 'matrixdynamic', 'paneldynamic'].includes(definition.type)
+        ? [{ name, title: getQuestionTitle(definition) }] : []
+    ));
+  }
+
   function getConditionSources(target?: SurveyObject, template?: PanelEntry, includeGlobal = false): ConditionSource[] {
     return elements.flatMap(({ entry: { definition }, parent }) => {
       const sourceTemplate = parent.templates.at(-1);
@@ -907,11 +923,11 @@ function DraftEditor({
       if (canInsertReference(name) && !answers.has(name.toLowerCase())) answers.set(name.toLowerCase(), { name, title });
     }
     for (const { valueName, title, definition } of triggerQuestions) {
-      if (definition.type !== 'html') addAnswer(valueName, title);
+      if (!isDisplayElement(definition)) addAnswer(valueName, title);
     }
     if (template) {
       for (const { valueName, title, definition } of getTriggerQuestions(ruleTargets, template)) {
-        if (definition.type !== 'html') addAnswer('panel.' + valueName, title);
+        if (!isDisplayElement(definition)) addAnswer('panel.' + valueName, title);
       }
     }
     return {
@@ -1140,6 +1156,10 @@ function DraftEditor({
                   onAddTextItem={addTextItem}
                   onRemoveTextItem={removeTextItem}
                 >
+                  <NativeQuestionSettings question={editableQuestion} references={selectedReferences}
+                    filterTargets={editableQuestion.type === 'filter' ? getFilterTargets() : []}
+                    onChange={(changes, fromInput) => updateElement(applySettings(editableQuestion, changes), fromInput)}
+                  />
                   {isMatrixQuestion(editableQuestion) && (
                     <MatrixSettings
                       question={editableQuestion}
@@ -1168,7 +1188,7 @@ function DraftEditor({
               )}
               {editableQuestion && (
                 <>
-                  {(showProperty('validators') || advancedConditions.length > 0) && (
+                  {!isDisplayElement(editableQuestion) && (showProperty('validators') || advancedConditions.length > 0) && (
                     <details className="fq-advanced-validations" key={selected.entry.id}>
                       <summary>Validations avancées</summary>
                       <div className="fq-editor-fields" key={fieldsVersion}>

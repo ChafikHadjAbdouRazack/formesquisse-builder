@@ -132,7 +132,7 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
         if (!path && owner && conditions.get(owner)?.[key as QuestionConditionProperty]?.editable) continue;
         if (typeof child === 'string' && (key === 'expression' || /(?:If|Expression)$/.test(key))) {
           add(label, property, getExpressionReferences(child), context);
-        } else if (typeof child === 'string' && key === 'choicesFromQuestion' && child) {
+        } else if (typeof child === 'string' && (key === 'choicesFromQuestion' || key === 'targetQuestion' && context.element?.type === 'filter') && child) {
           const name = child.toLowerCase();
           add(label, property, context.templates.length ? [name, `panel.${name}`] : [name], context);
         } else if (!path && context.element?.type === 'text' && (key === 'min' || key === 'max')

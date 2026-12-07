@@ -35,6 +35,23 @@ SurveyJS utilise la première page comme écran de départ à partir de deux pag
 2. Sélectionnez **Nombre de places**. Dans **Validations avancées → Plage numérique**, insérez **Capacité de la salle** dans **Maximum calculé** et cliquez sur **Appliquer · Maximum calculé**. Dans l’aperçu, vérifiez que cinq places sont refusées avec une capacité de quatre. Passez la capacité à dix, videz le champ **Nombre de places** et quittez-le avec Tab. Ressaisissez cinq places et vérifiez la réponse enregistrée.
 3. Sélectionnez **Date d’arrivée**. Insérez **Ouverture des réservations** dans **Minimum calculé**, puis appliquez l’expression. Vérifiez dans l’aperçu qu’une date avant le 10 janvier est refusée. Exportez le JSON, réimportez-le et rejouez les mêmes essais.
 
+## Vérifier les sept types natifs
+
+1. Dans la démo, importez [Réservation de salle](docs/exemples/parite-creator-types.json), puis ajoutez depuis **Types de questions** une fiche de chaque type du tableau. La dernière fiche peut être ajoutée sur la page **Inventaire du matériel**.
+2. Sélectionnez chaque fiche et changez ses **Propriétés**. Dans **Aperçu**, vérifiez les résultats ci-dessous. Ouvrez **Réponses de test** pour lire les valeurs techniques.
+
+| Type | Réglage à modifier | Résultat à vérifier |
+| --- | --- | --- |
+| **Oui / Non** | Choisissez **Boutons radio** et personnalisez **Libellé pour Oui**. | Le libellé s’affiche et les réponses valent `true` ou `false`. |
+| **Liste multisélection** | Modifiez une valeur d’option et limitez la sélection à un choix. | La réponse contient un tableau avec la valeur de l’option retenue. |
+| **Curseur** | Saisissez 2, 8 et 2 comme minimum, maximum et pas, puis appliquez les bornes. | Le clavier déplace la valeur de 2 à 4. Le mode **Intervalle** renvoie une paire de valeurs. |
+| **Expression** | Appliquez `{duree} * 25` et choisissez **Devise**, code `EUR`. | Une durée de 4 h produit 100 € et une valeur numérique de 100. |
+| **Bloc HTML** | Saisissez `<p><strong>Consigne</strong></p>` dans **Contenu HTML**. | La consigne s’affiche en gras. Le filtre HTML existant s’applique avant affichage. |
+| **Image statique** | Reprenez l’adresse de l’image **Repère de réservation**, changez le texte alternatif et la largeur. | L’image s’affiche aux dimensions réglées avec le texte alternatif fourni. |
+| **Filtre d’enregistrements** | Choisissez **Matériel disponible (stock)** et appliquez `materiel` dans **Champs de recherche**. | Recherchez **Microphone** sur la page **Inventaire du matériel**. La matrice affiche une seule ligne et conserve les données d’origine. |
+
+3. Exportez le JSON, réimportez-le, puis rejouez la recette. Vérifiez que le bloc HTML, l’image et le filtre ne créent pas de réponse. Activez **Revenir à l’éditeur** au clavier et vérifiez que le focus revient au bouton **Aperçu**.
+
 ## Vérifier les options de choix avancées
 
 1. Importez [Équiper une salle](docs/exemples/options-de-choix.json) dans la démo. Sélectionnez **Équipements souhaités**. Dans **Options → Réglages de l’option 1**, remplacez la valeur de **Microphone** par `micro-sans-fil`, puis appliquez `{places} >= 2` dans **Afficher l’option 1 si**. Dans **Tri et filtres**, choisissez le tri croissant. Dans **Options spéciales**, activez **Aucune de ces réponses**.
@@ -410,7 +427,7 @@ export function Editeur({ readOnly }: { readOnly: boolean }) {
 
 Omettez une liste pour exposer les options habituelles. Une liste vide de types ou de propriétés retire les commandes correspondantes. Les listes configurent le concepteur et les onglets. Si vous voulez retirer l’édition directe du document, excluez **JSON** de `tabs`. L’import du JSON reste une commande de l’éditeur en mode modifiable.
 
-Chaque insertion copie la définition du modèle, génère un nom technique et utilise le libellé du modèle si le titre est absent. Préparez les modèles avec des valeurs JSON. Le nom `name` et l’identifiant de réponse `valueName` du modèle cèdent la place au nom généré. Un modèle est visible lorsque son type est autorisé dans la palette et instanciable par la Form Library. Pour un type ajouté par l’application, enregistrez son modèle et son rendu dans les mêmes instances de SurveyJS avant de monter l’éditeur ou le formulaire public. Un champ sans panneau de réglages Formesquisse, comme `boolean`, utilise les réglages de la définition pour le rendu et les conserve dans le document. [Types spécialisés SurveyJS](https://surveyjs.io/form-library/documentation/customize-question-types/create-specialized-question-types) · [Champ Oui/Non SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/boolean-question-model)
+Chaque insertion copie la définition du modèle, génère un nom technique et utilise le libellé du modèle si le titre est absent. Préparez les modèles avec des valeurs JSON. Le nom `name` et l’identifiant de réponse `valueName` du modèle cèdent la place au nom généré. Un modèle est visible lorsque son type est autorisé dans la palette et instanciable par la Form Library. Pour un type ajouté par l’application, enregistrez son modèle et son rendu dans les mêmes instances de SurveyJS avant de monter l’éditeur ou le formulaire public. Un type personnalisé utilise les réglages de sa définition pour le rendu et les conserve dans le document. [Types spécialisés SurveyJS](https://surveyjs.io/form-library/documentation/customize-question-types/create-specialized-question-types) · [Champ Oui/Non SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/boolean-question-model)
 
 #### Vérifier l’exemple React
 

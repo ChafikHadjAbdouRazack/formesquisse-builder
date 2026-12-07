@@ -41,6 +41,48 @@ export const questionTypes = {
     title: 'Nouvelle question à liste déroulante',
     icon: '⌄',
   },
+  boolean: {
+    label: 'Oui / Non',
+    description: 'Deux réponses possibles',
+    title: 'Nouvelle question Oui / Non',
+    icon: '±',
+  },
+  tagbox: {
+    label: 'Liste multisélection',
+    description: 'Plusieurs réponses dans une liste',
+    title: 'Nouvelle liste multisélection',
+    icon: '☷',
+  },
+  slider: {
+    label: 'Curseur',
+    description: 'Une valeur ou une plage numérique',
+    title: 'Nouveau curseur',
+    icon: '↔',
+  },
+  html: {
+    label: 'Bloc HTML',
+    description: 'Un contenu HTML dans le formulaire',
+    title: 'Nouveau bloc HTML',
+    icon: '<>',
+  },
+  image: {
+    label: 'Image statique',
+    description: 'Une illustration sans réponse',
+    title: 'Nouvelle image',
+    icon: '▣',
+  },
+  expression: {
+    label: 'Expression',
+    description: 'Un résultat calculé',
+    title: 'Nouveau résultat calculé',
+    icon: 'ƒ',
+  },
+  filter: {
+    label: 'Filtre d’enregistrements',
+    description: 'Rechercher dans une matrice ou un panneau répétable',
+    title: 'Nouveau filtre',
+    icon: '⌕',
+  },
   rating: {
     label: 'Notation',
     description: 'Une note sur une échelle',
@@ -116,7 +158,7 @@ export type ChoiceValue = string | number | boolean;
 export type Choice = ChoiceValue | (SurveyObject & { value: ChoiceValue });
 
 interface StaticChoiceQuestion extends BaseQuestion {
-  type: 'radiogroup' | 'checkbox' | 'dropdown';
+  type: 'radiogroup' | 'checkbox' | 'dropdown' | 'tagbox';
   choices?: Choice[];
 }
 
@@ -256,7 +298,23 @@ export interface SignatureQuestion extends AttachmentQuestion {
   allowClear?: boolean;
 }
 
-export type Question = TextQuestion
+export const nativeTypeProperties = {
+  boolean: ['labelTrue', 'labelFalse', 'displayMode'],
+  tagbox: ['placeholder', 'maxSelectedChoices', 'searchEnabled'],
+  slider: ['sliderType', 'min', 'max', 'step'],
+  html: ['html'],
+  image: ['imageLink', 'altText', 'imageWidth', 'imageHeight', 'imageFit'],
+  expression: ['expression', 'displayStyle', 'currency'],
+  filter: ['targetQuestion', 'searchFields', 'searchPlaceholder', 'showSearchBar'],
+} as const;
+
+type NativeQuestion = BaseQuestion & { type: Exclude<keyof typeof nativeTypeProperties, 'tagbox'> };
+
+export function isDisplayElement({ type }: SurveyElement) {
+  return type === 'html' || type === 'image' || type === 'filter';
+}
+
+export type Question = NativeQuestion | TextQuestion
   | CommentQuestion | ChoiceQuestion | RatingQuestion | MultipleTextQuestion | MatrixQuestion
   | FileQuestion | SignatureQuestion;
 
@@ -293,7 +351,7 @@ export function getChoiceText(choice: Choice) {
 
 export function isChoiceQuestion(question: Question): question is ChoiceQuestion {
   return question.type === 'radiogroup' || question.type === 'checkbox' || question.type === 'dropdown'
-    || question.type === 'ranking' || question.type === 'imagepicker';
+    || question.type === 'tagbox' || question.type === 'ranking' || question.type === 'imagepicker';
 }
 
 export function isMatrixQuestion(question: Question): question is MatrixQuestion {
@@ -366,6 +424,7 @@ export function isEditableQuestion(element: SurveyElement): element is Question 
     case 'radiogroup':
     case 'checkbox':
     case 'dropdown':
+    case 'tagbox':
       return isEditableChoiceList(element.choices);
     case 'ranking':
       return isOptionalBoolean(element.selectToRankEnabled)
@@ -375,6 +434,13 @@ export function isEditableQuestion(element: SurveyElement): element is Question 
       return isOptionalBoolean(element.multiSelect) && isOptionalBoolean(element.showLabel)
         && [undefined, 'contain', 'cover', 'fill', 'none'].includes(element.imageFit as string)
         && isEditableChoiceList(element.choices);
+    case 'boolean':
+    case 'slider':
+    case 'html':
+    case 'image':
+    case 'expression':
+    case 'filter':
+      return true;
     case 'rating':
       return element.rateType === undefined || typeof element.rateType === 'string' && Object.hasOwn(ratingFormats, element.rateType);
     case 'multipletext':
@@ -411,7 +477,11 @@ export function getPreservedQuestionProperties(question: Question) {
     editable.push('choices', 'choicesOrder', 'choicesFromQuestion', 'choicesFromQuestionMode', 'choicesByUrl',
       'choicesVisibleIf', 'choicesEnableIf', 'showOtherItem', 'otherText', 'showNoneItem', 'noneText',
       'showRefuseItem', 'refuseText', 'showDontKnowItem', 'dontKnowText');
-    if (question.type === 'checkbox') editable.push('showSelectAllItem', 'selectAllText');
+    if (question.type === 'checkbox' || question.type === 'tagbox') editable.push('showSelectAllItem', 'selectAllText');
+  }
+  if (Object.hasOwn(nativeTypeProperties, question.type)) {
+    const properties = nativeTypeProperties[question.type as keyof typeof nativeTypeProperties];
+    editable.push(...properties);
   }
   if (question.type === 'ranking') editable.push('selectToRankEnabled', 'selectToRankAreasLayout');
   if (question.type === 'imagepicker') editable.push('multiSelect', 'showLabel', 'imageFit');
@@ -488,8 +558,13 @@ export function createQuestion(type: QuestionType, name: string): Question {
     case 'radiogroup':
     case 'checkbox':
     case 'dropdown':
+    case 'tagbox':
     case 'ranking':
       return { ...properties, type, choices: [createChoice(1), createChoice(2)] };
+    case 'html':
+      return { name, type, html: '<p>Votre contenu</p>' };
+    case 'image':
+      return { name, type };
     case 'imagepicker':
       return { ...properties, type, showLabel: true, choices: [createChoice(1), createChoice(2)] };
     case 'multipletext':
@@ -515,11 +590,12 @@ export function createQuestion(type: QuestionType, name: string): Question {
     case 'signaturepad':
       return { ...properties, type, signatureAutoScaleEnabled: true };
     case 'file':
-      return { ...properties, type };
     case 'comment':
-      return { ...properties, type };
     case 'rating':
-      return { ...properties, type };
+    case 'boolean':
+    case 'slider':
+    case 'filter':
+    case 'expression':
     case 'text':
       return { ...properties, type };
   }
