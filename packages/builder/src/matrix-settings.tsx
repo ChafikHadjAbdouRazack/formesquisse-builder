@@ -12,7 +12,7 @@ import type { CellMatrix, Choice, DynamicMatrix, MatrixColumn, MatrixQuestion, S
 import { canInsertReference } from './survey-calculations.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 import { applySettings } from './survey-settings.js';
-import { TextValidationSettings } from './validation-settings.js';
+import { ValidatorSettings } from './validation-settings.js';
 
 const cellTypes = {
   checkbox: 'Cases à cocher',
@@ -366,7 +366,8 @@ function MatrixColumnExpressions({ column, matrix, effectiveType, references, so
               <input value={getSurveyText(column.requiredErrorText)} readOnly={!isEditableText(column.requiredErrorText)}
                 onChange={(event) => onChange({ requiredErrorText: event.target.value || undefined })} />
             </label>
-            <TextValidationSettings value={column.validators} references={cellReferences}
+            <ValidatorSettings value={column.validators} questionType={effectiveType}
+              legend="Validations des cellules" references={cellReferences}
               onChange={(validators) => onChange({ validators })} />
           </>
         )}

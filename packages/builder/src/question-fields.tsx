@@ -138,7 +138,8 @@ export function QuestionProperties({
           {question.type === 'ranking' && <RankingSettings question={question} onChange={onChange} />}
           {question.type === 'imagepicker' && <ImagePickerSettings question={question} onChange={onChange} />}
           {question.type === 'multipletext' && (
-            <MultipleTextSettings question={question} onChange={onChange} onAdd={onAddTextItem} onRemove={onRemoveTextItem} />
+            <MultipleTextSettings question={question} references={references} showValidators={showProperty('validators')}
+              onChange={onChange} onAdd={onAddTextItem} onRemove={onRemoveTextItem} />
           )}
           {question.type === 'file' && <FileSettings question={question} onChange={onChange} />}
           {question.type === 'signaturepad' && <SignatureSettings question={question} onChange={onChange} />}

@@ -1,0 +1,62 @@
+{
+  "title": "Réservation de matériel",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "elements": [
+    {
+      "type": "tagbox",
+      "name": "equipements",
+      "title": "Équipements",
+      "isRequired": true,
+      "choices": ["Micro", "Écran", "Caméra"]
+    },
+    {
+      "type": "text",
+      "name": "capacite",
+      "title": "Capacité du groupe",
+      "inputType": "number",
+      "isRequired": true,
+      "defaultValue": 10
+    },
+    {
+      "type": "text",
+      "name": "participants",
+      "title": "Nombre de participants",
+      "inputType": "number",
+      "isRequired": true
+    },
+    {
+      "type": "multipletext",
+      "name": "reference",
+      "title": "Référence et contact",
+      "items": [
+        { "name": "code", "title": "Code du dossier", "isRequired": true },
+        { "name": "contact", "title": "Contact", "referenceExterne": "contact-01" }
+      ]
+    },
+    {
+      "type": "matrixdropdown",
+      "name": "stocks",
+      "title": "Stocks à réserver",
+      "rows": [{ "value": "prioritaire", "text": "Stock prioritaire" }],
+      "columns": [
+        {
+          "name": "quantite",
+          "title": "Quantité",
+          "cellType": "text",
+          "inputType": "number",
+          "isRequired": true,
+          "validators": [
+            {
+              "type": "numeric",
+              "minValue": 1,
+              "maxValue": 4,
+              "text": { "default": "Réservez entre une et trois unités.", "en": "Reserve between one and three units." }
+            },
+            { "type": "controle-externe", "referenceExterne": "stock-01" }
+          ]
+        }
+      ]
+    }
+  ]
+}

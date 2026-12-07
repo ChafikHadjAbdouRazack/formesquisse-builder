@@ -4,7 +4,8 @@ import { canEditRatingScale, getSurveyText, isEditableChoiceList, isEditableText
 import type { ImagePickerQuestion, MultipleTextQuestion, RankingQuestion, RatingQuestion, TextItem } from './question-types.js';
 import { IntegerSetting, SelectSetting } from './question-settings.js';
 import { getInitialRatingValues, RatingValuesEditor } from './rating-values-editor.js';
-import { TextValidationSettings } from './validation-settings.js';
+import type { SurveyReferenceOptions } from './survey-reference-field.js';
+import { ValidatorSettings } from './validation-settings.js';
 
 const scaleFields = [
   { name: 'rateMin', label: 'Note minimale', fallback: 1 },
@@ -282,8 +283,10 @@ export function ImagePickerSettings({ question, onChange }: {
 
 const columnCounts = [1, 2, 3, 4, 5];
 
-export function MultipleTextSettings({ question, onChange, onAdd, onRemove }: {
+export function MultipleTextSettings({ question, references, showValidators, onChange, onAdd, onRemove }: {
   question: MultipleTextQuestion;
+  references: SurveyReferenceOptions;
+  showValidators: boolean;
   onChange: (question: MultipleTextQuestion, fromInput?: boolean) => void;
   onAdd: () => void;
   onRemove: (item: TextItem, restoreFocus: () => void) => void;
@@ -345,12 +348,15 @@ export function MultipleTextSettings({ question, onChange, onAdd, onRemove }: {
             </label>
             <IntegerSetting label={`Longueur maximale de la zone ${index + 1}`} min={0} placeholder="Hériter du formulaire"
               value={numberSetting(item.maxLength)} onChange={(maxLength) => updateItem(item, { maxLength }, true)} />
-            <label>
-              Message obligatoire de la zone {index + 1}
-              <input value={getSurveyText(item.requiredErrorText)} readOnly={!isEditableText(item.requiredErrorText)}
-                onChange={(event) => updateItem(item, { requiredErrorText: event.target.value || undefined }, true)} />
-            </label>
-            <TextValidationSettings value={item.validators} onChange={(validators) => updateItem(item, { validators })} />
+            {showValidators && <>
+              <label>
+                Message obligatoire de la zone {index + 1}
+                <input value={getSurveyText(item.requiredErrorText)} readOnly={!isEditableText(item.requiredErrorText)}
+                  onChange={(event) => updateItem(item, { requiredErrorText: event.target.value || undefined }, true)} />
+              </label>
+              <ValidatorSettings value={item.validators} questionType="text" legend={`Validations de la zone ${index + 1}`}
+                references={references} onChange={(validators) => updateItem(item, { validators })} />
+            </>}
             <div className="fq-choice-actions">
               <small>Nom technique <code>{item.name}</code></small>
               <button
