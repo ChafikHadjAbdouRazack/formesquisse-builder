@@ -4,6 +4,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'formesquisse-builder/editor.css';
 import 'formesquisse-builder/survey.css';
+import { CodeMirrorJsonEditor } from './code-mirror-json-editor';
 
 const storageKey = 'exemple-react.formulaire';
 
@@ -108,6 +109,7 @@ function App() {
   const [saveStatus, setSaveStatus] = useState<FormesquisseSaveStatus | undefined>(draft && { state: 'saved' });
   const [limited, setLimited] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
+  const [useCodeMirror, setUseCodeMirror] = useState(false);
   const [publicTest, setPublicTest] = useState(false);
 
   function save(document: FormesquisseDocument) {
@@ -133,13 +135,17 @@ function App() {
         <legend>Configuration de l’application hôte</legend>
         <label><input type="checkbox" checked={limited} onChange={(event) => setLimited(event.target.checked)} /> Limiter l’éditeur</label>
         <label><input type="checkbox" checked={readOnly} onChange={(event) => setReadOnly(event.target.checked)} /> Lecture seule</label>
+        <label><input type="checkbox" checked={useCodeMirror} onChange={(event) => setUseCodeMirror(event.target.checked)} /> Utiliser CodeMirror pour le JSON</label>
         {draft && <button type="button" onClick={() => setPublicTest(!publicTest)}>
           {publicTest ? 'Revenir au concepteur' : 'Tester le stockage des pièces en mode public'}
         </button>}
       </fieldset>
       {publicTest && draft ? <PublicAttachmentTest schema={draft} /> : (
         <FormesquisseBuilder document={draft} onChange={handleChange} saveStatus={saveStatus}
-          configuration={{ ...(limited ? limitedConfiguration : undefined), readOnly }} />
+          configuration={{
+            ...(limited ? limitedConfiguration : undefined), readOnly,
+            jsonEditor: useCodeMirror ? CodeMirrorJsonEditor : undefined,
+          }} />
       )}
     </main>
   );

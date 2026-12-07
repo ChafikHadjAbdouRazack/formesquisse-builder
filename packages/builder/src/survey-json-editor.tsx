@@ -1,4 +1,6 @@
 import { useId, useMemo, useState } from 'react';
+import type { ComponentType } from 'react';
+import type { FormesquisseJsonEditorProps } from './editor-configuration.js';
 import { useEditorLocalization } from './editor-localization.js';
 import type { SurveyObject } from './question-types.js';
 import { SurveyImportError, parseSurveyDocument } from './survey-document.js';
@@ -9,11 +11,32 @@ interface JsonEdit {
   text: string;
 }
 
-export function SurveyJsonEditor({ document, onApply, onExportForCreator, readOnly }: {
+function JsonTextarea({ id, value, onChange, readOnly, invalid, describedBy }: FormesquisseJsonEditorProps) {
+  return (
+    <textarea
+      id={id}
+      rows={14}
+      dir="ltr"
+      readOnly={readOnly}
+      value={value}
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
+      spellCheck={false}
+      autoCapitalize="off"
+      autoComplete="off"
+      autoCorrect="off"
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
+export function SurveyJsonEditor({ document, onApply, onExportForCreator, readOnly, canEdit, Editor = JsonTextarea }: {
   document: SurveyObject;
   onApply: (draft: SurveyDraft) => void;
   onExportForCreator: () => void;
   readOnly: boolean;
+  canEdit: () => boolean;
+  Editor?: ComponentType<FormesquisseJsonEditorProps>;
 }) {
   const { t } = useEditorLocalization();
   const id = useId();
@@ -36,6 +59,11 @@ export function SurveyJsonEditor({ document, onApply, onExportForCreator, readOn
   const diagnostic = validation?.error;
   const draftChanged = edit && edit.document !== document && edit.text !== source;
 
+  function changeText(text: string) {
+    if (!canEdit()) return;
+    setEdit((previous) => text === source ? undefined : { document: previous?.document ?? document, text });
+  }
+
   function apply() {
     if (!validation?.draft) return;
     onApply(validation.draft);
@@ -45,26 +73,18 @@ export function SurveyJsonEditor({ document, onApply, onExportForCreator, readOn
   return (
     <div className="fq-editor-panel fq-survey-json-editor">
       <div className="fq-survey-json-source">
-        <label htmlFor={id}>{t('Document SurveyJS')}</label>
+        <label htmlFor={id} id={`${id}-label`}>{t('Document SurveyJS')}</label>
         <p className="fq-editor-hint" id={`${id}-help`}>
           {readOnly ? t('Définition du formulaire en lecture seule.') : t('Appliquez le JSON pour mettre à jour le brouillon du formulaire.')}
         </p>
-        <textarea
+        <Editor
           id={id}
-          rows={14}
-          dir="ltr"
           readOnly={readOnly}
           value={edit?.text ?? source}
-          aria-invalid={diagnostic ? true : undefined}
-          aria-describedby={`${id}-help ${id}-diagnostic`}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoComplete="off"
-          autoCorrect="off"
-          onChange={(event) => {
-            const text = event.target.value;
-            setEdit(text === source ? undefined : { document: edit?.document ?? document, text });
-          }}
+          invalid={Boolean(diagnostic)}
+          labelledBy={`${id}-label`}
+          describedBy={`${id}-help ${id}-diagnostic`}
+          onChange={changeText}
         />
       </div>
       {draftChanged && (

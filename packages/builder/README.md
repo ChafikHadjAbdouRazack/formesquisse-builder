@@ -21,6 +21,8 @@ L’application hôte peut fournir `document`, recevoir les changements avec `on
 
 La prop `configuration` permet de choisir les onglets, les types de la palette et les propriétés visibles dans le concepteur. L’application peut fournir des modèles de champs ou passer l’éditeur en lecture seule. [Configuration et exemple React](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#configuration-de-lintégrateur)
 
+`configuration.jsonEditor` accepte un composant React typé avec `FormesquisseJsonEditorProps` pour personnaliser la zone de saisie JSON. Formesquisse gère les diagnostics, l’application au brouillon et l’historique. [Contrat et exemple CodeMirror](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#remplacer-la-zone-de-saisie-json)
+
 Pour adapter une instance, passez `configuration={{ locale: 'en', messages: { 'Aperçu': 'Test this form' }, direction: 'rtl', appearance: { accentColor: '#632bb0' } }}`. Le dictionnaire utilise les textes sources français comme clés. Le questionnaire conserve sa langue, ses traductions et son thème. [Langue et apparence de l’éditeur](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#langue-et-apparence-de-léditeur)
 
 Pour le rendu seul, passez `schema` et importez `formesquisse-builder/survey.css`. Le composant applique à ce formulaire le thème du schéma ou celui passé dans `theme`. `parseFormesquisseTheme` valide un fichier de thème autonome avant son utilisation.
