@@ -379,6 +379,10 @@ test('parité Creator : le quiz importé garde sa minuterie et le moteur calcule
     assert.equal(survey.showTimer, true);
     assert.equal(survey.timeLimit, 90);
     assert.equal(survey.timeLimitPerPage, 30);
+    assert.equal(survey.timerLocation, 'top');
+    assert.equal(survey.timerInfoMode, 'combined');
+    assert.equal(survey.getPageByName('capacite').getMaxTimeToFinish(), 30);
+    assert.equal(survey.getPageByName('creneau').getMaxTimeToFinish(), 15);
     survey.setValue('jauge', 10);
     survey.setValue('liberation', 'lendemain');
     assert.equal(survey.getQuizQuestionCount(), 2);

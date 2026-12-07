@@ -4,6 +4,8 @@
   "firstPageIsStartPage": true,
   "startSurveyText": "Démarrer le quiz",
   "showTimer": true,
+  "timerLocation": "top",
+  "timerInfoMode": "combined",
   "timeLimit": 90,
   "timeLimitPerPage": 30,
   "completedHtml": "<p>Bonnes réponses : {correctAnswers} sur {questionCount}.</p>",
@@ -32,6 +34,7 @@
     {
       "name": "creneau",
       "title": "Créneau",
+      "timeLimit": 15,
       "elements": [
         {
           "type": "radiogroup",

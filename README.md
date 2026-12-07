@@ -230,6 +230,17 @@ Les déclencheurs sont enregistrés dans `triggers` et exécutés par SurveyJS. 
 3. En **Aperçu**, saisissez **2** places invitées et **1** place réservée. Le montant est de **30** et la remise est vide. Passez à **3** places réservées. Le montant devient **50** et la remise vaut **10**. Exportez puis réimportez le JSON et rejouez le parcours.
 4. Dans le **Concepteur**, supprimez **Remise appliquée** et confirmez. **Règles → Déclencheurs** affiche **Destination introuvable « participants[0].reduction ».** Annulez la suppression ou choisissez une autre destination.
 
+## Vérifier un quiz minuté
+
+1. Importez **Vérifier une réservation** dans la démo de la branche. Le quiz comporte une page de consignes et deux pages de questions. Dans **Réglages → Logo et page de départ**, vérifiez que la première page sert de page de départ. [Fichier JSON](docs/exemples/parite-creator-quiz.json)
+2. Dans le **Concepteur**, sélectionnez chaque question et réglez **Propriétés → Évaluation → Bonne réponse** sur **10** pour **Capacité** et **À la fin du créneau** pour **Créneau**. Pour vérifier l’édition, choisissez temporairement une autre option, puis rétablissez la bonne réponse.
+3. Dans **Réglages → Minuterie du quiz**, activez la minuterie, réglez **Durée totale (secondes)** sur **45** et **Durée par défaut par page (secondes)** sur **20**. Dans le **Concepteur**, sélectionnez la page **Créneau** et définissez **Propriétés → Navigation de la page → Durée de cette page (secondes)** sur **8**.
+4. Dans **Réglages → Fin du formulaire**, gardez l’écran de fin affiché. Dans **Message de fin (HTML)**, saisissez `<h2>Résultat du quiz</h2><p>Score {correctAnswers}/{questionCount}</p>`. Le groupe **Résultat du quiz** du sélecteur de références propose les deux valeurs.
+5. Ouvrez **Aperçu**. Vérifiez que le temps commence à s’écouler après **Démarrer le quiz**. Répondez correctement aux deux questions et cliquez sur **Terminer** pour obtenir **2/2**. Réinitialisez l’aperçu, répondez **10** puis **Le lendemain**. Laissez expirer les **8** secondes sur **Créneau** et vérifiez le résultat **1/2**.
+6. Exportez puis réimportez le JSON. Retrouvez les deux bonnes réponses, la durée totale, la durée par défaut, la durée spécifique et le message final. Rejouez les deux parcours. Dans **Tester le brouillon**, vérifiez également le rendu répondant.
+
+Une durée totale vide ou à zéro laisse le formulaire sans limite globale. Une durée de page vide ou à zéro reprend la durée par défaut du formulaire. À l’échéance, SurveyJS tente de passer à la page suivante ou de terminer le quiz. Les validations applicables à la navigation peuvent bloquer cette tentative. Le score utilise les réponses techniques conservées dans `correctAnswer`. Pour les formats structurés ou les options distantes, saisissez cette valeur dans **Bonne réponse (JSON)**. [Compatibilité JSON](docs/compatibilite-json.md#grille-de-compatibilité)
+
 ## Vérifier les calculs et le texte dynamique
 
 1. Importez **Estimation de commande**. Dans **Règles → Calculs → Nouveau calcul**, nommez la valeur `total` et saisissez `{quantite} * {prix}` dans **Expression SurveyJS**. Vous pouvez choisir les réponses dans **Insérer une référence**. Cliquez sur **Appliquer le calcul**, puis utilisez **Annuler** et **Rétablir** pour vérifier l’historique. [Fichier JSON de départ](docs/exemples/calculs-texte-dynamique.json)
