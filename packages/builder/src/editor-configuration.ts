@@ -33,11 +33,27 @@ export interface FormesquisseEditorAppearance {
   panelRadius?: string;
 }
 
+export interface FormesquissePreviewConfiguration {
+  inspectHiddenElements?: boolean;
+  zoom?: boolean;
+  pageNavigation?: 'select' | 'stepper' | 'form';
+}
+
+type PanelVisibility = 'auto' | 'collapsible' | 'hidden';
+
+export interface FormesquisseDesignerConfiguration {
+  pageNavigation?: 'buttons' | 'select';
+  palette?: PanelVisibility;
+  properties?: PanelVisibility;
+}
+
 export interface FormesquisseEditorConfiguration {
   locale?: string;
   messages?: FormesquisseEditorDictionary;
   direction?: FormesquisseEditorDirection;
   appearance?: FormesquisseEditorAppearance;
+  preview?: FormesquissePreviewConfiguration;
+  designer?: FormesquisseDesignerConfiguration;
   tabs?: readonly FormesquisseEditorTab[];
   paletteTypes?: readonly string[];
   designerProperties?: readonly FormesquisseEditorProperty[];

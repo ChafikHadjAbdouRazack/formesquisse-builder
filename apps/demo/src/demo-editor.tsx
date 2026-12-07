@@ -1,6 +1,7 @@
 import { FormesquisseBuilder, parseFormesquisseDocument } from 'formesquisse-builder';
 import type {
-  FormesquisseDocument, FormesquisseEditorAppearance, FormesquisseEditorDirection, FormesquisseSaveStatus,
+  FormesquisseDesignerConfiguration, FormesquisseDocument, FormesquisseEditorAppearance, FormesquisseEditorDirection,
+  FormesquissePreviewConfiguration, FormesquisseSaveStatus,
 } from 'formesquisse-builder';
 import { useState } from 'react';
 
@@ -37,6 +38,10 @@ export function DemoEditor() {
   const [direction, setDirection] = useState<FormesquisseEditorDirection>('ltr');
   const [customStyle, setCustomStyle] = useState(false);
   const [customMessages, setCustomMessages] = useState(false);
+  const [previewNavigation, setPreviewNavigation] = useState<FormesquissePreviewConfiguration['pageNavigation']>('select');
+  const [designerNavigation, setDesignerNavigation] = useState<FormesquisseDesignerConfiguration['pageNavigation']>('buttons');
+  const [palette, setPalette] = useState<FormesquisseDesignerConfiguration['palette']>('auto');
+  const [properties, setProperties] = useState<FormesquisseDesignerConfiguration['properties']>('auto');
 
   function saveDraft(document: FormesquisseDocument) {
     try {
@@ -91,10 +96,51 @@ export function DemoEditor() {
           )}
         </div>
       </details>
+      <details className="demo-editor-preferences">
+        <summary>Aperçu et réglages du concepteur</summary>
+        <div>
+          <label>
+            Navigation dans l’aperçu
+            <select value={previewNavigation} onChange={(event) => setPreviewNavigation(event.currentTarget.value as typeof previewNavigation)}>
+              <option value="select">Sélecteur de page</option>
+              <option value="stepper">Page précédente et suivante</option>
+              <option value="form">Navigation du formulaire</option>
+            </select>
+          </label>
+          <label>
+            Navigation dans le concepteur
+            <select value={designerNavigation} onChange={(event) => setDesignerNavigation(event.currentTarget.value as typeof designerNavigation)}>
+              <option value="buttons">Boutons de page</option>
+              <option value="select">Sélecteur de page</option>
+            </select>
+          </label>
+          <PanelPreference label="Panneau Types de questions" value={palette} onChange={setPalette} />
+          <PanelPreference label="Panneau Propriétés" value={properties} onChange={setProperties} />
+        </div>
+      </details>
       <FormesquisseBuilder document={draft.document} onChange={saveDraft} saveStatus={saveStatus} configuration={{
         locale, direction, appearance: customStyle ? customAppearance : undefined,
         messages: customMessages && locale === 'en' ? customEnglishMessages : undefined,
+        preview: { pageNavigation: previewNavigation },
+        designer: { pageNavigation: designerNavigation, palette, properties },
       }} />
     </>
+  );
+}
+
+function PanelPreference({ label, value, onChange }: {
+  label: string;
+  value: FormesquisseDesignerConfiguration['palette'];
+  onChange: (value: FormesquisseDesignerConfiguration['palette']) => void;
+}) {
+  return (
+    <label>
+      {label}
+      <select value={value} onChange={(event) => onChange(event.currentTarget.value as typeof value)}>
+        <option value="auto">Automatique</option>
+        <option value="collapsible">Repliable</option>
+        <option value="hidden">Masqué</option>
+      </select>
+    </label>
   );
 }

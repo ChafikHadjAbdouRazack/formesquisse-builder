@@ -178,8 +178,10 @@ function DraftEditor({
   const { locale, t } = useEditorLocalization();
   const headingId = useId();
   const {
-    readOnly = false, tabs, paletteTypes, designerProperties, fieldTemplates, direction = 'ltr', appearance,
+    readOnly = false, tabs, paletteTypes, designerProperties, fieldTemplates, direction = 'ltr', appearance, designer,
   } = configuration;
+  const paletteVisibility = designer?.palette ?? 'auto';
+  const propertiesVisibility = designer?.properties ?? 'auto';
   const editorStyle = appearance && {
     '--fq-accent': appearance.accentColor,
     '--fq-accent-hover': appearance.accentColor && 'color-mix(in srgb, var(--fq-accent), #000 15%)',
@@ -197,7 +199,7 @@ function DraftEditor({
   const questionPalette = (Object.keys(questionTypes) as QuestionType[]).filter(showType);
   const panelPalette = (Object.keys(panelTypes) as PanelType[]).filter(showType);
   const templates = useMemo(() => getFieldTemplates({ fieldTemplates, paletteTypes }), [fieldTemplates, paletteTypes]);
-  const hasPalette = questionPalette.length > 0 || panelPalette.length > 0 || templates.length > 0;
+  const hasPalette = paletteVisibility !== 'hidden' && (questionPalette.length > 0 || panelPalette.length > 0 || templates.length > 0);
   const advancedConditions = (['requiredIf', 'enableIf'] as const).filter(showProperty);
   const editSession = useMemo(() => ({ readOnly }), [readOnly]);
   const currentEditSession = useRef<typeof editSession | undefined>(editSession);
@@ -1025,8 +1027,9 @@ function DraftEditor({
                 readOnly ? <button className="fq-editor-button" type="button" disabled>{t('Modifier le titre')}</button>
                   : <FormTitleEditor title={formTitle} references={globalReferences} onSave={updateFormTitle} />
               )}
-              <button
+              {paletteVisibility !== 'hidden' && <button
                 className="fq-editor-button fq-panel-toggle"
+                data-visibility={paletteVisibility}
                 type="button"
                 ref={paletteToggle}
                 aria-controls={paletteId}
@@ -1034,9 +1037,10 @@ function DraftEditor({
                 onClick={() => togglePanel('palette')}
               >
                 {t('Palette')}
-              </button>
-              <button
+              </button>}
+              {propertiesVisibility !== 'hidden' && <button
                 className="fq-editor-button fq-panel-toggle"
+                data-visibility={propertiesVisibility}
                 type="button"
                 ref={propertiesToggle}
                 aria-controls={propertiesId}
@@ -1044,7 +1048,7 @@ function DraftEditor({
                 onClick={() => togglePanel('properties')}
               >
                 {t('Propriétés')}
-              </button>
+              </button>}
             </>
           )}
           <div className="fq-editor-actions" role="group" aria-label={t('Historique')}>
@@ -1100,8 +1104,10 @@ function DraftEditor({
         className="fq-editor-layout"
         headingId={headingId} name="designer" active={activeTab} visible={showTab('designer')}
       >
-        <SidePanel
+        {paletteVisibility !== 'hidden' && <SidePanel
           id={paletteId}
+          placement="palette"
+          visibility={paletteVisibility}
           title={t('Types de questions')}
           closeLabel={t('Fermer la palette')}
           expanded={openPanel === 'palette'}
@@ -1130,7 +1136,7 @@ function DraftEditor({
               />
             ))}
           </div>
-        </SidePanel>
+        </SidePanel>}
 
         <DndContext
           sensors={readOnly ? [] : [pointerSensor]}
@@ -1147,7 +1153,16 @@ function DraftEditor({
         >
           <section className="fq-editor-panel fq-editor-page" aria-labelledby={`${headingId}-page`}>
             <nav className="fq-page-navigation" aria-label={t('Pages du formulaire')}>
-              {pages.map((current) => (
+              {designer?.pageNavigation === 'select' ? (
+                <div className="fq-editor-fields">
+                  <label>
+                    {t('Page à modifier')}
+                    <select value={page.id} onChange={(event) => select({ pageId: Number(event.currentTarget.value) })}>
+                      {pages.map((current) => <option key={current.id} value={current.id}>{getPageTitle(current)}</option>)}
+                    </select>
+                  </label>
+                </div>
+              ) : pages.map((current) => (
                 <PageButton
                   key={current.id}
                   page={current}
@@ -1162,7 +1177,7 @@ function DraftEditor({
 
             <div className="fq-page-heading">
               <h2 id={`${headingId}-page`}>{getPageTitle(page)}</h2>
-              {selected && (
+              {selected && propertiesVisibility !== 'hidden' && (
                 <button className="fq-editor-button" type="button" onClick={() => {
                   focusPageTitle();
                   select({ pageId: page.id });
@@ -1190,8 +1205,10 @@ function DraftEditor({
           </section>
         </DndContext>
 
-        <SidePanel
+        {propertiesVisibility !== 'hidden' && <SidePanel
           id={propertiesId}
+          placement="properties"
+          visibility={propertiesVisibility}
           title={t('Propriétés')}
           closeLabel={t('Fermer les propriétés')}
           expanded={openPanel === 'properties'}
@@ -1339,7 +1356,7 @@ function DraftEditor({
               </button>
             </div>
           )}
-        </SidePanel>
+        </SidePanel>}
       </EditorTabPanel>
       <EditorTabPanel headingId={headingId} name="settings" active={activeTab} visible={showTab('settings')}>
         <SurveySettings key={fieldsVersion} draft={draft} references={globalReferences} readOnly={readOnly}
@@ -1459,7 +1476,7 @@ function DraftEditor({
           </>
         )}
       </dialog>
-      {preview && <FormPreview {...preview} onClose={closePreview} />}
+      {preview && <FormPreview {...preview} configuration={configuration.preview} onClose={closePreview} />}
     </section>
   );
 }
@@ -1565,8 +1582,10 @@ function SaveStatus({ status, readOnly }: { status: FormesquisseSaveStatus; read
   );
 }
 
-function SidePanel({ id, title, closeLabel, expanded, closeRef, onClose, readOnly, children }: {
+function SidePanel({ id, placement, visibility, title, closeLabel, expanded, closeRef, onClose, readOnly, children }: {
   id: string;
+  placement: SidePanelName;
+  visibility: 'auto' | 'collapsible';
   title: string;
   closeLabel: string;
   expanded: boolean;
@@ -1581,6 +1600,8 @@ function SidePanel({ id, title, closeLabel, expanded, closeRef, onClose, readOnl
       id={id}
       className="fq-editor-panel fq-editor-side-panel"
       aria-labelledby={`${id}-title`}
+      data-placement={placement}
+      data-visibility={visibility}
       data-expanded={expanded || undefined}
       onKeyDown={(event) => {
         if (expanded && event.key === 'Escape' && !event.defaultPrevented && closeRef.current?.getClientRects().length) {
