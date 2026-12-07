@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 
@@ -809,6 +809,107 @@ test('règle les pièces jointes, refuse les fichiers hors limite et efface une 
   } finally {
     await demoPage.close();
   }
+});
+
+test('réimporte les réglages des pièces et restitue les références du stockage public', async ({ page }, testInfo) => {
+  const fixture = 'docs/exemples/fichiers-signature.json';
+  const definition = JSON.parse(await readFile(fixture, 'utf8'));
+  definition.pages[0].elements[0].confirmRemoveMessage = { default: 'Retirer {0} ?', en: 'Remove {0}?' };
+  const draftPath = testInfo.outputPath('pieces-a-configurer.json');
+  await writeFile(draftPath, JSON.stringify(definition));
+  const image = JSON.parse(await readFile('docs/exemples/parite-creator-types.json', 'utf8'))
+    .pages[0].elements.find(({ type }) => type === 'image').imageLink;
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  await page.addInitScript(() => {
+    navigator.mediaDevices.enumerateDevices = async () => [];
+  });
+  await page.goto('exemple-react/');
+  await confirmImport(page, draftPath);
+  await page.getByRole('button', { name: 'Justificatifs, obligatoire' }).click();
+  const source = properties.getByLabel('Source des fichiers');
+  await source.selectOption('file-camera');
+  await properties.getByLabel('Caméra préférée').selectOption('environment');
+  await properties.getByRole('checkbox', { name: 'Documents' }).check();
+  await properties.getByLabel('Demander confirmation avant la suppression').check();
+  await properties.getByText('Messages et boutons de téléversement').click();
+  await properties.getByLabel('Message sans fichier', { exact: true }).fill('Déposez votre justificatif');
+  await properties.getByLabel('Bouton de sélection de fichier').fill('Joindre un justificatif');
+  await properties.getByLabel('Bouton de retrait d’un fichier').fill('Retirer cette pièce');
+  await properties.getByLabel('Bouton de retrait de tous les fichiers').fill('Tout retirer');
+  await properties.getByLabel('Confirmation pour un fichier').fill('Confirmer le retrait de {0} ?');
+  await properties.getByLabel('Confirmation pour tous les fichiers').fill('Retirer toutes les pièces ?');
+  await properties.getByRole('group', { name: 'Téléversement' }).screenshot({
+    path: testInfo.outputPath('sources-fichiers.png'),
+  });
+  await page.getByRole('button', { name: 'Signature du demandeur, obligatoire' }).click();
+  const min = properties.getByLabel('Largeur minimale du trait (px)');
+  const max = properties.getByLabel('Largeur maximale du trait (px)');
+  await min.fill('3.5');
+  await max.focus();
+  await expect(properties.getByText('La largeur minimale doit être inférieure ou égale à la largeur maximale.')).toBeVisible();
+  await max.fill('4.5');
+  await min.focus();
+  await expect(max).toHaveAttribute('aria-invalid', 'false');
+  await properties.getByLabel('Adresse de l’image de fond').fill(image);
+  await properties.getByRole('group', { name: 'Pavé de signature' }).screenshot({
+    path: testInfo.outputPath('reglages-trait-signature.png'),
+  });
+  const exported = await exportForm(page, testInfo);
+  const [uploaded, signed] = exported.definition.pages[0].elements;
+  expect(uploaded).toMatchObject({
+    acceptedCategories: ['document'], sourceType: 'file-camera', cameraFacingMode: 'environment', confirmDelete: true,
+    confirmRemoveMessage: { default: 'Confirmer le retrait de {0} ?', en: 'Remove {0}?' },
+    referenceExterne: 'PIECE-01', storeDataAsText: false, waitForUpload: true,
+  });
+  expect(signed).toMatchObject({ backgroundImage: image, penMinWidth: 3.5, penMaxWidth: 4.5, storeDataAsText: false });
+  await confirmImport(page, exported.path);
+  expect((await exportForm(page, testInfo)).definition).toEqual(exported.definition);
+
+  await page.getByRole('button', { name: 'Tester le stockage des pièces en mode public' }).click();
+  const fileField = page.locator('[data-name="justificatifs"]');
+  await expect(fileField.getByText('Déposez votre justificatif')).toBeVisible();
+  await expect(fileField.locator('input[type="file"]')).toHaveAttribute('accept', /\.pdf/);
+  await expect(fileField.locator('label[for]')).toHaveAccessibleName('Joindre un justificatif');
+  const chooser = page.waitForEvent('filechooser');
+  await fileField.locator('label[for]').click();
+  await (await chooser).setFiles(['retirer.txt', 'garder.txt'].map((name) => ({
+    name, mimeType: 'text/plain', buffer: Buffer.from(name),
+  })));
+  const removed = fileField.getByRole('link', { name: 'retirer.txt' });
+  const retained = fileField.getByRole('link', { name: 'garder.txt' });
+  await expect(retained).toHaveAttribute('href', 'data:text/plain;base64,' + Buffer.from('garder.txt').toString('base64'));
+  const popups = page.getByRole('region', { name: 'Aperçu du formulaire' }).locator('.sv-popup');
+  const confirmAll = popups.filter({ hasText: 'Retirer toutes les pièces ?' });
+  const confirmOne = popups.filter({ hasText: 'Confirmer le retrait de retirer.txt ?' });
+  await fileField.getByRole('button', { name: 'Tout retirer' }).click();
+  await confirmAll.getByRole('button', { name: 'Annuler', exact: true }).click();
+  const remove = fileField.getByRole('button', { name: 'Retirer cette pièce' }).first();
+  await remove.click();
+  await confirmOne.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(confirmOne).toBeHidden();
+  await expect(removed).toBeVisible();
+  await remove.click();
+  await confirmOne.getByRole('button', { name: /D’ACCORD/i }).click();
+  await expect(removed).toHaveCount(0);
+  await expect(retained).toBeVisible();
+
+  const signature = page.locator('[data-name="signature"]');
+  await expect(signature.locator('img[role="presentation"]')).toHaveAttribute('src', image);
+  const canvas = signature.locator('canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const bounds = (await canvas.boundingBox())!;
+  await page.mouse.move(bounds.x + 25, bounds.y + 35);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + 125, bounds.y + 50, { steps: 10 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Terminer', exact: true }).focus();
+  await page.getByRole('button', { name: 'Terminer', exact: true }).click();
+  const answers = page.getByLabel('Références des pièces dans les réponses');
+  await expect(answers).toContainText('"signature": "piece-test-3"');
+  expect(JSON.parse((await answers.textContent())!)).toEqual({
+    justificatifs: [{ name: 'garder.txt', type: 'text/plain', content: 'piece-test-2' }],
+    signature: 'piece-test-3',
+  });
 });
 
 test('inspecte un parcours traduit sur plusieurs écrans et réinitialise les réponses', async ({ page, browser }, testInfo) => {

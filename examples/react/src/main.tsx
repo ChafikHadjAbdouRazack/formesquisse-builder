@@ -1,8 +1,9 @@
 import { FormesquisseBuilder, parseFormesquisseDocument } from 'formesquisse-builder';
-import type { FormesquisseDocument, FormesquisseEditorConfiguration, FormesquisseSaveStatus } from 'formesquisse-builder';
+import type { FormesquisseAttachmentHandlers, FormesquisseDocument, FormesquisseEditorConfiguration, FormesquisseSaveStatus } from 'formesquisse-builder';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'formesquisse-builder/editor.css';
+import 'formesquisse-builder/survey.css';
 
 const storageKey = 'exemple-react.formulaire';
 
@@ -50,11 +51,64 @@ function readDraft() {
   }
 }
 
+function PublicAttachmentTest({ schema }: { schema: FormesquisseDocument }) {
+  const [answers, setAnswers] = useState<object>();
+  const [testSchema] = useState(() => ({
+    ...schema, cookieName: undefined, surveyId: undefined, surveyPostId: undefined,
+    navigateToUrl: undefined, navigateToUrlOnCondition: undefined,
+  }));
+  const [attachmentHandlers] = useState<FormesquisseAttachmentHandlers>(() => {
+    const filesByReference = new Map<string, File>();
+    let nextReference = 1;
+    function captureAnswers(model: Parameters<NonNullable<FormesquisseAttachmentHandlers['onUploadFiles']>>[0]) {
+      setAnswers(model.data);
+    }
+    return {
+      onUploadFiles(model, { files, callback }) {
+        model.onComplete.add(captureAnswers);
+        callback(files.map((file) => {
+          const content = `piece-test-${nextReference++}`;
+          filesByReference.set(content, file);
+          return { file, content };
+        }));
+      },
+      onDownloadFile(_, { content, callback }) {
+        const file = filesByReference.get(content);
+        if (!file) {
+          callback('error', 'La pièce de test est introuvable.');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => callback('success', reader.result as string);
+        reader.onerror = reader.onabort = () => callback('error', 'La pièce de test est illisible.');
+        reader.readAsDataURL(file);
+      },
+      onClearFiles(_, { fileName, value, callback }) {
+        if (typeof value === 'string') filesByReference.delete(value);
+        if (Array.isArray(value)) {
+          for (const { name, content } of value) {
+            if (fileName === null || name === fileName) filesByReference.delete(content);
+          }
+        }
+        callback('success', value);
+      },
+    };
+  });
+
+  return (
+    <>
+      <FormesquisseBuilder schema={testSchema} attachmentHandlers={attachmentHandlers} />
+      {answers && <pre aria-label="Références des pièces dans les réponses">{JSON.stringify(answers, null, 2)}</pre>}
+    </>
+  );
+}
+
 function App() {
   const [draft, setDraft] = useState(readDraft);
   const [saveStatus, setSaveStatus] = useState<FormesquisseSaveStatus | undefined>(draft && { state: 'saved' });
   const [limited, setLimited] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
+  const [publicTest, setPublicTest] = useState(false);
 
   function save(document: FormesquisseDocument) {
     try {
@@ -79,9 +133,14 @@ function App() {
         <legend>Configuration de l’application hôte</legend>
         <label><input type="checkbox" checked={limited} onChange={(event) => setLimited(event.target.checked)} /> Limiter l’éditeur</label>
         <label><input type="checkbox" checked={readOnly} onChange={(event) => setReadOnly(event.target.checked)} /> Lecture seule</label>
+        {draft && <button type="button" onClick={() => setPublicTest(!publicTest)}>
+          {publicTest ? 'Revenir au concepteur' : 'Tester le stockage des pièces en mode public'}
+        </button>}
       </fieldset>
-      <FormesquisseBuilder document={draft} onChange={handleChange} saveStatus={saveStatus}
-        configuration={{ ...(limited ? limitedConfiguration : undefined), readOnly }} />
+      {publicTest && draft ? <PublicAttachmentTest schema={draft} /> : (
+        <FormesquisseBuilder document={draft} onChange={handleChange} saveStatus={saveStatus}
+          configuration={{ ...(limited ? limitedConfiguration : undefined), readOnly }} />
+      )}
     </main>
   );
 }

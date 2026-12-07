@@ -351,6 +351,13 @@ Le sélecteur propose les pages visibles pour les réponses saisies. Pour tester
 
 La palette propose **Fichier** et **Signature**. Pour un fichier, une taille de `0` désactive la limite par fichier. En sélection multiple, un nombre maximal de `0` désactive la limite de nombre. Revenir à un fichier unique retire le plafond de la sélection multiple. Le filtre du sélecteur utilise les extensions et types MIME séparés par des virgules. Le pavé de signature peut s’adapter à la largeur disponible tout en conservant les dimensions configurées pour l’image. [Téléversement SurveyJS](https://surveyjs.io/form-library/examples/file-upload/documentation) · [Pavé de signature SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/signature-pad-model)
 
+### Vérifier les réglages avancés et le stockage public
+
+1. Dans **Exemple React**, importez **Dossier d’inscription**. Dans **Justificatifs → Téléversement**, choisissez **Fichiers ou appareil photo**, puis **Caméra arrière** et la catégorie **Documents**. Activez **Demander confirmation avant la suppression**. Dans **Messages et boutons de téléversement**, renseignez **Confirmation pour un fichier** avec `Confirmer le retrait de {0} ?` et **Confirmation pour tous les fichiers** avec `Retirer toutes les pièces ?`. Le moteur remplace `{0}` par le nom du fichier.
+2. Dans **Signature du demandeur → Pavé de signature**, choisissez les couleurs et des largeurs de trait de 1,5 et 3,5 px. Vous pouvez définir une image de fond par URL ou URL de données. Si une image est renseignée, le pavé l’affiche à la place de la couleur de fond. Exportez puis réimportez le formulaire et retrouvez ces réglages.
+3. Cliquez sur **Tester le stockage des pièces en mode public**. Ajoutez deux petits fichiers texte. Annulez le retrait d’un fichier, puis confirmez-le. Vérifiez que le deuxième fichier reste accessible. Avec un appareil doté d’une caméra et sur une origine HTTPS ou locale, vérifiez aussi la prise de photo après avoir autorisé la caméra.
+4. Tracez une signature et faites **Terminer**. Dans les réponses affichées, vérifiez que `justificatifs[0].content` et `signature` contiennent des références `piece-test-…` et que le fichier retiré a disparu. L’exemple utilise un stockage en mémoire, réinitialisé au retour dans le concepteur. [Formulaire à importer](docs/exemples/fichiers-signature.json) · [Contrat de stockage](#fichiers-et-signatures-dans-lapplication-hôte)
+
 ## Tester l’exemple SurveyJS
 
 Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l’exemple sur **Vos coordonnées**.

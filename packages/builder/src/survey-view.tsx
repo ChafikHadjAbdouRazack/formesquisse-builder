@@ -1,13 +1,23 @@
 import DOMPurify from 'dompurify';
 import { useMemo, useState } from 'react';
-import { Model, surveyLocalization } from 'survey-core';
+import { Model, Serializer, surveyLocalization } from 'survey-core';
 import type { ClearFilesEvent, DownloadFileEvent, ISurveyOptions, UploadFilesEvent } from 'survey-core';
 import 'survey-core/survey.i18n';
 import { Survey } from 'survey-react-ui';
 import type { SurveyElement, SurveyObject } from './question-types.js';
+import { fileMessages } from './question-types.js';
 import { splitSurveyDocument } from './survey-document.js';
 import { getRenderableTheme } from './survey-theme.js';
 import type { FormesquisseTheme } from './survey-theme.js';
+
+// SurveyJS 3.3 defines these localized captions on the model but omits several from its JSON serializer.
+for (const name of Object.keys(fileMessages)) {
+  if (!Serializer.findProperty('file', name)) {
+    Serializer.addProperty('file', {
+      name: `${name}:text`, serializationProperty: `loc${name[0].toUpperCase()}${name.slice(1)}`,
+    });
+  }
+}
 
 class FormSurveyModel extends Model {
   override getLocale() {

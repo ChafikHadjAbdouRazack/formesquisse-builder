@@ -278,12 +278,29 @@ interface AttachmentQuestion extends BaseQuestion {
 
 export interface FileQuestion extends AttachmentQuestion {
   type: 'file';
+  sourceType?: string;
+  cameraFacingMode?: string;
+  acceptedCategories?: string[];
   acceptedTypes?: string | string[];
   allowMultiple?: boolean;
   maxFiles?: number;
   maxSize?: number;
   showPreview?: boolean;
+  confirmDelete?: boolean;
 }
+
+export const fileMessages = {
+  filePlaceholder: 'Message sans fichier',
+  photoPlaceholder: 'Message sans photo',
+  fileOrPhotoPlaceholder: 'Message sans fichier ni photo',
+  chooseButtonCaption: 'Bouton de sélection de fichier',
+  takePhotoCaption: 'Bouton de prise de photo',
+  replaceButtonCaption: 'Bouton de remplacement',
+  removeFileCaption: 'Bouton de retrait d’un fichier',
+  clearButtonCaption: 'Bouton de retrait de tous les fichiers',
+  confirmRemoveMessage: 'Confirmation pour un fichier',
+  confirmRemoveAllMessage: 'Confirmation pour tous les fichiers',
+};
 
 export const signatureFormats = { png: 'PNG', jpeg: 'JPEG', svg: 'SVG' } as const;
 
@@ -294,7 +311,10 @@ export interface SignatureQuestion extends AttachmentQuestion {
   signatureAutoScaleEnabled?: boolean;
   dataFormat?: keyof typeof signatureFormats;
   penColor?: string;
+  penMinWidth?: number;
+  penMaxWidth?: number;
   backgroundColor?: string;
+  backgroundImage?: string;
   allowClear?: boolean;
 }
 
@@ -541,9 +561,21 @@ export function getPreservedQuestionProperties(question: Question) {
   }
   if (!isDisplayElement(question) && (question.validators === undefined || Array.isArray(question.validators))) editable.push('validators');
   if (question.type === 'file' || question.type === 'signaturepad') editable.push('storeDataAsText', 'waitForUpload');
-  if (question.type === 'file') editable.push('acceptedTypes', 'allowMultiple', 'maxFiles', 'maxSize', 'showPreview');
+  if (question.type === 'file') {
+    editable.push('acceptedTypes', 'allowMultiple', 'maxFiles', 'maxSize', 'showPreview', 'sourceType', 'cameraFacingMode');
+    if (Array.isArray(question.acceptedCategories)) editable.push('acceptedCategories');
+    if (isOptionalBoolean(question.confirmDelete)) editable.push('confirmDelete');
+    editable.push(...Object.keys(fileMessages).filter((key) => {
+      const value = question[key];
+      return isEditableText(isSurveyObject(value) ? value.default : value);
+    }));
+  }
   if (question.type === 'signaturepad') {
     editable.push('signatureWidth', 'signatureHeight', 'signatureAutoScaleEnabled', 'dataFormat', 'penColor', 'backgroundColor', 'allowClear');
+    if (isEditableText(question.backgroundImage)) editable.push('backgroundImage');
+    for (const key of ['penMinWidth', 'penMaxWidth']) {
+      if (Number.isFinite(question[key])) editable.push(key);
+    }
   }
   return Object.keys(question).filter((key) => !editable.includes(key) && question[key] !== undefined);
 }
