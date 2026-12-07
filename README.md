@@ -50,7 +50,15 @@ SurveyJS utilise la première page comme écran de départ à partir de deux pag
 | **Image statique** | Reprenez l’adresse de l’image **Repère de réservation**, changez le texte alternatif et la largeur. | L’image s’affiche aux dimensions réglées avec le texte alternatif fourni. |
 | **Filtre d’enregistrements** | Choisissez **Matériel disponible (stock)** et appliquez `materiel` dans **Champs de recherche**. | Recherchez **Microphone** sur la page **Inventaire du matériel**. La matrice affiche une seule ligne et conserve les données d’origine. |
 
-3. Exportez le JSON, réimportez-le, puis rejouez la recette. Vérifiez que le bloc HTML, l’image et le filtre ne créent pas de réponse. Activez **Revenir à l’éditeur** au clavier et vérifiez que le focus revient au bouton **Aperçu**.
+3. Exportez le JSON, réimportez-le, puis rejouez la recette. Vérifiez que le bloc HTML, l’image et le filtre ne créent pas de réponse. Activez **Revenir à l’éditeur** au clavier et vérifiez que le focus revient à la fiche sélectionnée dans le concepteur.
+
+## Vérifier les réglages fins des champs enrichis
+
+1. Dans la démo, importez [Préparer le prochain atelier](docs/exemples/champs-enrichis.json). Sélectionnez **Utilité du dernier atelier**. Dans **Propriétés → Échelle de notation**, choisissez le format **Boutons**, ouvrez **Modifier les valeurs personnalisées** et gardez trois notes. Saisissez les valeurs numériques `10`, `20` et `40` et les libellés **Faible**, **Utile** et **Très utile**. Essayez de saisir deux fois `20` et vérifiez que **Appliquer les valeurs** devient indisponible. Corrigez et appliquez.
+2. Dans **Couleurs de carnet souhaitées → Affichage des images**, fixez la largeur à `140` px, la hauteur à `90` px et gardez la sélection multiple. Dans **Mise en page**, choisissez deux colonnes.
+3. Dans **Priorités pour le prochain atelier → Mode de classement**, activez le classement partiel. Choisissez **L’une sous l’autre** et limitez le classement à une option. Dans **Coordonnées → Zones de texte**, ajoutez une validation **Longueur du texte** à **Ville**, avec un minimum de `3` et un message personnalisé.
+4. Dans **Aperçu**, choisissez **Utile**, les deux carnets et classez **Faire des exercices**. Vérifiez que le classement refuse une seconde option. Saisissez `AB` pour **Ville** et un courriel valide, puis tentez de terminer. Vérifiez le message, corrigez la ville en `Cotonou`, puis ouvrez **Réponses de test**. Vérifiez `note: 20`, `carnets: ["ardoise", "foret"]`, `priorites: ["pratique"]` et `contact.ville: "Cotonou"`.
+5. Exportez et réimportez le JSON. Vérifiez que les propriétés sont encore réglées et rejouez les essais, y compris la validation de la zone et la limite du classement. Ouvrez l’éditeur de notation au clavier, annulez la saisie et vérifiez que le focus revient à **Modifier les valeurs personnalisées**.
 
 ## Vérifier les options de choix avancées
 

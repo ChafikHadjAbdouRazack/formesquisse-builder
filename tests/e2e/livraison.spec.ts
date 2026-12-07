@@ -75,6 +75,7 @@ test('ajoute et règle les sept types natifs puis rejoue le formulaire réimport
 
   await page.getByRole('button', { name: 'Inventaire du matériel', exact: true }).click();
   await palette.getByText('Filtre d’enregistrements', { exact: true }).click();
+  await properties.getByLabel('Libellé', { exact: true }).fill('Recherche de matériel');
   await properties.getByLabel('Élément à filtrer').selectOption('stock');
   await properties.getByLabel('Texte indicatif de la recherche').fill('Trouver du matériel');
   await properties.getByLabel('Champs de recherche (séparés par des virgules)').fill('materiel');
@@ -85,6 +86,9 @@ test('ajoute et règle les sept types natifs puis rejoue le formulaire réimport
   });
 
   async function verify(capture = false) {
+    await page.getByRole('button', { name: 'Inventaire du matériel', exact: true }).click();
+    const selectedCard = page.getByRole('button', { name: 'Recherche de matériel', exact: true });
+    await selectedCard.click();
     await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
     const previewPage = preview.getByLabel('Page de l’aperçu');
     await previewPage.selectOption({ label: 'Réservation' });
@@ -125,7 +129,8 @@ test('ajoute et règle les sept types natifs puis rejoue le formulaire réimport
       await preview.screenshot({ path: testInfo.outputPath('types-natifs-apercu.png') });
     }
     await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).press('Enter');
-    await expect(page.getByRole('button', { name: 'Aperçu', exact: true })).toBeFocused();
+    await expect(preview).toBeHidden();
+    await expect(selectedCard).toBeFocused();
   }
 
   await verify(true);

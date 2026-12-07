@@ -1,7 +1,10 @@
 import { useId, useRef, useState } from 'react';
 import { settings } from 'survey-core';
-import { canEditRatingScale, getSurveyText, isEditableText, ratingFormats, textInputTypes } from './question-types.js';
+import { canEditRatingScale, getSurveyText, isEditableChoiceList, isEditableText, ratingFormats, textInputTypes } from './question-types.js';
 import type { ImagePickerQuestion, MultipleTextQuestion, RankingQuestion, RatingQuestion, TextItem } from './question-types.js';
+import { IntegerSetting, SelectSetting } from './question-settings.js';
+import { getInitialRatingValues, RatingValuesEditor } from './rating-values-editor.js';
+import { TextValidationSettings } from './validation-settings.js';
 
 const scaleFields = [
   { name: 'rateMin', label: 'Note minimale', fallback: 1 },
@@ -11,13 +14,21 @@ const scaleFields = [
 type ScaleField = (typeof scaleFields)[number]['name'];
 type RatingFormat = keyof typeof ratingFormats;
 
+function ratingLimit(format: RatingFormat) {
+  return Math.min(format === 'smileys' ? 10 : Infinity, settings.ratingMaximumRateValueCount);
+}
+
+function numberSetting(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
 function scaleError(minimum: number, maximum: number, step: number, format: RatingFormat) {
   if (![minimum, maximum, step].every(Number.isFinite) || step < 0.1) {
     return 'Saisissez des nombres valides et un pas supérieur ou égal à 0,1.';
   }
   const intervals = (maximum - minimum) / step;
   if (intervals < 1 - 1e-9) return 'L’échelle doit contenir au moins deux notes.';
-  const limit = Math.min(format === 'smileys' ? 10 : Infinity, settings.ratingMaximumRateValueCount);
+  const limit = ratingLimit(format);
   if (Math.floor(intervals + 1e-9) + 1 > limit) return `L’échelle peut contenir jusqu’à ${limit} notes avec ce format.`;
 }
 
@@ -28,7 +39,12 @@ export function RatingSettings({ question, onChange }: {
   const errorId = useId();
   const inputs = useRef<Partial<Record<ScaleField, HTMLInputElement | null>>>({});
   const [error, setError] = useState<{ field: ScaleField | 'rateType'; message: string }>();
+  const [editingValues, setEditingValues] = useState(false);
+  const valuesButton = useRef<HTMLButtonElement>(null);
   const editableScale = canEditRatingScale(question);
+  const rateValues = question.rateValues;
+  const editableValues = isEditableChoiceList(rateValues);
+  const customValues = editableValues ? rateValues : undefined;
   const importedFormat = question.rateDisplayMode;
   const format = question.rateType ?? (importedFormat === 'stars' || importedFormat === 'smileys' ? importedFormat : 'labels');
 
@@ -50,9 +66,17 @@ export function RatingSettings({ question, onChange }: {
   }
 
   function updateFormat(rateType: RatingFormat) {
-    const message = editableScale && scaleError(question.rateMin ?? 1, question.rateMax ?? 5, question.rateStep ?? 1, rateType);
+    const limit = ratingLimit(rateType);
+    const message = customValues && customValues.length > limit
+      ? `L’échelle peut contenir jusqu’à ${limit} notes avec ce format.`
+      : editableScale && scaleError(question.rateMin ?? 1, question.rateMax ?? 5, question.rateStep ?? 1, rateType);
     setError(message ? { field: 'rateType', message } : undefined);
-    if (!message) onChange({ ...question, rateType });
+    if (!message) onChange({ ...question, rateType, rateDisplayMode: importedFormat === undefined ? undefined : rateType });
+  }
+
+  function closeValues() {
+    setEditingValues(false);
+    valuesButton.current?.focus();
   }
 
   return (
@@ -62,7 +86,7 @@ export function RatingSettings({ question, onChange }: {
         Format de notation
         <select
           value={format}
-          disabled={importedFormat !== undefined}
+          disabled={editingValues}
           aria-invalid={error?.field === 'rateType' || undefined}
           aria-describedby={error?.field === 'rateType' ? errorId : undefined}
           onChange={(event) => updateFormat(event.target.value as RatingFormat)}
@@ -70,6 +94,9 @@ export function RatingSettings({ question, onChange }: {
           {Object.entries(ratingFormats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
+      <SelectSetting label="Présentation de la notation" value={question.displayMode ?? 'auto'}
+        options={{ auto: 'Automatique', buttons: 'Échelle visible', dropdown: 'Liste déroulante' }}
+        onChange={(displayMode) => onChange({ ...question, displayMode })} />
       {editableScale && scaleFields.map(({ name, label, fallback }) => (
         <label key={name}>
           {label}
@@ -79,6 +106,7 @@ export function RatingSettings({ question, onChange }: {
             step="any"
             defaultValue={question[name]}
             placeholder={String(fallback)}
+            disabled={editingValues}
             aria-invalid={error?.field === name || undefined}
             aria-describedby={error?.field === name ? errorId : undefined}
             onChange={() => updateScale(name)}
@@ -86,6 +114,33 @@ export function RatingSettings({ question, onChange }: {
         </label>
       ))}
       {error && <p className="fq-field-error" id={errorId} role="status">{error.message}</p>}
+      {editableValues && (
+        <div className="fq-editor-actions">
+          <button className="fq-editor-button" ref={valuesButton} type="button"
+            aria-expanded={editingValues} onClick={() => {
+              setError(undefined);
+              setEditingValues(!editingValues);
+            }}>
+            Modifier les valeurs personnalisées
+          </button>
+          {!editingValues && (Boolean(customValues?.length) || question.autoGenerate === false) && (
+            <button className="fq-editor-button" type="button" onClick={() => {
+              setError(undefined);
+              onChange({ ...question, autoGenerate: true, rateValues: undefined });
+              valuesButton.current?.focus();
+            }}>
+              Revenir à une échelle générée
+            </button>
+          )}
+        </div>
+      )}
+      {editingValues && (
+        <RatingValuesEditor initial={customValues?.length ? customValues : getInitialRatingValues(question)}
+          limit={ratingLimit(format)} onCancel={closeValues} onApply={(rateValues) => {
+            onChange({ ...question, autoGenerate: false, rateValues });
+            closeValues();
+          }} />
+      )}
       {([
         ['minRateDescription', 'mininumRateDescription', 'Libellé de la première note'],
         ['maxRateDescription', 'maximumRateDescription', 'Libellé de la dernière note'],
@@ -105,8 +160,10 @@ export function RatingSettings({ question, onChange }: {
 
 export function RankingSettings({ question, onChange }: {
   question: RankingQuestion;
-  onChange: (question: RankingQuestion) => void;
+  onChange: (question: RankingQuestion, fromInput?: boolean) => void;
 }) {
+  const minimum = numberSetting(question.minSelectedChoices) ?? 0;
+  const maximum = numberSetting(question.maxSelectedChoices) ?? 0;
   return (
     <fieldset className="fq-option-properties">
       <legend>Mode de classement</legend>
@@ -119,18 +176,44 @@ export function RankingSettings({ question, onChange }: {
         Autoriser un classement partiel
       </label>
       {question.selectToRankEnabled && (
-        <label>
-          Disposition des listes
-          <select
-            value={question.selectToRankAreasLayout ?? 'horizontal'}
-            onChange={(event) => onChange({
-              ...question, selectToRankAreasLayout: event.target.value as RankingQuestion['selectToRankAreasLayout'],
-            })}
-          >
-            <option value="horizontal">Côte à côte</option>
-            <option value="vertical">L’une sous l’autre</option>
-          </select>
-        </label>
+        <>
+          <label>
+            Disposition des listes
+            <select value={question.selectToRankAreasLayout ?? 'horizontal'}
+              onChange={(event) => onChange({
+                ...question, selectToRankAreasLayout: event.target.value as RankingQuestion['selectToRankAreasLayout'],
+              })}>
+              <option value="horizontal">Côte à côte</option>
+              <option value="vertical">L’une sous l’autre</option>
+            </select>
+          </label>
+          {question.selectToRankAreasLayout !== 'vertical' && (
+            <label className="fq-required-checkbox">
+              <input type="checkbox" checked={question.selectToRankSwapAreas === true}
+                onChange={(event) => onChange({ ...question, selectToRankSwapAreas: event.target.checked })} />
+              Inverser les listes
+            </label>
+          )}
+          <IntegerSetting label="Nombre minimal d’options à classer" min={0} placeholder="0"
+            max={maximum || undefined} value={numberSetting(question.minSelectedChoices)}
+            onChange={(minSelectedChoices) => onChange({ ...question, minSelectedChoices }, true)} />
+          <IntegerSetting label="Nombre maximal d’options classées" min={0} placeholder="0 (sans limite)"
+            value={numberSetting(question.maxSelectedChoices)}
+            onChange={(maxSelectedChoices) => onChange({ ...question, maxSelectedChoices }, true)} />
+          {maximum > 0 && minimum > maximum && (
+            <p className="fq-field-error" role="status">Le maximum doit être supérieur ou égal au minimum.</p>
+          )}
+          {([
+            ['selectToRankEmptyUnrankedAreaText', 'Texte de la liste classée vide'],
+            ['selectToRankEmptyRankedAreaText', 'Texte de la liste à classer vide'],
+          ] as const).map(([name, label]) => (
+            <label key={name}>
+              {label}
+              <input value={getSurveyText(question[name])} readOnly={!isEditableText(question[name])}
+                onChange={(event) => onChange({ ...question, [name]: event.target.value || undefined }, true)} />
+            </label>
+          ))}
+        </>
       )}
     </fieldset>
   );
@@ -138,11 +221,14 @@ export function RankingSettings({ question, onChange }: {
 
 export function ImagePickerSettings({ question, onChange }: {
   question: ImagePickerQuestion;
-  onChange: (question: ImagePickerQuestion) => void;
+  onChange: (question: ImagePickerQuestion, fromInput?: boolean) => void;
 }) {
   return (
     <fieldset className="fq-option-properties">
       <legend>Affichage des images</legend>
+      <SelectSetting label="Type de média des options" value={question.contentMode ?? 'image'}
+        options={{ image: 'Images', video: 'Vidéos' }}
+        onChange={(contentMode) => onChange({ ...question, contentMode, showLabel: contentMode === 'video' ? true : question.showLabel })} />
       <label className="fq-required-checkbox">
         <input
           type="checkbox"
@@ -171,6 +257,25 @@ export function ImagePickerSettings({ question, onChange }: {
           <option value="none">Taille d’origine</option>
         </select>
       </label>
+      {([
+        ['imageWidth', 'Largeur des options (px)', 'Automatique'],
+        ['imageHeight', 'Hauteur des options (px)', 'Automatique'],
+      ] as const).map(([name, label, placeholder]) => (
+        <IntegerSetting key={name} label={label} value={numberSetting(question[name])} placeholder={placeholder} min={0}
+          onChange={(value) => onChange({ ...question, [name]: value }, true)} />
+      ))}
+      <details>
+        <summary>Dimensions adaptatives</summary>
+        {([
+          ['minImageWidth', 'Largeur minimale des options (px)', '200'],
+          ['maxImageWidth', 'Largeur maximale des options (px)', '3000'],
+          ['minImageHeight', 'Hauteur minimale des options (px)', '133'],
+          ['maxImageHeight', 'Hauteur maximale des options (px)', '3000'],
+        ] as const).map(([name, label, placeholder]) => (
+          <IntegerSetting key={name} label={label} value={numberSetting(question[name])} placeholder={placeholder} min={0}
+            onChange={(value) => onChange({ ...question, [name]: value }, true)} />
+        ))}
+      </details>
     </fieldset>
   );
 }
@@ -223,9 +328,11 @@ export function MultipleTextSettings({ question, onChange, onAdd, onRemove }: {
             <label>
               Texte indicatif de la zone {index + 1}
               <input
-                value={getSurveyText(item.placeholder)}
-                readOnly={!isEditableText(item.placeholder)}
-                onChange={(event) => updateItem(item, { placeholder: event.target.value }, true)}
+                value={getSurveyText(item.placeholder ?? item.placeHolder)}
+                readOnly={!isEditableText(item.placeholder ?? item.placeHolder)}
+                onChange={(event) => updateItem(item, {
+                  placeholder: event.target.value, placeHolder: item.placeHolder === undefined ? undefined : event.target.value,
+                }, true)}
               />
             </label>
             <label className="fq-required-checkbox">
@@ -236,6 +343,14 @@ export function MultipleTextSettings({ question, onChange, onAdd, onRemove }: {
               />
               Zone {index + 1} obligatoire
             </label>
+            <IntegerSetting label={`Longueur maximale de la zone ${index + 1}`} min={0} placeholder="Hériter du formulaire"
+              value={numberSetting(item.maxLength)} onChange={(maxLength) => updateItem(item, { maxLength }, true)} />
+            <label>
+              Message obligatoire de la zone {index + 1}
+              <input value={getSurveyText(item.requiredErrorText)} readOnly={!isEditableText(item.requiredErrorText)}
+                onChange={(event) => updateItem(item, { requiredErrorText: event.target.value || undefined }, true)} />
+            </label>
+            <TextValidationSettings value={item.validators} onChange={(validators) => updateItem(item, { validators })} />
             <div className="fq-choice-actions">
               <small>Nom technique <code>{item.name}</code></small>
               <button

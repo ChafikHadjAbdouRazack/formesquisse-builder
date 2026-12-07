@@ -81,7 +81,7 @@ function isEditableValidator(value: unknown): value is TextValidator {
   });
 }
 
-function TextValidationSettings({ value, onChange }: {
+export function TextValidationSettings({ value, onChange }: {
   value: unknown;
   onChange: (validators: unknown[] | undefined) => void;
 }) {
