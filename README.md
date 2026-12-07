@@ -29,6 +29,12 @@ Ouvrez l’adresse affichée par Vite. L’éditeur reprend le brouillon de ce n
 
 SurveyJS utilise la première page comme écran de départ à partir de deux pages. Le formulaire de test fournit son texte d’accueil dans un bloc HTML modifiable dans l’onglet **JSON**. Le concepteur enregistre chaque réglage dans le JSON natif. Pour un champ déjà traduit, il modifie la valeur de la langue d’ouverture et conserve les autres traductions. Les coordonnées de logo fournies dans l’en-tête avancé d’un thème priment sur la position du formulaire. Une adresse de redirection peut être relative ou utiliser HTTP(S). L’aperçu de l’éditeur isole la redirection et le rendu autonome `schema` l’exécute après validation. [Pages de départ et de fin SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/create-a-multi-page-survey)
 
+## Vérifier les paramètres de saisie
+
+1. Importez [Réserver des places](docs/exemples/parametres-saisies.json). Dans **Référence du dossier → Propriétés → Paramètres de saisie**, choisissez le masque **Motif**, puis saisissez `RS-999` dans **Motif** et `RS-012` dans **Valeur initiale**. Cochez **Enregistrer la réponse avec le masque**. Essayez de taper une lettre à la place d’un chiffre dans l’aperçu.
+2. Sélectionnez **Nombre de places**. Dans **Validations avancées → Plage numérique**, insérez **Capacité de la salle** dans **Maximum calculé** et cliquez sur **Appliquer · Maximum calculé**. Dans l’aperçu, vérifiez que cinq places sont refusées avec une capacité de quatre. Passez la capacité à dix, videz le champ **Nombre de places** et quittez-le avec Tab. Ressaisissez cinq places et vérifiez la réponse enregistrée.
+3. Sélectionnez **Date d’arrivée**. Insérez **Ouverture des réservations** dans **Minimum calculé**, puis appliquez l’expression. Vérifiez dans l’aperçu qu’une date avant le 10 janvier est refusée. Exportez le JSON, réimportez-le et rejouez les mêmes essais.
+
 ## Vérifier les types de questions
 
 Ajoutez les types suivants depuis la palette. Pour chaque question, modifiez ses **Propriétés**, puis ouvrez **Tester cette question** sous sa carte. Le rendu SurveyJS applique les réglages de la question sélectionnée.

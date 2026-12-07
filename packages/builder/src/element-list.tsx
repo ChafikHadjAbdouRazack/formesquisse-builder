@@ -131,7 +131,7 @@ function QuestionSummary({ question }: { question: Question }) {
   }
 
   const type = question.type === 'text' ? question.inputType ?? 'text' : question.type;
-  const placeholders = {
+  const placeholders: Record<string, string> = {
     text: 'Votre réponse',
     comment: 'Votre réponse sur plusieurs lignes',
     number: 'Saisir un nombre',
@@ -148,5 +148,5 @@ function QuestionSummary({ question }: { question: Question }) {
     signaturepad: 'Tracer une signature',
   };
 
-  return <span className="fq-question-input" data-type={type} aria-hidden="true">{placeholders[type]}</span>;
+  return <span className="fq-question-input" data-type={type} aria-hidden="true">{placeholders[type] ?? placeholders.text}</span>;
 }

@@ -1096,7 +1096,7 @@ function DraftEditor({
                     <details className="fq-advanced-validations" key={selected.entry.id}>
                       <summary>Validations avancées</summary>
                       <div className="fq-editor-fields" key={fieldsVersion}>
-                        {showProperty('validators') && <ValidationSettings question={editableQuestion} onChange={updateElement} />}
+                        {showProperty('validators') && <ValidationSettings question={editableQuestion} references={selectedReferences} onChange={updateElement} />}
                         {advancedConditions.map((property) => (
                           <ConditionSettings
                             key={property}

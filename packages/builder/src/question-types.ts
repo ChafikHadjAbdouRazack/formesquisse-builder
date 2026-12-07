@@ -168,6 +168,22 @@ export const textInputTypes = {
   url: 'Adresse web',
 };
 
+export const questionInputTypes = {
+  ...textInputTypes,
+  password: 'Mot de passe',
+  'datetime-local': 'Date et heure',
+  time: 'Heure',
+  month: 'Mois',
+  week: 'Semaine',
+  range: 'Curseur numérique',
+  color: 'Couleur',
+} as const;
+
+const boundedInputTypes = ['number', 'range', 'date', 'datetime-local', 'time', 'month', 'week'] as const;
+type BoundedInputType = (typeof boundedInputTypes)[number];
+
+type TextQuestion = BaseQuestion & { type: 'text'; inputType?: keyof typeof questionInputTypes };
+
 interface SingleChoiceMatrix extends BaseQuestion {
   type: 'matrix';
   rows?: Choice[];
@@ -205,9 +221,8 @@ export interface CommentQuestion extends BaseQuestion {
   maxLength?: number;
 }
 
-export interface RangeQuestion extends BaseQuestion {
-  type: 'text';
-  inputType: 'number' | 'date';
+export interface RangeQuestion extends TextQuestion {
+  inputType: BoundedInputType;
   min?: string | number;
   max?: string | number;
   minErrorText?: string;
@@ -241,8 +256,8 @@ export interface SignatureQuestion extends AttachmentQuestion {
   allowClear?: boolean;
 }
 
-export type Question = BaseQuestion & { type: 'text'; inputType?: 'text' }
-  | CommentQuestion | RangeQuestion | ChoiceQuestion | RatingQuestion | MultipleTextQuestion | MatrixQuestion
+export type Question = TextQuestion
+  | CommentQuestion | ChoiceQuestion | RatingQuestion | MultipleTextQuestion | MatrixQuestion
   | FileQuestion | SignatureQuestion;
 
 export function isSurveyObject(value: unknown): value is SurveyObject {
@@ -286,11 +301,15 @@ export function isMatrixQuestion(question: Question): question is MatrixQuestion
 }
 
 export function isRangeQuestion(question: Question): question is RangeQuestion {
-  return question.type === 'text' && (question.inputType === 'number' || question.inputType === 'date');
+  return question.type === 'text' && boundedInputTypes.some((type) => type === question.inputType);
+}
+
+export function isNumericInput(type: unknown) {
+  return type === 'number' || type === 'range';
 }
 
 export function supportsTextValidators(question: Question) {
-  return question.type === 'comment' || question.type === 'text' && !isRangeQuestion(question);
+  return question.type === 'comment' || question.type === 'text' && !isRangeQuestion(question) && question.inputType !== 'color';
 }
 
 export function hasRequiredCondition(question: SurveyElement) {
@@ -345,8 +364,7 @@ export function isEditableQuestion(element: SurveyElement): element is Question 
   switch (element.type) {
     case 'text':
       if (element.inputType === undefined || element.inputType === 'text') return true;
-      return (element.inputType === 'number' || element.inputType === 'date')
-        && [element.min, element.max].every((bound) => isEditableText(bound) || Number.isFinite(bound));
+      return typeof element.inputType === 'string' && Object.hasOwn(questionInputTypes, element.inputType);
     case 'comment':
       return [element.rows, element.maxLength].every((setting) => setting === undefined || Number.isSafeInteger(setting));
     case 'radiogroup':
@@ -416,8 +434,23 @@ export function getPreservedQuestionProperties(question: Question) {
   }
   if (question.type === 'comment') editable.push('rows', 'maxLength');
   if (question.type === 'text') editable.push('inputType');
-  if (isRangeQuestion(question)) editable.push('min', 'max');
-  if (isRangeQuestion(question) && question.inputType === 'number') editable.push('minErrorText', 'maxErrorText');
+  if (question.type === 'text' || question.type === 'comment') {
+    for (const property of ['defaultValueExpression', 'minValueExpression', 'maxValueExpression']) {
+      if ((property === 'defaultValueExpression' || isRangeQuestion(question)) && isEditableText(question[property])) editable.push(property);
+    }
+    const placeholderKey = question.placeholder === undefined && question.placeHolder !== undefined ? 'placeHolder' : 'placeholder';
+    if (isEditableText(question[placeholderKey])) editable.push(placeholderKey);
+    if (isEditableText(question.defaultValue) || Number.isFinite(question.defaultValue)) editable.push('defaultValue');
+  }
+  if (isRangeQuestion(question)) {
+    for (const bound of ['min', 'max'] as const) {
+      if (isEditableText(question[bound]) || Number.isFinite(question[bound])) editable.push(bound);
+    }
+    if (isNumericInput(question.inputType)) {
+      editable.push('minErrorText', 'maxErrorText');
+      if (isEditableText(question.step) || Number.isFinite(question.step)) editable.push('step');
+    }
+  }
   if (supportsTextValidators(question)) editable.push('validators');
   if (question.type === 'file' || question.type === 'signaturepad') editable.push('storeDataAsText', 'waitForUpload');
   if (question.type === 'file') editable.push('acceptedTypes', 'allowMultiple', 'maxFiles', 'maxSize', 'showPreview');

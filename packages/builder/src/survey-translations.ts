@@ -200,6 +200,10 @@ export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLay
         add(`Texte indicatif · ${item.name}`, item[placeholder], ['items', index, placeholder], ['items', item.name, 'placeholder']);
       });
     }
+    if (question.type === 'text' || question.type === 'comment') {
+      const placeholder = question.placeholder === undefined && question.placeHolder !== undefined ? 'placeHolder' : 'placeholder';
+      add('Texte indicatif', question[placeholder], [placeholder], ['placeholder']);
+    }
     if (isRangeQuestion(question)) {
       property('minErrorText', 'Message sous le minimum');
       property('maxErrorText', 'Message au-dessus du maximum');

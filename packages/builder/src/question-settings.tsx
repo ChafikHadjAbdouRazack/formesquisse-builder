@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from 'react';
-import { getChoiceText, getChoiceValue, getSurveyText, isEditableText } from './question-types.js';
+import { InputExpressionSetting } from './input-expression-setting.js';
+import { getChoiceText, getChoiceValue, getSurveyText, isEditableText, isNumericInput } from './question-types.js';
 import type { Choice, ChoiceQuestion, CommentQuestion, RangeQuestion } from './question-types.js';
+import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
 const formatDate = new Intl.DateTimeFormat('fr', { dateStyle: 'long', timeZone: 'UTC' });
 
@@ -159,22 +161,26 @@ export function IntegerSetting({ label, value, placeholder, min = 1, max, onChan
   );
 }
 
-export function RangeSettings({ question, onChange }: {
+export function RangeSettings({ question, references, onChange }: {
   question: RangeQuestion;
-  onChange: (question: RangeQuestion) => void;
+  references: SurveyReferenceOptions;
+  onChange: (question: RangeQuestion, fromInput?: boolean) => void;
 }) {
   const errorId = useId();
   const minRef = useRef<HTMLInputElement>(null);
   const maxRef = useRef<HTMLInputElement>(null);
+  const editedBounds = useRef(new Set<'min' | 'max'>());
   const [error, setError] = useState<{ bound: 'min' | 'max'; message: string }>();
   const isDate = question.inputType === 'date';
+  const numeric = isNumericInput(question.inputType);
 
   function updateBounds(bound: 'min' | 'max') {
+    editedBounds.current.add(bound);
     const min = minRef.current!;
     const max = maxRef.current!;
     const invalidBound = min.validity.badInput ? 'min' : max.validity.badInput ? 'max' : undefined;
     if (invalidBound) {
-      setError({ bound: invalidBound, message: isDate ? 'Saisissez une date valide.' : 'Saisissez un nombre valide.' });
+      setError({ bound: invalidBound, message: numeric ? 'Saisissez un nombre valide.' : 'Saisissez une date ou une heure valide.' });
       return;
     }
     if (!min.readOnly && !max.readOnly && min.valueAsNumber > max.valueAsNumber) {
@@ -185,7 +191,7 @@ export function RangeSettings({ question, onChange }: {
     setError(undefined);
     const next = { ...question };
     for (const [key, input] of [['min', min], ['max', max]] as const) {
-      if (input.readOnly || input.value === String(question[key] ?? '')) continue;
+      if (input.readOnly || !editedBounds.current.has(key) || input.value === String(question[key] ?? '')) continue;
       next[key] = input.value || undefined;
       if (!isDate) continue;
 
@@ -199,15 +205,20 @@ export function RangeSettings({ question, onChange }: {
         next[messageKey] = dateError(input.valueAsNumber);
       }
     }
-    onChange(next);
+    editedBounds.current.clear();
+    onChange(next, true);
   }
 
   return (
     <>
       {([
-        { bound: 'min', label: isDate ? 'Date minimale' : 'Minimum', ref: minRef, expression: question.minValueExpression },
-        { bound: 'max', label: isDate ? 'Date maximale' : 'Maximum', ref: maxRef, expression: question.maxValueExpression },
-      ] as const).map(({ bound, label, ref, expression }) => {
+        { bound: 'min', label: isDate ? 'Date minimale' : 'Minimum', ref: minRef, property: 'minValueExpression', expressionLabel: 'Minimum calculé' },
+        { bound: 'max', label: isDate ? 'Date maximale' : 'Maximum', ref: maxRef, property: 'maxValueExpression', expressionLabel: 'Maximum calculé' },
+      ] as const).map(({ bound, label, ref, property, expressionLabel }) => {
+        const value = question[bound];
+        const editable = isEditableText(value) || Number.isFinite(value);
+        const legacyExpression = typeof value === 'string' && value.startsWith('=');
+        const expression = question[property] ?? (legacyExpression ? value.slice(1) : undefined);
         const fieldError = error?.bound === bound ? error.message : undefined;
 
         return (
@@ -216,17 +227,22 @@ export function RangeSettings({ question, onChange }: {
               {label}
               <input
                 ref={ref}
-                type={question.inputType}
-                step={isDate ? undefined : 'any'}
-                defaultValue={question[bound]}
-                readOnly={Boolean(expression)}
-                placeholder={expression ? 'Borne calculée dans le JSON' : undefined}
+                key={String(expression ?? '')}
+                type={numeric ? 'number' : question.inputType}
+                step={numeric ? 'any' : undefined}
+                defaultValue={editable && !legacyExpression ? value : undefined}
+                readOnly={!editable || Boolean(expression) || legacyExpression}
                 aria-invalid={Boolean(fieldError) || undefined}
                 aria-describedby={fieldError ? errorId : undefined}
                 onChange={() => updateBounds(bound)}
               />
             </label>
             {fieldError && <p className="fq-field-error" id={errorId} role="status">{fieldError}</p>}
+            <InputExpressionSetting label={expressionLabel} value={expression} references={references} onChange={(next) => {
+              setError(undefined);
+              editedBounds.current.delete(bound);
+              onChange({ ...question, [bound]: legacyExpression ? undefined : value, [property]: next });
+            }} />
           </div>
         );
       })}

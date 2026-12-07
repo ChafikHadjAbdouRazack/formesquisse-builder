@@ -210,8 +210,8 @@ function ConditionValue({ source, value, errorId, onChange }: {
   return (
     <input
       {...field}
-      type={source.inputType ?? 'text'}
-      step={source.inputType === 'number' ? 'any' : undefined}
+      type={source.inputType === 'range' ? 'number' : source.inputType ?? 'text'}
+      step={source.inputType === 'number' || source.inputType === 'range' ? 'any' : undefined}
       onChange={(event) => onChange(event.target.value)}
     />
   );
