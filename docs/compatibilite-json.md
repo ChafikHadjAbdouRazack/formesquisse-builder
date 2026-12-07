@@ -2,6 +2,8 @@
 
 L’éditeur utilise SurveyJS Form Library **3.3.0** pour le moteur (`survey-core`) et le rendu React (`survey-react-ui`). [Manifeste du paquet](../packages/builder/package.json) · [Verrou npm](../package-lock.json) · [SurveyJS pour React](https://surveyjs.io/form-library/documentation/get-started-react)
 
+L’inventaire de parité détaille les écarts avec SurveyJS Creator, les exemples pour les reproduire et les PR qui les couvrent. [Inventaire de parité](inventaire-parite-creator.md)
+
 ## Grille de compatibilité
 
 La colonne **Préservé** décrit le contenu du JSON exporté après l’import et une modification ailleurs dans le formulaire. La comparaison porte sur les valeurs, les propriétés et l’ordre des tableaux. Le téléchargement reformate le fichier.

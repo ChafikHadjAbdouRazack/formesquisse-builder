@@ -5,7 +5,7 @@ import { ComponentCollection, Model } from 'survey-core';
 import 'survey-core/i18n/french';
 import { getFieldTemplates } from '../dist/editor-configuration.js';
 import { getConditionOperators } from '../dist/question-conditions.js';
-import { canEditRatingScale, createQuestion, getPreservedQuestionProperties, isEditableQuestion } from '../dist/question-types.js';
+import { canEditRatingScale, createQuestion, getPreservedQuestionProperties, isEditableQuestion, questionTypes } from '../dist/question-types.js';
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from '../dist/survey-expressions.js';
 import { getElementRows, getSurveyLayout, moveSurveyElement } from '../dist/survey-layout.js';
@@ -289,6 +289,93 @@ test('editing a label preserves the custom settings, opaque elements and complex
   expected.pages[0].elements[0].title = 'Votre nom complet';
   const exported = JSON.stringify(toSurveySchema(draft));
   assert.deepEqual(toSurveySchema(parseSurveyDocument(exported)), expected);
+});
+
+test.each([
+  ['formulaire-simple', 'Votre nom complet'],
+  ['inscription-atelier', 'Nom du responsable'],
+  ['parite-creator-types', 'Nom du responsable de la réservation'],
+  ['parite-creator-reglages', 'Nom du responsable de la salle'],
+])('parité Creator : seul le libellé de %s change après export et réimport', (name, title) => {
+  const json = example(name);
+  const draft = parseSurveyDocument(json);
+  const [contact] = draft.pages[0].elements;
+  assert(isEditableQuestion(contact.definition));
+  contact.definition = { ...contact.definition, title };
+
+  const expected = JSON.parse(json);
+  const contactJson = (expected.pages?.[0] ?? expected).elements[0];
+  contactJson.title = title;
+  const exported = JSON.stringify(toSurveySchema(draft));
+  assert.deepEqual(JSON.parse(exported), expected);
+  assert.deepEqual(toSurveySchema(parseSurveyDocument(exported)), expected);
+});
+
+test('parité Creator : les types absents de la palette restent exploitables par SurveyJS', () => {
+  const draft = parseSurveyDocument(example('parite-creator-types'));
+  const elements = draft.pages.flatMap((page) => page.elements.map(({ definition }) => definition));
+  const missingControls = {
+    projection: 'boolean',
+    equipements: 'tagbox',
+    duree: 'slider',
+    cout: 'expression',
+    consigne: 'html',
+    repere: 'image',
+    filtre: 'filter',
+  };
+  assert.equal(describeSurveyDocument(draft).readOnly, Object.keys(missingControls).length);
+
+  const survey = new Model(toSurveySchema(draft));
+  try {
+    for (const [name, type] of Object.entries(missingControls)) {
+      const definition = elements.find((element) => element.name === name);
+      assert.equal(definition?.type, type);
+      assert.equal(Object.hasOwn(questionTypes, type), false);
+      assert.equal(isEditableQuestion(definition), false);
+      assert.equal(survey.getQuestionByName(name)?.getType(), type);
+    }
+
+    survey.setValue('contact', 'Amina Dossou');
+    survey.setValue('projection', false);
+    survey.setValue('equipements', ['micro', 'ecran', 'pupitre']);
+    assert.equal(survey.getQuestionByName('equipements').validate(), false);
+    survey.setValue('equipements', ['micro', 'ecran']);
+    assert.equal(survey.getQuestionByName('equipements').validate(), true);
+    assert.equal(survey.getValue('projection'), false);
+    assert.equal(survey.getValue('cout'), 50);
+    survey.setValue('duree', 4);
+    assert.equal(survey.getValue('cout'), 100);
+
+    const stock = survey.getQuestionByName('stock');
+    assert.equal(survey.getQuestionByName('filtre').getFilterTargetInfo().name, 'stock');
+    assert.equal(stock.pageSize, 2);
+    assert.deepEqual(stock.visibleRows.map((row) => row.value.materiel), ['Écran', 'Microphone']);
+    assert.equal(stock.value[0].materiel, 'Pupitre');
+  } finally {
+    survey.dispose();
+  }
+});
+
+test('parité Creator : le quiz importé garde sa minuterie et le moteur calcule le score', () => {
+  const json = example('parite-creator-quiz');
+  const schema = toSurveySchema(parseSurveyDocument(json));
+  assert.deepEqual(schema, JSON.parse(json));
+
+  const survey = new Model(schema);
+  try {
+    assert.equal(survey.firstPageIsStartPage, true);
+    assert.equal(survey.showTimer, true);
+    assert.equal(survey.timeLimit, 90);
+    assert.equal(survey.timeLimitPerPage, 30);
+    survey.setValue('jauge', 10);
+    survey.setValue('liberation', 'lendemain');
+    assert.equal(survey.getQuizQuestionCount(), 2);
+    assert.equal(survey.getCorrectAnswerCount(), 1);
+    survey.setValue('liberation', 'fin');
+    assert.equal(survey.getCorrectAnswerCount(), 2);
+  } finally {
+    survey.dispose();
+  }
 });
 
 test('reports malformed JSON, invalid structures and duplicate names across pages and panels', () => {
