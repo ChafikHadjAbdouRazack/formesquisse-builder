@@ -112,7 +112,7 @@ interface BaseQuestion extends SurveyElement {
   visibleIf?: string;
 }
 
-type ChoiceValue = string | number | boolean;
+export type ChoiceValue = string | number | boolean;
 export type Choice = ChoiceValue | (SurveyObject & { value: ChoiceValue });
 
 interface StaticChoiceQuestion extends BaseQuestion {
@@ -329,10 +329,6 @@ export function isEditableChoiceList(choices: unknown): choices is Choice[] | un
   return values.every(isChoiceValue) && new Set(values.map(String)).size === values.length;
 }
 
-function hasStaticChoices(element: SurveyElement) {
-  return !element.choicesByUrl && !element.choicesFromQuestion && isEditableChoiceList(element.choices);
-}
-
 function hasEditableTextItems(items: unknown) {
   if (items === undefined) return true;
   if (!Array.isArray(items) || !items.every((item: unknown): item is TextItem => (
@@ -370,15 +366,15 @@ export function isEditableQuestion(element: SurveyElement): element is Question 
     case 'radiogroup':
     case 'checkbox':
     case 'dropdown':
-      return hasStaticChoices(element);
+      return isEditableChoiceList(element.choices);
     case 'ranking':
       return isOptionalBoolean(element.selectToRankEnabled)
         && [undefined, 'horizontal', 'vertical'].includes(element.selectToRankAreasLayout as string)
-        && hasStaticChoices(element);
+        && isEditableChoiceList(element.choices);
     case 'imagepicker':
       return isOptionalBoolean(element.multiSelect) && isOptionalBoolean(element.showLabel)
         && [undefined, 'contain', 'cover', 'fill', 'none'].includes(element.imageFit as string)
-        && hasStaticChoices(element);
+        && isEditableChoiceList(element.choices);
     case 'rating':
       return element.rateType === undefined || typeof element.rateType === 'string' && Object.hasOwn(ratingFormats, element.rateType);
     case 'multipletext':
@@ -411,7 +407,12 @@ export function getPreservedQuestionProperties(question: Question) {
   if (question.startWithNewLine === undefined || typeof question.startWithNewLine === 'boolean') editable.push('startWithNewLine');
   if (isEditableText(question.title)) editable.push('title');
   if (isEditableText(question.description)) editable.push('description');
-  if (isChoiceQuestion(question)) editable.push('choices');
+  if (isChoiceQuestion(question)) {
+    editable.push('choices', 'choicesOrder', 'choicesFromQuestion', 'choicesFromQuestionMode', 'choicesByUrl',
+      'choicesVisibleIf', 'choicesEnableIf', 'showOtherItem', 'otherText', 'showNoneItem', 'noneText',
+      'showRefuseItem', 'refuseText', 'showDontKnowItem', 'dontKnowText');
+    if (question.type === 'checkbox') editable.push('showSelectAllItem', 'selectAllText');
+  }
   if (question.type === 'ranking') editable.push('selectToRankEnabled', 'selectToRankAreasLayout');
   if (question.type === 'imagepicker') editable.push('multiSelect', 'showLabel', 'imageFit');
   if (question.type === 'rating') {

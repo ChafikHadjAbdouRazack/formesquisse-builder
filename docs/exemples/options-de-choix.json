@@ -1,0 +1,25 @@
+{
+  "title": "Équiper une salle",
+  "locale": "fr",
+  "elements": [
+    { "type": "text", "name": "places", "title": "Nombre de places", "inputType": "number", "defaultValue": 1 },
+    {
+      "type": "checkbox",
+      "name": "equipements",
+      "title": "Équipements souhaités",
+      "choices": [
+        { "value": "micro", "text": "Microphone" },
+        { "value": "adaptateur", "text": "Adaptateur" },
+        { "value": "projecteur", "text": "Projecteur" }
+      ]
+    },
+    { "type": "radiogroup", "name": "priorite", "title": "Équipement prioritaire" },
+    { "type": "radiogroup", "name": "salle", "title": "Salle" },
+    {
+      "type": "text",
+      "name": "usage_micro",
+      "title": "Usage du microphone",
+      "visibleIf": "{equipements} contains 'micro'"
+    }
+  ]
+}

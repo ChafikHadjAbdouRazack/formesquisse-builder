@@ -2,6 +2,7 @@ import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } fro
 import type { DragEndEvent } from '@dnd-kit/core';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
+import { ChoiceSettings } from './choice-settings.js';
 import { ConditionSettings } from './condition-settings.js';
 import type { ConditionSource } from './condition-settings.js';
 import { createDraftHistory, recordDraftChange, restoreDraft } from './draft-history.js';
@@ -24,7 +25,7 @@ import {
   createChoice, createQuestion, createTextItem, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion,
   isEditableQuestion, isEditableText, isMatrixQuestion, questionTypes,
 } from './question-types.js';
-import type { Choice, MatrixQuestion, Question, QuestionType, SurveyElement, SurveyObject, TextItem } from './question-types.js';
+import type { Choice, ChoiceQuestion, ChoiceValue, MatrixQuestion, Question, QuestionType, SurveyElement, SurveyObject, TextItem } from './question-types.js';
 import {
   SurveyImportError, createElementEntry, describeSurveyDocument, emptyDraft, getElementNames, getPageTitle,
   isDynamicPanel, isPanel, parseSurveyDocument, splitSurveyDocument, surveyThemeKey, toSurveySchema,
@@ -644,7 +645,9 @@ function DraftEditor({
 
   function addChoice() {
     if (!selected || !editableQuestion || !isChoiceQuestion(editableQuestion)) return;
-    const { nextOptionNumber } = selected.entry;
+    let { nextOptionNumber } = selected.entry;
+    const values = new Set(editableQuestion.choices?.map((choice) => String(getChoiceValue(choice))));
+    while (values.has(`option_${nextOptionNumber}`)) nextOptionNumber += 1;
     const choices = [...(editableQuestion.choices ?? []), createChoice(nextOptionNumber)];
     updateElement({ ...editableQuestion, choices }, false, nextOptionNumber + 1);
   }
@@ -676,6 +679,50 @@ function DraftEditor({
     }
 
     confirm();
+  }
+
+  function changeChoiceValue(choice: Choice, value: ChoiceValue, finish: (confirmed: boolean) => void) {
+    if (!editableQuestion || !isChoiceQuestion(editableQuestion)) return;
+    const definition = editableQuestion;
+    const oldValue = getChoiceValue(choice);
+    const replaceValue = (answer: unknown) => answer === oldValue ? value : answer;
+    const updated: ChoiceQuestion = {
+      ...definition,
+      choices: definition.choices?.map((item) => item === choice
+        ? typeof item === 'object' ? { ...item, value } : { value, text: String(oldValue) }
+        : item),
+    };
+    for (const key of ['defaultValue', 'correctAnswer'] as const) {
+      const previous = definition[key];
+      if (previous !== undefined) updated[key] = Array.isArray(previous) ? previous.map(replaceValue) : replaceValue(previous);
+    }
+
+    const { affected, preserved } = getAffectedRules([definition], { choiceValue: String(oldValue) });
+    const rules: RuleChange[] = [];
+    for (const { target, property, editable } of affected) {
+      const expression = createRuleExpression(editable, {
+        from: definition, to: updated, choice: { from: String(oldValue), to: String(value) },
+      });
+      if (expression) rules.push({ target, property, expression });
+      else preserved.push(ruleTargets.find(({ definition }) => definition === target)?.title ?? questionConditionLabels[property]);
+    }
+    const confirm = () => {
+      setPages(applySurveyChanges(pages, rules, new Map([[definition, updated]])));
+      finish(true);
+    };
+    if (!affected.length && !preserved.length) {
+      confirm();
+      return;
+    }
+    setPendingChange({
+      title: `Modifier la valeur de l’option « ${getChoiceText(choice)} » ?`,
+      description: `La valeur de réponse deviendra « ${value} ».`,
+      label: 'Modifier la valeur',
+      affected,
+      preserved,
+      cancel: () => finish(false),
+      confirm,
+    });
   }
 
   function removeChoice(choice: Choice, restoreFocus: () => void) {
@@ -806,6 +853,32 @@ function DraftEditor({
     }
   }
 
+  function getChoiceSources(target: ElementLocation) {
+    const template = target.parent.templates.at(-1);
+    const inScope = new Map<string, ElementLocation>();
+    for (const location of elements) {
+      const scope = location.parent.templates.at(-1);
+      const name = location.entry.definition.name;
+      if (name && (!scope || scope === template) && (!inScope.has(name) || scope === template)) {
+        inScope.set(name, location);
+      }
+    }
+    return [...inScope].flatMap(([name, location]) => {
+      const { definition } = location.entry;
+      if (!isEditableQuestion(definition) || !isChoiceQuestion(definition)) return [];
+      if (location.parent.templates.at(-1) !== template && typeof definition.choicesFromQuestion === 'string') return [];
+      const seen = new Set([target]);
+      let source: ElementLocation | undefined = location;
+      while (source) {
+        if (seen.has(source)) return [];
+        seen.add(source);
+        const next: unknown = source.entry.definition.choicesFromQuestion;
+        source = typeof next === 'string' ? inScope.get(next) : undefined;
+      }
+      return [{ name, title: getQuestionTitle(definition) }];
+    });
+  }
+
   function getConditionSources(target?: SurveyObject, template?: PanelEntry, includeGlobal = false): ConditionSource[] {
     return elements.flatMap(({ entry: { definition }, parent }) => {
       const sourceTemplate = parent.templates.at(-1);
@@ -818,8 +891,9 @@ function DraftEditor({
         unavailable = 'nom technique incompatible';
       } else if (definition.valueName && definition.valueName !== definition.name) {
         unavailable = 'nom de réponse distinct';
-      } else if (isChoiceQuestion(definition) && !definition.choices?.length) {
-        unavailable = 'aucune option';
+      } else if (isChoiceQuestion(definition)) {
+        if (definition.choicesFromQuestion || definition.choicesByUrl) unavailable = 'options dynamiques';
+        else if (!definition.choices?.length) unavailable = 'aucune option';
       }
       const localToPanel = Boolean(sourceTemplate);
       const value = (includeGlobal && localToPanel ? 'panel.' : '') + definition.name;
@@ -1059,8 +1133,10 @@ function DraftEditor({
                   )}
                   onChange={updateElement}
                   onRename={renameQuestion}
-                  onAddChoice={addChoice}
-                  onRemoveChoice={removeChoice}
+                  choiceSettings={isChoiceQuestion(editableQuestion) && (
+                    <ChoiceSettings question={editableQuestion} sources={getChoiceSources(selected)} references={selectedReferences}
+                      onChange={updateElement} onAddChoice={addChoice} onRemoveChoice={removeChoice} onChangeValue={changeChoiceValue} />
+                  )}
                   onAddTextItem={addTextItem}
                   onRemoveTextItem={removeTextItem}
                 >
@@ -1246,7 +1322,7 @@ function DraftEditor({
                     ? 'Les références en lecture seule signalées ci-dessous empêchent cette modification.'
                     : pendingChange.destructive
                       ? 'Les conditions suivantes seront retirées.'
-                      : 'Le nouveau nom technique sera reporté dans les règles suivantes.'}
+                      : 'Les règles suivantes seront mises à jour.'}
                   </p>
                   <ul>
                     {pendingChange.affected.map(({ target, property }) => {
