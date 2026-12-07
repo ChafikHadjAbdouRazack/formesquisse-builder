@@ -4,6 +4,24 @@ import type { Choice, ChoiceQuestion, CommentQuestion, RangeQuestion } from './q
 
 const formatDate = new Intl.DateTimeFormat('fr', { dateStyle: 'long', timeZone: 'UTC' });
 
+export function SelectSetting({ label, value, options, onChange }: {
+  label: string;
+  value: unknown;
+  options: Record<string, string>;
+  onChange: (value: string) => void;
+}) {
+  const normalized = typeof value === 'string' ? Object.keys(options).find((key) => key.toLowerCase() === value.toLowerCase()) : undefined;
+  return (
+    <label>
+      {label}
+      <select value={normalized ?? ''} onChange={(event) => onChange(event.target.value)}>
+        {!normalized && <option value="" disabled>Valeur importée dans le JSON</option>}
+        {Object.entries(options).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+      </select>
+    </label>
+  );
+}
+
 export function ChoiceSettings({ question, onChange, onAddChoice, onRemoveChoice }: {
   question: ChoiceQuestion;
   onChange: (question: ChoiceQuestion) => void;
@@ -104,11 +122,12 @@ export function CommentSettings({ question, onChange }: {
   );
 }
 
-export function IntegerSetting({ label, value, placeholder, min = 1, onChange }: {
+export function IntegerSetting({ label, value, placeholder, min = 1, max, onChange }: {
   label: string;
   value?: number;
   placeholder: string;
   min?: number;
+  max?: number;
   onChange: (value?: number) => void;
 }) {
   const errorId = useId();
@@ -121,6 +140,7 @@ export function IntegerSetting({ label, value, placeholder, min = 1, onChange }:
         <input
           type="number"
           min={min}
+          max={max}
           defaultValue={value}
           placeholder={placeholder}
           aria-invalid={invalid || undefined}
@@ -132,7 +152,9 @@ export function IntegerSetting({ label, value, placeholder, min = 1, onChange }:
           }}
         />
       </label>
-      {invalid && <p className="fq-field-error" id={errorId} role="status">Saisissez un entier supérieur ou égal à {min}.</p>}
+      {invalid && <p className="fq-field-error" id={errorId} role="status">
+        {max === undefined ? `Saisissez un entier supérieur ou égal à ${min}.` : `Saisissez un entier entre ${min} et ${max}.`}
+      </p>}
     </div>
   );
 }

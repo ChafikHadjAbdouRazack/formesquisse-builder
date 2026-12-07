@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { settings } from 'survey-core';
 import type { FormesquisseEditorProperty } from './editor-configuration.js';
+import { elementLayoutProperties } from './layout-settings.js';
 import { PreservedProperties } from './question-fields.js';
 import { getSurveyText, isEditableText, isSurveyObject } from './question-types.js';
 import type { SurveyElement } from './question-types.js';
@@ -30,6 +31,7 @@ export function PanelProperties({ panel, references, showProperty, onChange }: {
   if (isEditableText(definition.title)) editable.push('title');
   if (isEditableText(definition.description)) editable.push('description');
   if (definition.startWithNewLine === undefined || typeof definition.startWithNewLine === 'boolean') editable.push('startWithNewLine');
+  if (showProperty('layout')) editable.push(...elementLayoutProperties(definition));
   if (editableCounts) editable.push(...panelCountFields.map(({ key }) => key));
 
   return (

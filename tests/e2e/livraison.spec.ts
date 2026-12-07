@@ -26,6 +26,132 @@ async function confirmImport(page: Page, path: string) {
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
 }
 
+test('met en page les champs d’un panneau et conserve la grille après réimport', async ({ page }, testInfo) => {
+  const fixture = 'docs/exemples/mise-en-page-panneaux.json';
+  const source = JSON.parse(await readFile(fixture, 'utf8'));
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  const layout = properties.getByRole('group', { name: 'Mise en page', exact: true });
+  const contact = page.getByRole('button', { name: 'Nom du contact, obligatoire' });
+  const reference = page.getByRole('button', { name: 'Référence du dossier', exact: true });
+  const address = page.getByRole('button', { name: 'Adresse, panneau' });
+  const previewButton = page.getByRole('button', { name: 'Aperçu', exact: true });
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const history = page.getByRole('group', { name: 'Historique' });
+
+  async function dimension(label: string, value: string) {
+    const input = layout.getByLabel(label, { exact: true });
+    await input.fill(value);
+    await input.press('Enter');
+    await expect(input).toBeFocused();
+  }
+
+  async function checkContactLayout(selectedCard: Locator, capture = false) {
+    await previewButton.click();
+    const first = preview.getByRole('textbox', { name: 'Référence du dossier' });
+    const second = preview.getByRole('textbox', { name: /Nom du contact/ });
+    const firstBox = (await first.boundingBox())!;
+    const secondBox = (await second.boundingBox())!;
+    expect(firstBox.x).toBeLessThan(secondBox.x);
+    expect(Math.abs(firstBox.y - secondBox.y)).toBeLessThan(2);
+    expect(secondBox.width).toBeGreaterThan(firstBox.width);
+    await expect(preview.getByRole('textbox', { name: 'Indications d’accès' })).toBeHidden();
+    if (capture) await preview.screenshot({ path: testInfo.outputPath('mise-en-page-bureau.png') });
+    await preview.getByRole('button', { name: 'Mobile' }).press('Enter');
+    await expect.poll(async () => (await second.boundingBox())!.y - (await first.boundingBox())!.y).toBeGreaterThan(30);
+    const screen = preview.locator('.fq-preview-form');
+    await expect.poll(() => screen.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    if (capture) await preview.screenshot({ path: testInfo.outputPath('mise-en-page-mobile.png') });
+    await first.fill('LIV-051');
+    await first.press('Tab');
+    await expect(preview.getByRole('textbox', { name: 'Indications d’accès' })).toBeVisible();
+    await preview.getByRole('button', { name: 'Réponses de test' }).click();
+    await expect(preview.locator('pre')).toContainText('"dossier": "LIV-051"');
+    await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+    await expect(selectedCard).toBeFocused();
+  }
+
+  await page.goto(demo);
+  await confirmImport(page, fixture);
+  await contact.click();
+  await dimension('Largeur', '60%');
+  await dimension('Largeur minimale', '180px');
+  await dimension('Largeur maximale', '80%');
+  await dimension('Largeur', 'invalide');
+  await expect(layout.getByLabel('Largeur', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+  await dimension('Largeur', '60%');
+  await reference.click();
+  await dimension('Largeur', '40%');
+  await dimension('Largeur minimale', '160px');
+  await properties.getByRole('combobox', { name: 'Disposition', exact: true }).selectOption('same');
+  const moveUp = properties.getByRole('button', { name: 'Monter' });
+  await moveUp.press('Enter');
+  await expect(moveUp).toBeFocused();
+  await expect(reference).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('status').filter({ hasText: 'position 1 sur 4' })).toBeVisible();
+  await history.getByRole('button', { name: 'Annuler' }).press('Enter');
+  await expect(moveUp).toHaveAttribute('aria-disabled', 'false');
+  await history.getByRole('button', { name: 'Rétablir' }).press('Enter');
+  await expect(moveUp).toHaveAttribute('aria-disabled', 'true');
+  await contact.click();
+  await properties.getByRole('combobox', { name: 'Disposition', exact: true }).selectOption('same');
+  const slots = page.getByRole('button', { name: 'Créneaux possibles', exact: true });
+  await slots.click();
+  await layout.getByLabel('Colonnes des options').selectOption('2');
+  await checkContactLayout(slots, true);
+
+  await page.getByRole('tab', { name: 'Réglages' }).click();
+  await page.getByLabel('Disposition du formulaire').selectOption('grid');
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await address.click();
+  await layout.getByLabel('Position des titres des questions').selectOption('left');
+  await dimension('Largeur des titres alignés à gauche', '80px');
+  await dimension('Largeur des titres de la colonne 1', '96px');
+  const col1 = layout.getByLabel('Largeur de la colonne 1 (%)', { exact: true });
+  const col2 = layout.getByLabel('Largeur de la colonne 2 (%)', { exact: true });
+  const applyWidths = layout.getByRole('button', { name: 'Appliquer les largeurs de colonnes' });
+  await col1.fill('65');
+  await col2.fill('50');
+  await expect(applyWidths).toBeDisabled();
+  await expect(layout.getByText('La somme des largeurs ne peut pas dépasser 100%.')).toBeVisible();
+  await col2.fill('35');
+  await applyWidths.press('Enter');
+  await page.getByRole('button', { name: 'Indications d’accès', exact: true }).click();
+  await layout.getByLabel('Colonnes occupées').fill('2');
+  await layout.getByRole('combobox', { name: 'Position du titre', exact: true }).selectOption('bottom');
+  await address.click();
+  await layout.screenshot({ path: testInfo.outputPath('mise-en-page-proprietes.png') });
+
+  const { definition, path } = await exportForm(page, testInfo);
+  const [originalPanel] = source.pages[0].elements;
+  const [originalName, originalReference, originalAddress, originalChoices] = originalPanel.elements;
+  expect(definition).toEqual({ ...source, gridLayoutEnabled: true, pages: [{ ...source.pages[0], elements: [{
+    ...originalPanel,
+    elements: [
+      { ...originalReference, startWithNewLine: false, width: '40%', minWidth: '160px' },
+      { ...originalName, startWithNewLine: false, width: '60%', minWidth: '180px', maxWidth: '80%' },
+      { ...originalAddress, questionTitleLocation: 'left', questionTitleWidth: '80px', gridLayoutColumns: [
+        { ...originalAddress.gridLayoutColumns[0], width: 65, questionTitleWidth: '96px' }, { width: 35 },
+      ], elements: [originalAddress.elements[0], originalAddress.elements[1], { ...originalAddress.elements[2], colSpan: 2, titleLocation: 'bottom' }] },
+      { ...originalChoices, colCount: 2 },
+    ],
+  }] }] });
+
+  await confirmImport(page, path);
+  await page.getByRole('button', { name: 'Modifier la page' }).click();
+  await expect(layout.getByLabel('Position des titres des questions')).toHaveValue('default');
+  await expect(layout.getByRole('group', { name: 'Colonnes de la grille' })).toBeVisible();
+  await address.click();
+  await expect(col1).toHaveValue('65');
+  await expect(col2).toHaveValue('35');
+  await expect(layout.getByLabel('Position des titres des questions')).toHaveValue('left');
+  await checkContactLayout(address);
+  await previewButton.click();
+  await expect(preview.locator('[data-key]:has(> [data-name="rue"])')).toHaveCSS('flex-basis', '65%');
+  await expect(preview.locator('[data-key]:has(> [data-name="ville"])')).toHaveCSS('flex-basis', '35%');
+  await expect(preview.getByRole('textbox', { name: 'Rue', exact: true })).toBeVisible();
+  await expect(preview.getByRole('textbox', { name: 'Ville', exact: true })).toBeVisible();
+});
+
 test('règle le formulaire et vérifie la fin puis la redirection dans le rendu répondant', async ({ page }, testInfo) => {
   const fixture = 'docs/exemples/reglages-formulaire.json';
   const source = JSON.parse(await readFile(fixture, 'utf8'));
@@ -146,6 +272,7 @@ test('personnalise l’éditeur installé et retrouve les modèles après réimp
   await expect(page.getByLabel('Texte d’aide', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('checkbox', { name: 'Réponse obligatoire' })).toBeChecked();
   await title.fill('Contact principal');
+  await expect(page.getByRole('group', { name: 'Mise en page', exact: true })).toHaveCount(0);
   await options.getByLabel('Option 1', { exact: true }).fill('Adresse électronique');
   await contactTemplate.click();
   await expect(options.getByLabel('Option 1', { exact: true })).toHaveValue('Courriel');

@@ -14,7 +14,7 @@ export type FormesquisseEditorTab = (typeof editorTabs)[number]['name'];
 
 export type FormesquisseEditorProperty =
   | 'title' | 'description' | 'name' | 'isRequired' | 'typeSettings' | 'startWithNewLine'
-  | 'validators' | 'visibleIf' | 'enableIf' | 'requiredIf' | 'pageSettings';
+  | 'validators' | 'visibleIf' | 'enableIf' | 'requiredIf' | 'pageSettings' | 'layout';
 
 export interface FormesquisseFieldTemplate {
   id: string;
