@@ -26,6 +26,67 @@ async function confirmImport(page: Page, path: string) {
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
 }
 
+test('organise la palette hôte et conserve ses types SurveyJS après réimport', async ({ page }, testInfo) => {
+  await page.goto('exemple-react/');
+  const palette = page.getByRole('complementary', { name: 'Types de questions' });
+  const preset = page.getByRole('checkbox', { name: 'Utiliser la palette personnalisée' });
+  const specialized = palette.getByRole('button', { name: 'Courriel professionnel', exact: true });
+  const composite = palette.getByRole('button', { name: 'Coordonnées complètes', exact: true });
+
+  await expect(specialized).toHaveCount(0);
+  await preset.check();
+  await expect(palette.getByRole('heading', { level: 3 })).toHaveText(['Contact', 'Champs courants']);
+  await expect(palette.getByRole('button', { name: /Confirmation Oui\/Non|Réponse courte/ }))
+    .toHaveText([/Confirmation Oui\/Non/, /Réponse courte/]);
+  await expect(palette.getByRole('button', { name: /Curseur/ })).toBeVisible();
+  const description = palette.getByText('Une réponse libre sur une ligne', { exact: true });
+  await expect(description).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Palette compacte' }).check();
+  await expect(description).toBeHidden();
+
+  await expect(composite).toBeHidden();
+  await palette.getByText('Modèles de contact', { exact: true }).press('Enter');
+  await expect(composite).toBeVisible();
+  await specialized.press('Enter');
+  await composite.press('Enter');
+  const history = page.getByRole('group', { name: 'Historique' });
+  await history.getByRole('button', { name: 'Annuler' }).press('Enter');
+  await expect(page.getByRole('button', { name: /Vos coordonnées/ })).toHaveCount(0);
+  await history.getByRole('button', { name: 'Rétablir' }).press('Enter');
+
+  const { path, definition } = await exportForm(page, testInfo);
+  const fixture = JSON.parse(await readFile('docs/exemples/palette-personnalisee.json', 'utf8'));
+  expect(definition.pages[0].elements).toEqual(fixture.pages[0].elements.map(({ name, ...element }) => ({
+    ...element, name: expect.stringMatching(/^question_\d+$/),
+  })));
+  expect(new Set(definition.pages[0].elements.map(({ name }) => name)).size).toBe(2);
+  expect(definition).not.toHaveProperty('palette');
+  await page.screenshot({ path: testInfo.outputPath('pr-48-palette-personnalisee.png') });
+
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  async function verifyFields(container: Locator) {
+    const email = container.getByPlaceholder('prenom@exemple.bj');
+    await expect(email).toHaveAttribute('type', 'email');
+    await email.fill('lea@exemple.bj');
+    await container.getByRole('textbox', { name: /Nom du contact/ }).fill('Léa');
+    await container.getByRole('textbox', { name: /Téléphone du contact/ }).fill('0123456789');
+  }
+
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  await verifyFields(preview);
+  await preview.screenshot({ path: testInfo.outputPath('pr-48-types-personnalises-apercu.png') });
+  await page.keyboard.press('Escape');
+  await confirmImport(page, path);
+  expect((await exportForm(page, testInfo)).definition).toEqual(definition);
+
+  await page.getByRole('checkbox', { name: 'Lecture seule' }).check();
+  await expect(composite).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Limiter l’éditeur' }).check();
+  await expect(palette.getByRole('heading', { name: 'Contact', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tester le stockage des pièces en mode public' }).click();
+  await verifyFields(page.locator('main'));
+});
+
 test('ajoute et règle les sept types natifs puis rejoue le formulaire réimporté', async ({ page }, testInfo) => {
   page.setDefaultTimeout(5000);
   const palette = page.getByRole('complementary', { name: 'Types de questions' });

@@ -25,6 +25,28 @@ export interface FormesquisseFieldTemplate {
   definition: SurveyElement;
 }
 
+export type FormesquissePaletteItem = (
+  | { type: string; template?: never }
+  | { template: string; type?: never }
+) & { label?: string };
+
+export interface FormesquissePaletteGroup {
+  id: string;
+  label: string;
+  items: readonly FormesquissePaletteItem[];
+}
+
+export interface FormesquissePaletteCategory {
+  id: string;
+  label: string;
+  items: readonly (FormesquissePaletteItem | FormesquissePaletteGroup)[];
+}
+
+export interface FormesquissePaletteConfiguration {
+  compact?: boolean;
+  categories?: readonly FormesquissePaletteCategory[];
+}
+
 export interface FormesquisseEditorAppearance {
   accentColor?: string;
   accentTextColor?: string;
@@ -68,6 +90,7 @@ export interface FormesquisseEditorConfiguration {
   jsonEditor?: ComponentType<FormesquisseJsonEditorProps>;
   tabs?: readonly FormesquisseEditorTab[];
   paletteTypes?: readonly string[];
+  palette?: FormesquissePaletteConfiguration;
   designerProperties?: readonly FormesquisseEditorProperty[];
   fieldTemplates?: readonly FormesquisseFieldTemplate[];
   readOnly?: boolean;
