@@ -32,7 +32,7 @@ import {
   isDynamicPanel, isPanel, parseSurveyDocument, splitSurveyDocument, surveyThemeKey, toSurveySchema,
 } from './survey-document.js';
 import type { Container, ElementEntry, Page, PanelEntry, SurveyDraft } from './survey-document.js';
-import { canInsertReference, getCalculationScope, inspectSurveyCalculations } from './survey-calculations.js';
+import { getCalculationScope, inspectSurveyCalculations } from './survey-calculations.js';
 import { SurveyCalculationsEditor } from './survey-calculations-editor.js';
 import { SurveyCompatibility } from './survey-compatibility.js';
 import { getAffectedPreservedExpressions, getCalculationUsages, inspectPreservedExpressions, inspectSurveyConditions } from './survey-expressions.js';
@@ -49,7 +49,7 @@ import { getOpeningLocale, getSurveyLocales, getTranslationGroups, localeLabel }
 import { SurveyTranslationsEditor } from './survey-translations-editor.js';
 import { canMoveInto, getContainerId, getContainerPath, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
-import { getAffectedTriggers, getTriggerQuestions, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from './survey-triggers.js';
+import { getAffectedTriggers, getTriggerAnswers, getTriggerQuestions, getTriggerVariableNames, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from './survey-triggers.js';
 import type { SurveyTrigger } from './survey-triggers.js';
 import { SurveyTriggersEditor } from './survey-triggers-editor.js';
 import { ValidationSettings } from './validation-settings.js';
@@ -226,7 +226,9 @@ function DraftEditor({
   const { conditions, targets: ruleTargets, globalScope, scopesByTemplate } = useMemo(() => inspectSurveyConditions(draft, elements), [draft, elements]);
   const triggerList = draft.properties.triggers;
   const triggerQuestions = useMemo(() => getTriggerQuestions(ruleTargets), [ruleTargets]);
-  const triggers = useMemo(() => inspectSurveyTriggers(triggerList, triggerQuestions, globalScope), [triggerList, triggerQuestions, globalScope]);
+  const triggerAnswers = useMemo(() => getTriggerAnswers(triggerQuestions, elements), [triggerQuestions, elements]);
+  const triggers = useMemo(() => inspectSurveyTriggers(triggerList, triggerQuestions, globalScope, triggerAnswers),
+    [triggerList, triggerQuestions, globalScope, triggerAnswers]);
   const calculationList = draft.properties.calculatedValues;
   const calculationScope = useMemo(() => getCalculationScope(triggerQuestions, triggerList), [triggerQuestions, triggerList]);
   const calculations = useMemo(() => inspectSurveyCalculations(calculationList, calculationScope), [calculationList, calculationScope]);
@@ -933,12 +935,12 @@ function DraftEditor({
     });
   }
 
-  function getRuleSources({ definition, template }: (typeof ruleTargets)[number]): ConditionSource[] {
+  function getRuleSources({ definition, template }: { definition?: SurveyObject; template?: PanelEntry }): ConditionSource[] {
     const sources = getConditionSources(definition, template, true);
     const scope = scopesByTemplate.get(template);
     if (!scope) return sources;
     for (const reference of scope.comparisons.values()) {
-      if (reference.owner === definition) continue;
+      if (definition && reference.owner === definition) continue;
       const dependencies = [...(reference.dependencies ?? [])];
       if (reference.owner) dependencies.push(reference.owner);
       const createsCycle = dependencies.some((dependency) => getConditionQuestions(dependency, conditions).some((source) => source === definition));
@@ -953,15 +955,17 @@ function DraftEditor({
   function getReferences(template?: PanelEntry): SurveyReferenceOptions {
     const answers = new Map<string, { name: string; title: string }>();
     function addAnswer(name: string, title: string) {
-      if (canInsertReference(name) && !answers.has(name.toLowerCase())) answers.set(name.toLowerCase(), { name, title });
+      if (!answers.has(name.toLowerCase())) answers.set(name.toLowerCase(), { name, title });
     }
-    for (const { valueName, title, definition } of triggerQuestions) {
-      if (!isDisplayElement(definition)) addAnswer(valueName, title);
-    }
+    for (const { name, title, path } of triggerAnswers) addAnswer(name, [title, path].filter(Boolean).join(' · '));
+    for (const name of getTriggerVariableNames(triggerList)) addAnswer(name, 'Variable du formulaire');
     if (template) {
       addAnswer('panelIndex', 'Index de l’occurrence (à partir de 0)');
       for (const { valueName, title, definition } of getTriggerQuestions(ruleTargets, template)) {
-        if (!isDisplayElement(definition)) addAnswer('panel.' + valueName, title);
+        if (!isDisplayElement(definition) && canReferenceName(valueName)) addAnswer('panel.' + valueName, title);
+      }
+      for (const reference of scopesByTemplate.get(template)?.comparisons.values() ?? []) {
+        if (reference.prefix) addAnswer(getComparisonName(reference), `${reference.title} · ${reference.context}`);
       }
     }
     return {
@@ -1336,7 +1340,8 @@ function DraftEditor({
         <fieldset className="fq-editor-controls" disabled={readOnly} hidden={ruleView !== 'triggers'}>
           <SurveyTriggersEditor
             triggers={triggers} invalidList={triggerList !== undefined && !Array.isArray(triggerList)}
-            questions={triggerQuestions} sources={getConditionSources()} scope={globalScope} version={fieldsVersion}
+            questions={triggerQuestions} answers={triggerAnswers} sources={getRuleSources({})} scope={globalScope}
+            references={globalReferences} version={fieldsVersion}
             onChange={(index, definition) => changeRuleList('triggers', index, definition)} onOpenJson={openJsonTab}
           />
         </fieldset>

@@ -9,7 +9,7 @@ import { canEditRatingScale, createQuestion, getPreservedQuestionProperties, isE
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from '../dist/survey-expressions.js';
 import { getElementRows, getSurveyLayout, moveSurveyElement } from '../dist/survey-layout.js';
-import { getAffectedTriggers, getTriggerQuestions, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from '../dist/survey-triggers.js';
+import { getAffectedTriggers, getTriggerAnswers, getTriggerQuestions, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from '../dist/survey-triggers.js';
 import { createPreviewSurveyModel, createSurveyModel } from '../dist/survey-view.js';
 
 function example(name) {
@@ -576,4 +576,47 @@ test('distinguishes question names from answer names when inspecting and renamin
     'Formulaire (triggers[5].expression)',
   ]);
   assert.deepEqual(toSurveySchema(draft), definition);
+});
+
+test('resolves nested trigger paths, runs both branches and reports a deleted subfield', () => {
+  const definition = JSON.parse(example('declencheurs-expressions'));
+  definition.elements[1].panelCount = 2;
+  definition.triggers = [{
+    type: 'runexpression',
+    expression: '{places} >= 3 and {participants[1].invites} > 0',
+    runExpression: '{participants[1].invites} * 5',
+    setToName: 'participants[1].reduction',
+    metadata: { id: 40 },
+  }];
+  definition.calculatedValues = [{ name: 'total', expression: '({places} + {participants[1].invites}) * 10' }];
+
+  function inspect() {
+    const draft = parseSurveyDocument(JSON.stringify(definition));
+    const { elements } = getSurveyLayout(draft.pages);
+    const { targets, globalScope } = inspectSurveyConditions(draft, elements);
+    const questions = getTriggerQuestions(targets);
+    const answers = getTriggerAnswers(questions, elements);
+    return { draft, answers, triggers: inspectSurveyTriggers(draft.properties.triggers, questions, globalScope, answers) };
+  }
+
+  const { draft, answers, triggers } = inspect();
+  const [trigger] = triggers;
+  assert.equal(trigger.editable, true);
+  assert.equal(trigger.condition.editable, undefined);
+  assert.equal(trigger.destination.problem, undefined);
+  assert.equal(trigger.destination.answer, answers.find(({ name }) => name === 'participants[0].reduction'));
+  assert.deepEqual(getAffectedTriggers(triggers, [trigger.destination.answer.owners.at(-1)]), [trigger]);
+  assert.deepEqual(toSurveySchema(draft), definition);
+  const survey = new Model(toSurveySchema(draft));
+  survey.setTriggerValue('participants[1].invites', 2, false);
+  survey.setValue('places', 1);
+  assert.equal(survey.getVariable('total'), 30);
+  assert.equal(survey.getValue('participants')[1].reduction, undefined);
+  survey.setValue('places', 3);
+  assert.equal(survey.getVariable('total'), 50);
+  assert.equal(survey.getValue('participants')[1].reduction, 10);
+  survey.dispose();
+
+  definition.elements[1].templateElements.pop();
+  assert.equal(inspect().triggers[0].destination.problem, 'Destination introuvable « participants[1].reduction ».');
 });

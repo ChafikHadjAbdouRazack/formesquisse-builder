@@ -5,20 +5,24 @@ import type { ConditionScope } from './question-conditions.js';
 import { isSurveyObject } from './question-types.js';
 import type { SurveyObject } from './question-types.js';
 import { RuleCriteria, useRuleCriteria } from './rule-criteria.js';
+import { SurveyReferenceField } from './survey-reference-field.js';
+import type { SurveyReferenceOptions } from './survey-reference-field.js';
 import { getTriggerType, triggerActions } from './survey-triggers.js';
-import type { SurveyTrigger, TriggerReference, TriggerType, getTriggerQuestions } from './survey-triggers.js';
+import type { SurveyTrigger, TriggerAnswer, TriggerReference, TriggerType, getTriggerQuestions } from './survey-triggers.js';
 
 interface TriggerOption {
   name: string;
   label: string;
 }
 
-export function SurveyTriggersEditor({ triggers, invalidList, questions, sources, scope, version, onChange, onOpenJson }: {
+export function SurveyTriggersEditor({ triggers, invalidList, questions, answers, sources, scope, references, version, onChange, onOpenJson }: {
   triggers: SurveyTrigger[];
   invalidList: boolean;
   questions: ReturnType<typeof getTriggerQuestions>;
+  answers: TriggerAnswer[];
   sources: ConditionSource[];
   scope: ConditionScope;
+  references: SurveyReferenceOptions;
   version: number;
   onChange: (index: number | undefined, definition?: SurveyObject) => void;
   onOpenJson?: () => void;
@@ -87,7 +91,8 @@ export function SurveyTriggersEditor({ triggers, invalidList, questions, sources
         {!invalidList && editing && (!selected || selected.editable) && (
           <TriggerForm
             key={JSON.stringify([selection, version, selected?.definition])}
-            trigger={selected} questions={questions} sources={sources} scope={scope} onSave={save} onRemove={remove}
+            trigger={selected} questions={questions} answers={answers} sources={sources} scope={scope} references={references}
+            onSave={save} onRemove={remove}
           />
         )}
       </section>
@@ -101,7 +106,7 @@ function TriggerReferenceSummary({ reference }: { reference?: TriggerReference }
   return (
     <p className="fq-rule-references">
       {reference.property === 'fromName' ? 'Source ' : 'Destination '}
-      {reference.property === 'fromName' && reference.question && `${reference.question.title} `}
+      {reference.property === 'fromName' && reference.answer && `${reference.answer.title} `}
       <code>{reference.name}</code>
     </p>
   );
@@ -141,9 +146,19 @@ function readValue({ value, format }: TriggerFields): unknown {
   }
 }
 
-function getTriggerDefinition(fields: TriggerFields, previous: SurveyObject | undefined, expression: string, value: unknown) {
+function getTriggerDefinition(fields: TriggerFields, trigger: SurveyTrigger | undefined, expression: string, value: unknown) {
+  const previous = isSurveyObject(trigger?.definition) ? trigger.definition : undefined;
   const sameType = getTriggerType(previous) === fields.type;
-  const definition: SurveyObject = { ...previous, type: sameType ? previous?.type : fields.type, expression };
+  const definition: SurveyObject = { ...previous, type: sameType ? previous?.type : fields.type };
+  if (!trigger?.legacyCondition || expression !== trigger.condition?.expression) {
+    if (expression || definition.expression === '') definition.expression = expression;
+    else delete definition.expression;
+    if (trigger?.legacyCondition) {
+      delete definition.name;
+      delete definition.operator;
+      delete definition.value;
+    }
+  }
   if (previous && !sameType) {
     for (const property of ['gotoName', 'setToName', 'fromName', 'setValue', 'runExpression', 'isVariable', 'copyDisplayValue']) {
       delete definition[property];
@@ -171,41 +186,61 @@ function getTriggerDefinition(fields: TriggerFields, previous: SurveyObject | un
   return definition;
 }
 
-function TriggerForm({ trigger, questions, sources, scope, onSave, onRemove }: {
+function TriggerForm({ trigger, questions, answers, sources, scope, references, onSave, onRemove }: {
   trigger?: SurveyTrigger;
   questions: ReturnType<typeof getTriggerQuestions>;
+  answers: TriggerAnswer[];
   sources: ConditionSource[];
   scope: ConditionScope;
+  references: SurveyReferenceOptions;
   onSave: (definition: SurveyObject) => void;
   onRemove: () => void;
 }) {
   const [fields, setFields] = useState(() => initialFields(trigger));
-  const { group, setGroup, expression } = useRuleCriteria(trigger?.condition?.editable, sources);
+  const initialExpression = typeof trigger?.condition?.expression === 'string' ? trigger.condition.expression : '';
+  const [useExpression, setUseExpression] = useState(Boolean(trigger && !trigger.condition?.editable));
+  const [conditionText, setConditionText] = useState(initialExpression);
+  const { group, setGroup, expression: guided } = useRuleCriteria(trigger?.condition?.editable, sources);
   const previous = isSurveyObject(trigger?.definition) ? trigger.definition : undefined;
   const saved = trigger?.condition?.editable && createRuleExpression(trigger.condition.editable);
   const destinationOptions = new Map<string, TriggerOption>();
   const sourceOptions = new Map<string, TriggerOption>();
 
-  for (const { definition, name, valueName, title, path } of questions) {
-    const key = fields.type === 'skip' ? name : valueName;
-    const label = `${title}${path ? ' · ' + path : ''} (${key})`;
-    const normalized = key.toLowerCase();
-    const option = { name: key, label };
-    const hasAnswer = definition.type !== 'html' && definition.type !== 'image';
-    if (hasAnswer && !sourceOptions.has(normalized)) sourceOptions.set(normalized, option);
-    if ((fields.type === 'skip' || hasAnswer && definition.type !== 'expression') && !destinationOptions.has(normalized)) {
-      destinationOptions.set(normalized, option);
+  function add(options: Map<string, TriggerOption>, name: string, title: string, path?: string) {
+    const key = name.toLowerCase();
+    if (!options.has(key)) options.set(key, { name, label: `${title}${path ? ' · ' + path : ''} (${name})` });
+  }
+
+  if (fields.type === 'skip') {
+    for (const { name, title, path } of questions) add(destinationOptions, name, title, path);
+  } else {
+    for (const { name, title, path, writable } of answers) {
+      if (writable) add(destinationOptions, name, title, path);
+      add(sourceOptions, name, title, path);
     }
   }
+  for (const { name, title } of references.answers) add(sourceOptions, name, title);
+  for (const name of references.calculations) add(sourceOptions, name, 'Valeur calculée');
+  for (const reference of [trigger?.destination, trigger?.source]) {
+    if (trigger?.type !== fields.type || !reference || reference.problem) continue;
+    const options = reference.property === 'fromName' ? sourceOptions : destinationOptions;
+    add(options, reference.name, reference.answer?.title ?? reference.question?.title ?? reference.name, reference.answer?.path);
+  }
+  const expressionScope = { ...scope, knownReferences: new Set([
+    ...scope.knownReferences, ...references.answers.map(({ name }) => name.toLowerCase()),
+  ]) };
+  const guidedExpression = guided === saved && guided !== undefined ? initialExpression : guided;
+  const expression = useExpression ? conditionText.trim() && conditionText : guidedExpression;
+  const condition = useExpression && expression ? inspectConditionExpression(expression, expressionScope) : undefined;
   const setValue = fields.type === 'setvalue' ? readValue(fields) : undefined;
   const run = fields.type === 'runexpression' && fields.runExpression.trim()
-    ? inspectConditionExpression(fields.runExpression, scope) : undefined;
+    ? inspectConditionExpression(fields.runExpression, expressionScope) : undefined;
   const validDestination = fields.type === 'complete' || (fields.type === 'runexpression' && !fields.destination)
     || destinationOptions.has(fields.destination.toLowerCase());
   const valid = validDestination && (fields.type !== 'copyvalue' || sourceOptions.has(fields.source.toLowerCase()))
     && (fields.type !== 'setvalue' || setValue !== undefined) && (fields.type !== 'runexpression' || (run && !run.invalidSyntax));
-  const definition = valid && expression && getTriggerDefinition(fields, previous,
-    expression === saved && typeof previous?.expression === 'string' ? previous.expression : expression, setValue);
+  const validCondition = expression ? !condition?.invalidSyntax : expression === '' && fields.type === 'copyvalue';
+  const definition = valid && validCondition && getTriggerDefinition(fields, trigger, expression ?? '', setValue);
   const destinationLabel = fields.type === 'skip' ? 'Question de destination'
     : fields.type === 'runexpression' ? 'Réponse pour le résultat' : 'Réponse à modifier';
 
@@ -249,15 +284,31 @@ function TriggerForm({ trigger, questions, sources, scope, onSave, onRemove }: {
       )}
       {fields.type === 'runexpression' && (
         <>
-          <label>
-            Expression à exécuter
-            <textarea rows={2} value={fields.runExpression} aria-invalid={run?.invalidSyntax || undefined} placeholder="Ex. {quantite} * 2"
-              onChange={(event) => setFields({ ...fields, runExpression: event.target.value })} />
-          </label>
-          {run?.invalidSyntax && <p className="fq-field-error">Expression à exécuter invalide.</p>}
+          <SurveyReferenceField label="Expression à exécuter" rows={2} value={fields.runExpression} references={references}
+            invalid={run?.invalidSyntax || undefined} placeholder="Ex. {quantite} * 2"
+            onChange={(runExpression) => setFields({ ...fields, runExpression })} />
+          <ExpressionDiagnostics inspection={run} error="Expression à exécuter invalide." />
         </>
       )}
-      <RuleCriteria group={group} sources={sources} onChange={setGroup} expression={expression} />
+      <label>
+        Mode de condition
+        <select value={useExpression ? 'expression' : 'criteria'} onChange={(event) => {
+          const next = event.target.value === 'expression';
+          if (next && guidedExpression) setConditionText(guidedExpression);
+          setUseExpression(next);
+        }}>
+          <option value="criteria">Critères guidés</option>
+          <option value="expression">Expression SurveyJS</option>
+        </select>
+      </label>
+      {useExpression ? (
+        <>
+          <SurveyReferenceField label="Expression de déclenchement" rows={2} value={conditionText} references={references}
+            invalid={condition?.invalidSyntax || undefined} onChange={setConditionText} />
+          {fields.type === 'copyvalue' && <p className="fq-editor-hint">Laissez le champ vide pour copier sans condition.</p>}
+          <ExpressionDiagnostics inspection={condition} error="Condition SurveyJS invalide." />
+        </>
+      ) : <RuleCriteria group={group} sources={sources} onChange={setGroup} expression={guided} />}
       <div className="fq-editor-actions">
         <button className="fq-editor-button fq-editor-primary" type="button"
           disabled={!definition || JSON.stringify(definition) === JSON.stringify(previous)} onClick={() => definition && onSave(definition)}>
@@ -267,6 +318,16 @@ function TriggerForm({ trigger, questions, sources, scope, onSave, onRemove }: {
       </div>
     </div>
   );
+}
+
+function ExpressionDiagnostics({ inspection, error }: {
+  inspection?: ReturnType<typeof inspectConditionExpression>;
+  error: string;
+}) {
+  if (inspection?.invalidSyntax) return <p className="fq-field-error" role="status">{error}</p>;
+  return inspection?.missingReferences.map((name) => (
+    <p className="fq-field-error" key={name} role="status">Référence à vérifier « {name} ».</p>
+  ));
 }
 
 function TriggerSelect({ label, value, options, placeholder, onChange }: {

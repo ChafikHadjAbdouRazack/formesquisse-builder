@@ -1,0 +1,37 @@
+{
+  "title": "Tarif d’un atelier",
+  "elements": [
+    {
+      "type": "text",
+      "name": "places",
+      "title": "Places réservées",
+      "inputType": "number"
+    },
+    {
+      "type": "paneldynamic",
+      "name": "participants",
+      "title": "Participants",
+      "panelCount": 1,
+      "templateElements": [
+        {
+          "type": "text",
+          "name": "invites",
+          "title": "Places invitées",
+          "inputType": "number"
+        },
+        {
+          "type": "text",
+          "name": "remise",
+          "valueName": "reduction",
+          "title": "Remise appliquée",
+          "inputType": "number"
+        }
+      ]
+    },
+    {
+      "type": "html",
+      "name": "estimation",
+      "html": "<p>Estimation de l’atelier</p>"
+    }
+  ]
+}
