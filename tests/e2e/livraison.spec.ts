@@ -912,6 +912,72 @@ test('réimporte les réglages des pièces et restitue les références du stock
   });
 });
 
+test('inspecte la visibilité, règle le zoom et retrouve la sélection du concepteur', async ({ page }, testInfo) => {
+  const fixture = 'docs/exemples/apercu-avance-atelier.json';
+  const original = JSON.parse(await readFile(fixture, 'utf8'));
+  await page.goto(demo);
+  await confirmImport(page, fixture);
+  const selected = page.getByRole('button', { name: 'Comment participez-vous ?, obligatoire' });
+  await selected.click();
+
+  await page.getByText('Aperçu et réglages du concepteur', { exact: true }).click();
+  await page.getByLabel('Navigation dans le concepteur').selectOption('select');
+  await expect(page.getByRole('combobox', { name: 'Page à modifier' }).locator('option:checked')).toHaveText('Inscription');
+  await page.getByLabel('Panneau Types de questions').selectOption('hidden');
+  await expect(page.getByRole('complementary', { name: 'Types de questions' })).toHaveCount(0);
+  await page.getByLabel('Panneau Propriétés').selectOption('collapsible');
+  const propertiesButton = page.getByRole('button', { name: 'Propriétés', exact: true });
+  await propertiesButton.press('Enter');
+  const close = page.getByRole('button', { name: 'Fermer les propriétés' });
+  await expect(close).toBeFocused();
+  await close.press('Escape');
+  await expect(propertiesButton).toBeFocused();
+  await page.getByLabel('Navigation dans l’aperçu').selectOption('stepper');
+
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const screen = preview.locator('.fq-preview-form');
+  const hidden = preview.getByRole('region', { name: 'Éléments masqués' });
+  const inspect = preview.getByRole('button', { name: 'Inspecter les éléments masqués' });
+  const respondent = preview.getByRole('button', { name: 'Revenir au mode répondant' });
+  const next = preview.getByRole('button', { name: 'Page d’aperçu suivante' });
+  const previous = preview.getByRole('button', { name: 'Page d’aperçu précédente' });
+  await preview.getByRole('button', { name: 'Mobile', exact: true }).click();
+  const width = (await screen.boundingBox())!.width;
+  await preview.getByLabel('Zoom').selectOption('125');
+  await expect.poll(async () => (await screen.boundingBox())!.width).toBeCloseTo(width * 1.25, 0);
+  await inspect.press('Enter');
+  await expect(hidden.getByText('Votre groupe', { exact: true })).toBeVisible();
+  await expect(hidden.getByText("{profil} = 'groupe'", { exact: true })).toBeVisible();
+  await hidden.getByText('Nom de l’organisation', { exact: true }).click();
+  await expect(hidden.getByText('organisation', { exact: true })).toBeVisible();
+  await expect(screen.getByRole('textbox', { name: 'Nom de l’organisation' })).toHaveCount(0);
+  await preview.getByText('En groupe', { exact: true }).click();
+  await expect(hidden.getByText('Aucun élément masqué pour ces réponses.')).toBeVisible();
+  await respondent.click();
+  await next.click();
+  await screen.getByRole('textbox', { name: 'Nom de l’organisation' }).fill('Atelier Bénin');
+  await previous.click();
+  await next.click();
+  await expect(screen.getByRole('textbox', { name: 'Nom de l’organisation' })).toHaveValue('Atelier Bénin');
+  await previous.click();
+  await preview.getByText('Seul', { exact: true }).click();
+  await expect(screen.getByRole('textbox', { name: 'Nom du contact' })).toBeVisible();
+  await inspect.click();
+  await expect(hidden.getByText('Votre groupe', { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect.poll(() => preview.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBeLessThanOrEqual(1);
+  await preview.press('Escape');
+  await expect(selected).toBeFocused();
+  expect((await exportForm(page, testInfo)).definition).toEqual(original);
+
+  await page.getByLabel('Navigation dans l’aperçu').selectOption('form');
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  await expect(preview.getByRole('group', { name: 'Page de l’aperçu' })).toHaveCount(0);
+  await expect(preview.getByRole('combobox', { name: 'Page de l’aperçu' })).toHaveCount(0);
+  await expect(screen.getByRole('button', { name: 'Suivant', exact: true })).toBeVisible();
+});
+
 test('inspecte un parcours traduit sur plusieurs écrans et réinitialise les réponses', async ({ page, browser }, testInfo) => {
   const fixture = 'docs/exemples/apercu-avance-atelier.json';
   const original = JSON.parse(await readFile(fixture, 'utf8'));

@@ -360,6 +360,15 @@ Le CSV est encodé en UTF-8. L’éditeur exporte avec des virgules et accepte a
 
 Le sélecteur propose les pages visibles pour les réponses saisies. Pour tester les validations et les embranchements, utilisez la navigation du formulaire. Les dimensions du cadre s’adaptent à l’espace disponible. Les réponses suivent le résultat SurveyJS et restent dans l’aperçu. La réinitialisation recharge le formulaire avec ses éventuelles valeurs par défaut. [Modèle de formulaire SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/survey-data-model)
 
+### Vérifier les éléments masqués et les réglages du concepteur
+
+1. Importez [Inscription à l’atelier](docs/exemples/apercu-avance-atelier.json). Dans le **Concepteur**, sélectionnez **Comment participez-vous ?**. Ouvrez **Aperçu**, choisissez **Mobile** et réglez **Zoom** sur **125 %**.
+2. Cliquez sur **Inspecter les éléments masqués**. Sous **Votre groupe**, ouvrez **Nom de l’organisation**. Vérifiez le nom technique `organisation`, la condition de la page et l’absence du champ dans le formulaire répondant. Sélectionnez **En groupe**. Le panneau indique qu’il ne reste aucun élément masqué. Cliquez sur **Revenir au mode répondant**, ouvrez **Votre groupe** et saisissez `Atelier Bénin`.
+3. Revenez à **Inscription** et sélectionnez **Seul**. Le formulaire passe à **Coordonnées** et l’inspection affiche de nouveau **Votre groupe**. Fermez l’aperçu avec Échap et vérifiez que le focus revient sur **Comment participez-vous ?**.
+4. Dans **Aperçu et réglages du concepteur**, choisissez **Page précédente et suivante** pour l’aperçu et **Sélecteur de page** pour le concepteur. Choisissez **Masqué** pour **Panneau Types de questions** et **Repliable** pour **Panneau Propriétés**. Ouvrez puis fermez **Propriétés** au clavier, vérifiez le retour du focus au bouton et rejouez l’aperçu en utilisant ses flèches. Exportez le JSON et comparez-le au fichier importé.
+
+L’inspection affiche les pages, panneaux et questions masqués d’après l’état de l’essai, y compris les champs des occurrences de panneaux dynamiques. Les libellés suivent la langue de l’aperçu. Les contrôles de navigation de l’aperçu permettent d’atteindre directement une page visible. Pour vérifier les validations et déclencheurs dans l’ordre répondant, utilisez les boutons du questionnaire. Pour vérifier une redirection ou un envoi réel, ouvrez le rendu public dans votre environnement de test.
+
 ## Vérifier les fichiers et la signature
 
 1. Importez **Dossier d’inscription** depuis **Importer le JSON**, puis cliquez sur **Remplacer le brouillon**. Dans **Concepteur → Propriétés**, sélectionnez **Justificatifs**. Le panneau **Téléversement** indique une taille maximale de 1 024 octets et permet jusqu’à deux fichiers. Dans **Signature du demandeur → Pavé de signature**, retrouvez le format JPEG, les dimensions 420 × 150 px et l’effacement activé. [Formulaire à importer](docs/exemples/fichiers-signature.json)
@@ -536,6 +545,20 @@ Pour essayer dans la démo, lancez `npm ci` puis `npm run dev` et importez [Insc
 1. Dépliez **Langue et apparence de l’éditeur** et sélectionnez **English**. Vérifiez **Designer**, **Question types** et **Preview**. Cochez **Libellé d’aperçu personnalisé** pour retrouver **Test this form**.
 2. Passez **Sens de lecture de l’éditeur** à **De droite à gauche**. Sur ordinateur, vérifiez la position des deux panneaux. Depuis **Designer**, la flèche gauche doit activer **Settings**, puis la flèche droite revenir à **Designer**. À largeur mobile, ouvrez **Toolbox** au clavier et fermez-le avec **Close toolbox**. Le focus revient au bouton d’ouverture.
 3. Choisissez une couleur principale dans **Theme**, puis activez **Style violet** dans les réglages de la démo. Ouvrez **Test this form**. Les commandes d’aperçu suivent l’éditeur, le questionnaire reste en français, sa couleur reste celle du thème SurveyJS et l’en-tête de la démo conserve son style.
+
+#### Aperçu et réglages du concepteur
+
+```tsx
+const configuration: FormesquisseEditorConfiguration = {
+  preview: { inspectHiddenElements: true, zoom: true, pageNavigation: 'stepper' },
+  designer: { pageNavigation: 'select', palette: 'hidden', properties: 'collapsible' },
+};
+```
+
+- `preview.inspectHiddenElements` et `preview.zoom` sont actifs par défaut. Le zoom de 50 à 150 % s’applique au cadre de l’appareil et reste disponible pendant l’essai.
+- `preview.pageNavigation` propose `select` par défaut, `stepper` pour des flèches ou `form` pour utiliser seulement la navigation du questionnaire.
+- `designer.pageNavigation` propose `buttons` par défaut, avec des cibles de glisser-déposer entre pages, ou `select` pour un sélecteur. Les commandes de déplacement des champs restent accessibles dans les propriétés.
+- `designer.palette` et `designer.properties` acceptent `auto` pour la disposition responsive par défaut, `collapsible` pour permettre l’ouverture à toute largeur et `hidden` pour retirer le panneau de cette instance. La configuration reste dans l’application hôte.
 
 #### Vérifier l’exemple React
 

@@ -9,7 +9,7 @@ import type { FormesquisseAttachmentHandlers } from './survey-view.js';
 export type { FormesquisseSaveStatus } from './question-editor.js';
 export type {
   FormesquisseEditorAppearance, FormesquisseEditorConfiguration, FormesquisseEditorProperty,
-  FormesquisseEditorTab, FormesquisseFieldTemplate,
+  FormesquisseEditorTab, FormesquisseFieldTemplate, FormesquisseDesignerConfiguration, FormesquissePreviewConfiguration,
 } from './editor-configuration.js';
 export { englishMessages as formesquisseEnglishMessages } from './editor-messages.en.js';
 export type { FormesquisseEditorDictionary, FormesquisseEditorDirection } from './editor-localization.js';
