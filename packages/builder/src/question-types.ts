@@ -539,7 +539,7 @@ export function getPreservedQuestionProperties(question: Question) {
       if (isEditableText(question.step) || Number.isFinite(question.step)) editable.push('step');
     }
   }
-  if (supportsTextValidators(question)) editable.push('validators');
+  if (!isDisplayElement(question) && (question.validators === undefined || Array.isArray(question.validators))) editable.push('validators');
   if (question.type === 'file' || question.type === 'signaturepad') editable.push('storeDataAsText', 'waitForUpload');
   if (question.type === 'file') editable.push('acceptedTypes', 'allowMultiple', 'maxFiles', 'maxSize', 'showPreview');
   if (question.type === 'signaturepad') {

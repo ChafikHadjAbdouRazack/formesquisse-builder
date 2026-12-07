@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { ConditionsParser } from 'survey-core';
 import { RangeSettings } from './question-settings.js';
-import { getSurveyText, isEditableText, isNumericInput, isRangeQuestion, isSurveyObject, supportsTextValidators } from './question-types.js';
+import { getSurveyText, isEditableText, isNumericInput, isRangeQuestion, isSurveyObject } from './question-types.js';
 import type { Question, SurveyObject } from './question-types.js';
 import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
@@ -38,21 +38,25 @@ export function ValidationSettings({ question, references, onChange }: {
           {messageField('maxErrorText', 'Message au-dessus du maximum')}
         </fieldset>
       )}
-      {supportsTextValidators(question) && (
-        <TextValidationSettings
-          value={question.validators}
-          onChange={(validators) => onChange({ ...question, validators })}
-        />
-      )}
+      <ValidatorSettings
+        value={question.validators}
+        questionType={question.type}
+        multiple={question.type === 'imagepicker' && question.multiSelect === true}
+        legend={question.type === 'text' || question.type === 'comment' ? 'Longueur et format' : 'Validateurs de réponse'}
+        references={references}
+        onChange={(validators) => onChange({ ...question, validators })}
+      />
     </div>
   );
 }
 
-const textValidators = {
+const validatorDefinitions = {
   text: { label: 'Longueur du texte', fields: ['minLength', 'maxLength'] },
   regex: { label: 'Expression régulière', fields: ['regex'] },
   email: { label: 'Adresse électronique', fields: [] },
   expression: { label: 'Condition de validation', fields: ['expression'] },
+  numeric: { label: 'Valeur numérique', fields: ['minValue', 'maxValue'] },
+  answercount: { label: 'Nombre de réponses', fields: ['minCount', 'maxCount'] },
 } as const;
 
 const inputLabels = {
@@ -60,34 +64,50 @@ const inputLabels = {
   maxLength: 'Longueur maximale',
   regex: 'Expression régulière',
   expression: 'La réponse est valide si',
+  minValue: 'Valeur minimale',
+  maxValue: 'Valeur maximale',
+  minCount: 'Nombre minimal de réponses',
+  maxCount: 'Nombre maximal de réponses',
   text: 'Message si la réponse est invalide',
 } as const;
 
-type ValidatorType = keyof typeof textValidators;
+type ValidatorType = keyof typeof validatorDefinitions;
 type ValidatorField = keyof typeof inputLabels;
-type TextValidator = SurveyObject & { type: ValidatorType };
-const validatorTypes = Object.keys(textValidators) as ValidatorType[];
+type Validator = SurveyObject & { type: ValidatorType };
 const validatorFields = Object.keys(inputLabels) as ValidatorField[];
+const integerFields: readonly ValidatorField[] = ['minLength', 'maxLength', 'minCount', 'maxCount'];
+const numericFields: readonly ValidatorField[] = [...integerFields, 'minValue', 'maxValue'];
 
 function isValidatorType(type: unknown): type is ValidatorType {
-  return typeof type === 'string' && Object.hasOwn(textValidators, type);
+  return typeof type === 'string' && Object.hasOwn(validatorDefinitions, type);
 }
 
-function isEditableValidator(value: unknown): value is TextValidator {
-  if (!isSurveyObject(value) || !isValidatorType(value.type) || !isEditableText(value.text)) return false;
-  const fields: readonly ValidatorField[] = textValidators[value.type].fields;
-  if (Object.keys(value).some((key) => key !== 'type' && key !== 'text' && !fields.includes(key as ValidatorField))) return false;
+function isEditableValidator(value: unknown): value is Validator {
+  if (!isSurveyObject(value) || !isValidatorType(value.type)) return false;
+  const fields: readonly ValidatorField[] = validatorDefinitions[value.type].fields;
   return fields.every((field) => {
     const setting = value[field];
-    if (setting === undefined) return true;
+    if (setting == null) return true;
     if (field === 'regex' || field === 'expression') return typeof setting === 'string';
-    return typeof setting === 'number' && Number.isSafeInteger(setting) && setting >= 0;
+    return typeof setting === 'number' && Number.isFinite(setting)
+      && (!integerFields.includes(field) || Number.isSafeInteger(setting) && setting >= 0);
   });
 }
 
-export function TextValidationSettings({ value, references, onChange }: {
+function availableValidators(questionType: string, multiple: boolean): ValidatorType[] {
+  if (questionType === 'text') return ['text', 'regex', 'email', 'numeric', 'expression'];
+  if (questionType === 'comment') return ['text', 'regex', 'email', 'expression'];
+  if (multiple || ['checkbox', 'tagbox', 'ranking'].includes(questionType)) return ['answercount', 'expression'];
+  if (questionType === 'rating' || questionType === 'slider') return ['numeric', 'expression'];
+  return ['expression'];
+}
+
+export function ValidatorSettings({ value, questionType, multiple = false, legend, references, onChange }: {
   value: unknown;
-  references?: SurveyReferenceOptions;
+  questionType: string;
+  multiple?: boolean;
+  legend: string;
+  references: SurveyReferenceOptions;
   onChange: (validators: unknown[] | undefined) => void;
 }) {
   const [editing, setEditing] = useState<number | ValidatorType>();
@@ -97,7 +117,7 @@ export function TextValidationSettings({ value, references, onChange }: {
   }
 
   const validators: unknown[] = value ?? [];
-  const types = references ? validatorTypes : validatorTypes.filter((type) => type !== 'expression');
+  const types = availableValidators(questionType, multiple);
   const current = typeof editing === 'number' ? validators[editing] : undefined;
   const selected = isEditableValidator(current) ? current : undefined;
   const type = selected?.type ?? (typeof editing === 'string' ? editing : undefined);
@@ -107,7 +127,7 @@ export function TextValidationSettings({ value, references, onChange }: {
     addField.current?.focus();
   }
 
-  function changeValidator(next?: TextValidator) {
+  function changeValidator(next?: Validator) {
     const updated = [...validators];
     if (typeof editing === 'number') updated.splice(editing, 1, ...(next ? [next] : []));
     else if (next) updated.push(next);
@@ -117,16 +137,16 @@ export function TextValidationSettings({ value, references, onChange }: {
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>{references ? 'Validations des cellules' : 'Longueur et format'}</legend>
+      <legend>{legend}</legend>
       {validators.length > 0 && (
         <ul className="fq-validation-list">
           {validators.map((validator, index) => {
             const kind = isSurveyObject(validator) ? validator.type : undefined;
-            const label = isValidatorType(kind) ? textValidators[kind].label : typeof kind === 'string' ? kind : 'Validation importée';
+            const label = isValidatorType(kind) ? validatorDefinitions[kind].label : typeof kind === 'string' ? kind : 'Validation importée';
             return (
               <li key={index}>
                 <span>{label}</span>
-                {isEditableValidator(validator) && types.includes(validator.type) ? (
+                {isEditableValidator(validator) ? (
                   <button
                     className="fq-editor-button"
                     type="button"
@@ -146,11 +166,11 @@ export function TextValidationSettings({ value, references, onChange }: {
         Ajouter une validation
         <select ref={addField} value="" onChange={(event) => setEditing(event.target.value as ValidatorType)}>
           <option value="" disabled>Choisir un type de validation</option>
-          {types.map((kind) => <option value={kind} key={kind}>{textValidators[kind].label}</option>)}
+          {types.map((kind) => <option value={kind} key={kind}>{validatorDefinitions[kind].label}</option>)}
         </select>
       </label>
       {type && (
-        <TextValidatorEditor
+        <ValidatorEditor
           key={editing}
           type={type}
           validator={selected}
@@ -163,35 +183,38 @@ export function TextValidationSettings({ value, references, onChange }: {
   );
 }
 
-function TextValidatorEditor({ type, validator, references, onApply, onCancel }: {
+function ValidatorEditor({ type, validator, references, onApply, onCancel }: {
   type: ValidatorType;
-  validator?: TextValidator;
-  references?: SurveyReferenceOptions;
-  onApply: (next?: TextValidator) => void;
+  validator?: Validator;
+  references: SurveyReferenceOptions;
+  onApply: (next?: Validator) => void;
   onCancel: () => void;
 }) {
   const errorId = useId();
-  const initial = Object.fromEntries(validatorFields.map((field) => [field, String(validator?.[field] ?? '')])) as Record<ValidatorField, string>;
+  const initial = Object.fromEntries(validatorFields.map((field) => [
+    field, field === 'text' ? getSurveyText(validator?.text) : String(validator?.[field] ?? ''),
+  ])) as Record<ValidatorField, string>;
   const [draft, setDraft] = useState(initial);
-  const fields: ValidatorField[] = [...textValidators[type].fields, 'text'];
-  const validation = getValidatorError(type, draft);
+  const fields: ValidatorField[] = [...validatorDefinitions[type].fields, 'text'];
+  const validation = getValidatorError(type, draft, validator);
   const changed = !validator || fields.some((field) => draft[field] !== initial[field]);
 
   function apply() {
     if (validation || !changed) return;
-    const next: TextValidator = { ...validator, type };
+    const next: Validator = { ...validator, type };
     for (const field of fields) {
       if (validator && draft[field] === initial[field]) continue;
       if (draft[field] === '') delete next[field];
-      else next[field] = field === 'minLength' || field === 'maxLength' ? Number(draft[field]) : draft[field];
+      else next[field] = numericFields.includes(field) ? Number(draft[field]) : draft[field];
     }
     onApply(next);
   }
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>{textValidators[type].label}</legend>
-      {fields.map((field) => field === 'expression' && references ? (
+      <legend>{validatorDefinitions[type].label}</legend>
+      {type === 'answercount' && <p className="fq-editor-hint">Pour exiger une sélection, rendez aussi la réponse obligatoire.</p>}
+      {fields.map((field) => field === 'expression' ? (
         <SurveyReferenceField key={field} label={inputLabels[field]} value={draft[field]} rows={2} references={references}
           invalid={validation?.fields.includes(field) || undefined} describedBy={validation ? errorId : undefined}
           onChange={(expression) => setDraft({ ...draft, expression })} />
@@ -200,13 +223,15 @@ function TextValidatorEditor({ type, validator, references, onApply, onCancel }:
           {inputLabels[field]}
           <input
             value={draft[field]}
-            inputMode={field === 'minLength' || field === 'maxLength' ? 'numeric' : undefined}
+            inputMode={integerFields.includes(field) ? 'numeric' : numericFields.includes(field) ? 'decimal' : undefined}
+            readOnly={field === 'text' && !isEditableText(validator?.text)}
             spellCheck={field === 'regex' ? false : undefined}
             placeholder={field === 'regex' ? 'Ex. ^[A-Z]{2}[0-9]{3}$' : undefined}
             aria-invalid={validation?.fields.includes(field) || undefined}
             aria-describedby={validation?.fields.includes(field) ? errorId : undefined}
             onChange={(event) => setDraft({ ...draft, [field]: event.target.value })}
           />
+          {field === 'text' && !isEditableText(validator?.text) && <small>Message importé conservé dans le JSON.</small>}
         </label>
       ))}
       {validation && <p id={errorId} className="fq-field-error" role="status">{validation.message}</p>}
@@ -225,22 +250,34 @@ function TextValidatorEditor({ type, validator, references, onApply, onCancel }:
   );
 }
 
-function getValidatorError(type: ValidatorType, draft: Record<ValidatorField, string>): {
+function getValidatorError(type: ValidatorType, draft: Record<ValidatorField, string>, validator?: Validator): {
   fields: readonly ValidatorField[];
   message: string;
 } | undefined {
-  if (type === 'text') {
-    const fields = textValidators.text.fields.filter((field) => (
+  if (type === 'text' || type === 'answercount') {
+    const limits = validatorDefinitions[type].fields;
+    const fields = limits.filter((field) => (
       draft[field] !== '' && (!/^\d+$/.test(draft[field]) || !Number.isSafeInteger(Number(draft[field])))
     ));
     if (fields.length) return { fields, message: 'Saisissez un nombre entier positif ou nul.' };
-    const minimum = Number(draft.minLength);
-    const maximum = Number(draft.maxLength);
-    if (!minimum && !maximum) {
-      return { fields: textValidators.text.fields, message: 'Renseignez au moins une longueur supérieure à zéro.' };
+    const [minimum, maximum] = limits.map((field) => Number(draft[field]));
+    if (!minimum && !maximum && !(type === 'text' && validator?.allowDigits === false)) {
+      return { fields: limits, message: type === 'text'
+        ? 'Renseignez au moins une longueur supérieure à zéro.' : 'Renseignez au moins une limite supérieure à zéro.' };
     }
     if (maximum && minimum > maximum) {
-      return { fields: textValidators.text.fields, message: 'La longueur minimale doit être inférieure ou égale à la longueur maximale.' };
+      return { fields: limits, message: type === 'text'
+        ? 'La longueur minimale doit être inférieure ou égale à la longueur maximale.' : 'Le nombre minimal doit être inférieur ou égal au nombre maximal.' };
+    }
+  }
+  if (type === 'numeric') {
+    const limits = validatorDefinitions.numeric.fields;
+    const fields = limits.filter((field) => draft[field] !== '' && (
+      !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(draft[field]) || !Number.isFinite(Number(draft[field]))
+    ));
+    if (fields.length) return { fields, message: 'Saisissez un nombre valide.' };
+    if (draft.minValue !== '' && draft.maxValue !== '' && Number(draft.minValue) > Number(draft.maxValue)) {
+      return { fields: limits, message: 'La valeur minimale doit être inférieure ou égale à la valeur maximale.' };
     }
   }
   if (type === 'regex') {

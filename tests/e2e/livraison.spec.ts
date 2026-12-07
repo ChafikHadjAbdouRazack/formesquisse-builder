@@ -1858,8 +1858,7 @@ test('applique les validations avancées et conserve leurs règles après export
   await expect(properties.getByRole('checkbox', { name: 'Réponse obligatoire' })).toBeDisabled();
 
   const validators = properties.getByRole('group', { name: 'Longueur et format' });
-  await expect(validators.getByText('Conservée dans le JSON')).toBeVisible();
-  await expect(validators.getByRole('button', { name: /Modifier la validation/ })).toHaveCount(1);
+  await expect(validators.getByRole('button', { name: 'Modifier la validation 2 · Condition de validation' })).toBeVisible();
   await validators.getByRole('button', { name: /Modifier la validation 1/ }).click();
   await validators.getByLabel('Longueur minimale').fill('4');
   await validators.getByLabel('Message si la réponse est invalide').fill('Saisissez entre 4 et 60 caractères.');
@@ -1942,6 +1941,100 @@ test('applique les validations avancées et conserve leurs règles après export
   } finally {
     await imported.close();
   }
+});
+
+test('valide les sélections, les réponses croisées et les sous-champs après réimport', async ({ page }, testInfo) => {
+  page.setDefaultTimeout(5000);
+  await page.goto(demo);
+  await confirmImport(page, 'docs/exemples/validation-des-reservations.json');
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  const advanced = properties.getByText('Validations avancées', { exact: true });
+  const add = (scope = properties) => scope.getByRole('combobox', { name: 'Ajouter une validation', exact: true });
+  const apply = (scope = properties) => scope.getByRole('button', { name: 'Appliquer la validation', exact: true });
+  const errors = {
+    choices: 'Choisissez un seul équipement.',
+    cross: 'Le nombre de participants dépasse la capacité.',
+    item: 'Saisissez le code RES-123.',
+    cell: 'Réservez entre une et trois unités.',
+  };
+
+  await page.getByRole('button', { name: 'Équipements, obligatoire', exact: true }).click();
+  await advanced.press('Enter');
+  await add().selectOption('answercount');
+  await properties.getByLabel('Nombre minimal de réponses').fill('2');
+  await properties.getByLabel('Nombre maximal de réponses').fill('1');
+  await expect(apply()).toBeDisabled();
+  await properties.getByLabel('Nombre minimal de réponses').clear();
+  await properties.getByLabel('Message si la réponse est invalide').fill(errors.choices);
+  await apply().press('Enter');
+  await expect(add()).toBeFocused();
+
+  await page.getByRole('button', { name: 'Nombre de participants, obligatoire', exact: true }).click();
+  await advanced.press('Enter');
+  await add().selectOption('expression');
+  const expression = properties.getByRole('textbox', { name: 'La réponse est valide si', exact: true });
+  await expression.fill('{participants} <= ');
+  await expression.press('End');
+  await properties.getByRole('combobox', { name: 'Insérer une référence · La réponse est valide si', exact: true }).selectOption('capacite');
+  await expect(expression).toBeFocused();
+  await expect(expression).toHaveValue('{participants} <= {capacite}');
+  await properties.getByLabel('Message si la réponse est invalide').fill(errors.cross);
+  await apply().press('Enter');
+
+  await page.getByRole('button', { name: 'Référence et contact', exact: true }).click();
+  const item = properties.getByRole('group', { name: 'Validations de la zone 1', exact: true });
+  await add(item).selectOption('expression');
+  await item.getByRole('textbox', { name: 'La réponse est valide si', exact: true }).fill("{reference.code} = 'RES-123'");
+  await item.getByLabel('Message si la réponse est invalide').fill(errors.item);
+  await apply(item).press('Enter');
+
+  await page.getByRole('button', { name: 'Stocks à réserver', exact: true }).click();
+  await properties.getByText('Expressions et validations des cellules', { exact: true }).press('Enter');
+  const cell = properties.getByRole('group', { name: 'Validations des cellules', exact: true });
+  await expect(cell.getByText('Conservée dans le JSON')).toBeVisible();
+  await cell.getByRole('button', { name: 'Modifier la validation 1 · Valeur numérique' }).press('Enter');
+  await expect(cell.getByRole('textbox', { name: /Message si la réponse est invalide/ })).not.toBeEditable();
+  await cell.getByLabel('Valeur maximale').fill('3');
+  await apply(cell).press('Enter');
+
+  const { path, definition } = await exportForm(page, testInfo);
+  const [equipment, , participants, reference, stock] = definition.elements;
+  expect(equipment.validators).toEqual([{ type: 'answercount', maxCount: 1, text: errors.choices }]);
+  expect(participants.validators).toEqual([{ type: 'expression', expression: '{participants} <= {capacite}', text: errors.cross }]);
+  expect(reference.items[0].validators).toHaveLength(1);
+  expect(reference.items[1].referenceExterne).toBe('contact-01');
+  expect(stock.columns[0].validators).toEqual([
+    { type: 'numeric', minValue: 1, maxValue: 3, text: { default: errors.cell, en: 'Reserve between one and three units.' } },
+    { type: 'controle-externe', referenceExterne: 'stock-01' },
+  ]);
+  await confirmImport(page, path);
+
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).press('Enter');
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const finish = preview.getByRole('button', { name: 'Terminer' });
+  const choices = preview.locator('[data-name="equipements"]');
+  const search = choices.getByRole('combobox');
+  for (const name of ['Micro', 'Écran']) {
+    await search.press('ArrowDown');
+    await preview.getByRole('option', { name, exact: true }).click();
+  }
+  await preview.getByRole('spinbutton', { name: 'Nombre de participants' }).fill('12');
+  await preview.getByRole('textbox', { name: /Code du dossier/ }).fill('ABC');
+  const quantity = preview.locator('[data-name="stocks"] input[type="number"]');
+  await quantity.fill('4');
+  await finish.click();
+  for (const message of Object.values(errors)) await expect(preview.getByText(message, { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 1450 });
+  await finish.blur();
+  await preview.screenshot({ animations: 'disabled', path: testInfo.outputPath('validation-des-reservations.png') });
+
+  await choices.locator('.sd-tagbox-item').filter({ hasText: 'Écran' }).locator('.sd-tagbox-item__clean-button').press('Enter');
+  await preview.getByRole('spinbutton', { name: 'Nombre de participants' }).fill('10');
+  await preview.getByRole('textbox', { name: /Code du dossier/ }).fill('RES-123');
+  await quantity.fill('3');
+  await finish.click();
+  await expect(finish).toBeHidden();
+  await expect(preview.getByText("Merci d'avoir répondu au questionnaire !", { exact: true })).toBeVisible();
 });
 
 test('crée une règle ET/OU, vérifie ses branches et retient le renommage après réimport', async ({ page, browser }, testInfo) => {
