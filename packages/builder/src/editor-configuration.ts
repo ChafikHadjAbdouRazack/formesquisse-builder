@@ -1,4 +1,5 @@
 import { Serializer } from 'survey-core';
+import type { ComponentType } from 'react';
 import type { FormesquisseEditorDictionary, FormesquisseEditorDirection } from './editor-localization.js';
 import type { SurveyElement } from './question-types.js';
 
@@ -47,6 +48,16 @@ export interface FormesquisseDesignerConfiguration {
   properties?: PanelVisibility;
 }
 
+export interface FormesquisseJsonEditorProps {
+  value: string;
+  onChange: (value: string) => void;
+  readOnly: boolean;
+  invalid: boolean;
+  id: string;
+  labelledBy: string;
+  describedBy: string;
+}
+
 export interface FormesquisseEditorConfiguration {
   locale?: string;
   messages?: FormesquisseEditorDictionary;
@@ -54,6 +65,7 @@ export interface FormesquisseEditorConfiguration {
   appearance?: FormesquisseEditorAppearance;
   preview?: FormesquissePreviewConfiguration;
   designer?: FormesquisseDesignerConfiguration;
+  jsonEditor?: ComponentType<FormesquisseJsonEditorProps>;
   tabs?: readonly FormesquisseEditorTab[];
   paletteTypes?: readonly string[];
   designerProperties?: readonly FormesquisseEditorProperty[];

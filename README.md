@@ -560,6 +560,27 @@ const configuration: FormesquisseEditorConfiguration = {
 - `designer.pageNavigation` propose `buttons` par défaut, avec des cibles de glisser-déposer entre pages, ou `select` pour un sélecteur. Les commandes de déplacement des champs restent accessibles dans les propriétés.
 - `designer.palette` et `designer.properties` acceptent `auto` pour la disposition responsive par défaut, `collapsible` pour permettre l’ouverture à toute largeur et `hidden` pour retirer le panneau de cette instance. La configuration reste dans l’application hôte.
 
+#### Remplacer la zone de saisie JSON
+
+Passez un composant React à `configuration.jsonEditor`. Déclarez-le en dehors du composant hôte pour conserver son instance pendant la saisie. Sans cette option, l’onglet **JSON** utilise la zone de texte intégrée.
+
+```tsx
+import { FormesquisseBuilder } from 'formesquisse-builder';
+import { CodeMirrorJsonEditor } from './code-mirror-json-editor';
+
+<FormesquisseBuilder configuration={{ jsonEditor: CodeMirrorJsonEditor }} />;
+```
+
+| Prop de `FormesquisseJsonEditorProps` | Contrat |
+| --- | --- |
+| `value` | Texte complet à afficher, y compris après rechargement, application ou annulation. |
+| `onChange` | Transmettre le nouveau texte complet lors d’une saisie de l’auteur, y compris un JSON partiel ou invalide. |
+| `readOnly` | Verrouiller la modification dans le contrôle de saisie et garder le texte consultable. |
+| `invalid` | Reporter l’état via `aria-invalid` sur le contrôle. |
+| `id`, `labelledBy`, `describedBy` | Utiliser ces identifiants sur le contrôle et les attributs `aria-labelledby` et `aria-describedby` pour l’associer au libellé, à l’aide et au diagnostic. |
+
+Formesquisse valide le texte et met à jour le brouillon via **Appliquer le JSON**. Cette action crée une seule entrée d’historique. Le composant hôte reçoit ses mises à jour par `value`, tandis que `FormesquisseBuilder.onChange` reçoit le document appliqué. L’exemple installe CodeMirror dans l’application hôte et permet de comparer les deux zones de saisie avec **Utiliser CodeMirror pour le JSON**. [Adaptateur CodeMirror](examples/react/src/code-mirror-json-editor.tsx)
+
 #### Vérifier l’exemple React
 
 ```sh

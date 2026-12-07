@@ -1408,7 +1408,10 @@ function DraftEditor({
           onChange={(next, fromInput) => setPages(next.pages, { properties: next.properties, fromInput })} />
       </EditorTabPanel>
       <EditorTabPanel headingId={headingId} name="json" active={activeTab} visible={showTab('json')}>
-        <SurveyJsonEditor document={currentDocument} onApply={applyJson} onExportForCreator={exportCreatorJson} readOnly={readOnly} />
+        <SurveyJsonEditor
+          document={currentDocument} onApply={applyJson} onExportForCreator={exportCreatorJson}
+          readOnly={readOnly} canEdit={canEdit} Editor={configuration.jsonEditor}
+        />
       </EditorTabPanel>
 
       <p className="fq-editor-status" role="status">{announcement}</p>
