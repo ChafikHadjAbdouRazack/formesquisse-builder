@@ -4,11 +4,10 @@ import {
   supportsTextValidators,
 } from './question-types.js';
 import type { Choice, SurveyObject } from './question-types.js';
-import { getPageTitle, isPanel } from './survey-document.js';
+import { getPageTitle, isPanel, surveyLocalesKey } from './survey-document.js';
 import type { ElementEntry, SurveyDraft } from './survey-document.js';
 import { getContainerPath, getSurveyLayout, mapSurveyContainers } from './survey-layout.js';
 
-export const surveyLocalesKey = 'formesquisseLocales';
 export const fallbackLocale = 'default';
 
 type Path = (string | number)[];

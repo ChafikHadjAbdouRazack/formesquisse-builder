@@ -5,9 +5,9 @@ import type { ClearFilesEvent, DownloadFileEvent, ISurveyOptions, UploadFilesEve
 import 'survey-core/survey.i18n';
 import { Survey } from 'survey-react-ui';
 import type { SurveyElement, SurveyObject } from './question-types.js';
-import { getRenderableTheme, surveyThemeKey } from './survey-theme.js';
+import { splitSurveyDocument } from './survey-document.js';
+import { getRenderableTheme } from './survey-theme.js';
 import type { FormesquisseTheme } from './survey-theme.js';
-import { surveyLocalesKey } from './survey-translations.js';
 
 class FormSurveyModel extends Model {
   override getLocale() {
@@ -29,7 +29,7 @@ export interface FormesquisseAttachmentHandlers {
 }
 
 export function createSurveyModel(schema: object, theme?: FormesquisseTheme, options?: ISurveyOptions) {
-  const { [surveyThemeKey]: documentTheme, [surveyLocalesKey]: _languages, ...definition } = schema as SurveyObject;
+  const { definition, theme: documentTheme } = splitSurveyDocument(schema as SurveyObject);
   const model = new FormSurveyModel(definition, options);
   const appearance = getRenderableTheme(theme ?? documentTheme);
   if (appearance) model.applyTheme(appearance);

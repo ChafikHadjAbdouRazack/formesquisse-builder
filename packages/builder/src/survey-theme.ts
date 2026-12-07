@@ -4,7 +4,6 @@ import type { SurveyObject } from './question-types.js';
 import { parseSurveyJson, SurveyImportError } from './survey-document.js';
 
 export type FormesquisseTheme = ITheme;
-export const surveyThemeKey = 'formesquisseTheme';
 
 function oneOf(...choices: string[]) {
   return (value: unknown) => typeof value === 'string' && choices.includes(value);

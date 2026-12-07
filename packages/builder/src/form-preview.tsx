@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Survey } from 'survey-react-ui';
 import type { SurveyObject } from './question-types.js';
 import { getOpeningLocale, localeLabel } from './survey-translations.js';
@@ -30,6 +30,11 @@ export function FormPreview({ schema, locales, onClose }: { schema: SurveyObject
     return initialModel;
   });
   const [, refresh] = useReducer((version: number) => version + 1, 0);
+  const previewLocales = useMemo(() => {
+    const usedLocales = model.getUsedLocales();
+    if (usedLocales.length < 2) return locales;
+    return [...new Set([...locales, ...usedLocales.map((code) => code || getOpeningLocale({}))])];
+  }, [model, locales]);
 
   useLayoutEffect(() => {
     const properties = ['activePage', 'state'];
@@ -128,7 +133,7 @@ export function FormPreview({ schema, locales, onClose }: { schema: SurveyObject
             </select>
           </label>
         </div>
-        {locales.length > 1 && (
+        {previewLocales.length > 1 && (
           <div className="fq-editor-fields">
             <label>
               Langue de l’aperçu
@@ -139,7 +144,7 @@ export function FormPreview({ schema, locales, onClose }: { schema: SurveyObject
                 model.locale = select.value;
                 refresh();
               }}>
-                {locales.map((code) => <option key={code} value={code}>{localeLabel(code)}</option>)}
+                {previewLocales.map((code) => <option key={code} value={code}>{localeLabel(code)}</option>)}
               </select>
             </label>
           </div>

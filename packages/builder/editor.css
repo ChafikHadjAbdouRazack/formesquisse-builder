@@ -492,6 +492,20 @@
   color: #714409;
 }
 
+.fq-survey-compatibility {
+  margin-block-end: 1rem;
+}
+
+.fq-survey-compatibility summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.fq-survey-compatibility ul {
+  margin-block: 0.5rem 0;
+  padding-inline-start: 1.25rem;
+}
+
 .fq-survey-json-diagnostic:empty {
   position: absolute;
 }
