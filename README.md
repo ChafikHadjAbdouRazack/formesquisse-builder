@@ -20,6 +20,15 @@ Ouvrez l’adresse affichée par Vite. L’éditeur reprend le brouillon de ce n
 3. Ajoutez un **Choix unique**. Saisissez « Statut » dans **Libellé**, puis « Particulier » et « Entreprise » dans les deux options. Les trois libellés se mettent à jour au centre.
 4. Sélectionnez à nouveau **Nom complet**. Les propriétés saisies réapparaissent. Essayez d’attribuer `question_2` à son **Nom technique**. L’éditeur signale le doublon et conserve son dernier nom valide.
 
+## Vérifier les réglages du formulaire
+
+1. Lancez la démo de la branche avec `npm ci` puis `npm run dev`. Importez **Inscription à une visite** et confirmez **Remplacer le brouillon**. [Formulaire de test](docs/exemples/reglages-formulaire.json)
+2. Dans **Réglages**, choisissez **Recommencer à chaque page** pour la numérotation, cochez **Numéroter les pages** et activez la barre **Au-dessus de l’en-tête**. Cochez **Afficher les libellés des pages**. Nommez les boutons « Commencer la visite », « Retour », « Poursuivre » et « Confirmer la visite ». Placez le logo **À droite** et cochez **Utiliser la première page comme page de départ**. Laissez **Afficher l’écran de fin** coché et saisissez `<p>Merci {contact}, votre visite est confirmée.</p>` dans **Message de fin (HTML)**. Vérifiez **Annuler** puis **Rétablir**.
+3. Dans **Concepteur → Coordonnées → Propriétés**, choisissez **Afficher** pour les **Boutons de navigation** et saisissez « Votre contact » dans **Libellé dans la progression**. Cliquez sur **Tester le brouillon** dans l’en-tête de la démo. Vérifiez le logo, la page de départ **Bienvenue**, la progression et les libellés. Cliquez sur **Poursuivre** avec le contact vide pour vérifier l’erreur. Saisissez « Amina Dossou », choisissez **Matin**, puis confirmez. L’écran final affiche « Merci Amina Dossou, votre visite est confirmée. »
+4. Revenez par **Ouvrir l’éditeur**. Dans **Réglages → Fin du formulaire**, saisissez `?mode=confirmation-test` dans **Adresse de redirection**, puis cliquez sur **Appliquer la redirection**. Exportez et réimportez le JSON. Vérifiez que **Aperçu** termine sur le message et que **Tester le brouillon** ouvre **Redirection réussie** après validation des mêmes réponses.
+
+SurveyJS utilise la première page comme écran de départ à partir de deux pages. Le formulaire de test fournit son texte d’accueil dans un bloc HTML modifiable dans l’onglet **JSON**. Le concepteur enregistre chaque réglage dans le JSON natif. Pour un champ déjà traduit, il modifie la valeur de la langue d’ouverture et conserve les autres traductions. Les coordonnées de logo fournies dans l’en-tête avancé d’un thème priment sur la position du formulaire. Une adresse de redirection peut être relative ou utiliser HTTP(S). L’aperçu de l’éditeur isole la redirection et le rendu autonome `schema` l’exécute après validation. [Pages de départ et de fin SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/create-a-multi-page-survey)
+
 ## Vérifier les types de questions
 
 Ajoutez les types suivants depuis la palette. Pour chaque question, modifiez ses **Propriétés**, puis ouvrez **Tester cette question** sous sa carte. Le rendu SurveyJS applique les réglages de la question sélectionnée.
@@ -350,9 +359,9 @@ export function Editeur({ readOnly }: { readOnly: boolean }) {
 
 | Option | Effet dans l’éditeur |
 | --- | --- |
-| `tabs` | Liste des onglets autorisés parmi `designer`, `rules`, `theme`, `translations` et `json`. Une liste vide masque les onglets. Si l’onglet actif disparaît, le premier disponible prend le relais. |
+| `tabs` | Liste des onglets autorisés parmi `designer`, `settings`, `rules`, `theme`, `translations` et `json`. Une liste vide masque les onglets. Si l’onglet actif disparaît, le premier disponible prend le relais. |
 | `paletteTypes` | Liste des types proposés pour l’ajout et la duplication dans le concepteur. Identifiez les nombres et les dates par `number` et `date`, et les panneaux par `panel` et `paneldynamic`. Les éléments déjà présents restent accessibles selon leur compatibilité. |
-| `designerProperties` | Champs visibles dans le concepteur. `title`, `description`, `name` et `isRequired` règlent les champs généraux. `typeSettings` couvre les options propres au type et les occurrences des panneaux. `startWithNewLine` règle la disposition. `validators`, `visibleIf`, `enableIf` et `requiredIf` régissent les validations et conditions. |
+| `designerProperties` | Champs visibles dans le concepteur. `title`, `description`, `name` et `isRequired` règlent les champs généraux. `typeSettings` couvre les options propres au type et les occurrences des panneaux. `startWithNewLine` règle la disposition. `validators`, `visibleIf`, `enableIf` et `requiredIf` régissent les validations et conditions. `pageSettings` donne accès aux réglages de navigation des pages. |
 | `fieldTemplates` | Entrées supplémentaires de la palette. Chaque modèle a un `id` unique, un `label`, une `description` facultative pour la palette et une `definition` SurveyJS. |
 | `readOnly` | Désactive les modifications, le glisser-déposer, les imports, l’historique et la relance de sauvegarde. Les onglets autorisés, la navigation entre pages, l’aperçu interactif et les exports restent accessibles. |
 

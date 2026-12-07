@@ -3,10 +3,15 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'formesquisse-builder/editor.css';
 import contactSurvey from './contact-survey.json';
-import { DemoEditor } from './demo-editor';
+import { DemoEditor, readDraft } from './demo-editor';
 import './style.css';
 
-const preview = new URLSearchParams(window.location.search).get('mode') === 'apercu';
+const mode = new URLSearchParams(window.location.search).get('mode');
+const example = mode === 'apercu';
+const testing = mode === 'brouillon';
+const confirmation = mode === 'confirmation-test';
+const respondent = example || testing || confirmation;
+const schema = example ? contactSurvey : testing ? readDraft().document : undefined;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -16,13 +21,19 @@ createRoot(document.getElementById('root')!).render(
           <span className="demo-brand-mark" aria-hidden="true" />
           Formesquisse Builder
         </span>
-        <a href={preview ? './' : '?mode=apercu'}>
-          {preview ? 'Ouvrir l’éditeur' : 'Tester le formulaire SurveyJS'}
-        </a>
+        {respondent ? <a href="./">Ouvrir l’éditeur</a> : (
+          <nav className="demo-header-links" aria-label="Formulaires de test">
+            <a href="?mode=brouillon">Tester le brouillon</a>
+            <a href="?mode=apercu">Tester le formulaire SurveyJS</a>
+          </nav>
+        )}
       </div>
     </header>
-    <main className={`demo-container demo-main${preview ? ' demo-preview' : ''}`}>
-      {preview ? <FormesquisseBuilder schema={contactSurvey} /> : <DemoEditor />}
+    <main className={`demo-container demo-main${respondent ? ' demo-preview' : ''}`}>
+      {schema && <FormesquisseBuilder schema={schema} />}
+      {testing && !schema && <section><h1>Aucun brouillon à tester</h1><p>Créez ou importez un formulaire dans l’éditeur.</p></section>}
+      {confirmation && <section><h1>Redirection réussie</h1><p>Le formulaire a ouvert cette page après sa validation.</p></section>}
+      {!respondent && <DemoEditor />}
     </main>
   </StrictMode>,
 );
