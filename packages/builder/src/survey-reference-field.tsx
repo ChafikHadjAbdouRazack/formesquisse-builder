@@ -4,6 +4,7 @@ import type { RefObject } from 'react';
 export interface SurveyReferenceOptions {
   answers: { name: string; title: string }[];
   calculations: string[];
+  result?: { name: string; title: string }[];
 }
 
 export function SurveyReferenceField({
@@ -70,7 +71,7 @@ export function SurveyReferenceField({
           />
         )}
       </label>
-      {!readOnly && (references.answers.length > 0 || references.calculations.length > 0) && (
+      {!readOnly && (references.answers.length > 0 || references.calculations.length > 0 || Boolean(references.result?.length)) && (
         <select
           className="fq-reference-picker"
           aria-label={`Insérer une référence · ${label}`}
@@ -78,6 +79,11 @@ export function SurveyReferenceField({
           onChange={(event) => insert(event.target.value)}
         >
           <option value="">Insérer une référence</option>
+          {Boolean(references.result?.length) && (
+            <optgroup label="Résultat du quiz">
+              {references.result?.map(({ name, title }) => <option key={name} value={name}>{title} · {`{${name}}`}</option>)}
+            </optgroup>
+          )}
           {references.answers.length > 0 && (
             <optgroup label="Réponses">
               {references.answers.map(({ name, title }) => <option key={name} value={name}>{title} · {`{${name}}`}</option>)}

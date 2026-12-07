@@ -736,13 +736,24 @@ function DraftEditor({
   function removeChoice(choice: Choice, restoreFocus: () => void) {
     if (!editableQuestion || !isChoiceQuestion(editableQuestion)) return;
     const definition = editableQuestion;
+    const value = getChoiceValue(choice);
 
-    const rules = getAffectedRules([definition], { choiceValue: String(getChoiceValue(choice)) });
+    const rules = getAffectedRules([definition], { choiceValue: String(value) });
     const confirm = () => {
-      const updated = {
+      const updated: ChoiceQuestion = {
         ...definition,
         choices: definition.choices?.filter((current) => current !== choice),
       };
+      if (!updated.choices?.some((current) => getChoiceValue(current) === value)) {
+        const { correctAnswer } = definition;
+        if (Array.isArray(correctAnswer) && correctAnswer.includes(value)) {
+          const remaining = correctAnswer.filter((answer) => answer !== value);
+          if (remaining.length) updated.correctAnswer = remaining;
+          else delete updated.correctAnswer;
+        } else if (correctAnswer === value) {
+          delete updated.correctAnswer;
+        }
+      }
       setPages(applySurveyChanges(pages, rules.affected, new Map([[definition, updated]])));
       restoreFocus();
     };
@@ -1289,7 +1300,7 @@ function DraftEditor({
                   { ...page, properties: { ...page.properties, description } }, { fromInput },
                 )}
               />}
-              {showProperty('pageSettings') && <PageNavigationSettings properties={page.properties}
+              {showProperty('pageSettings') && <PageNavigationSettings key={`${page.id}-${fieldsVersion}`} properties={page.properties}
                 locale={getOpeningLocale(draft.properties)} onChange={(changes, fromInput) => updatePage(
                   { ...page, properties: applySettings(page.properties, changes) }, { fromInput },
                 )} />}

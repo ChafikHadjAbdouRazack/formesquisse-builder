@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { FormLayoutSettings } from './layout-settings.js';
-import { SelectSetting } from './question-settings.js';
+import { IntegerSetting, SelectSetting } from './question-settings.js';
 import { isEditableText, isSurveyObject } from './question-types.js';
 import type { SurveyObject } from './question-types.js';
 import { PreservedProperties } from './question-fields.js';
@@ -28,9 +28,14 @@ const buttonLabels = {
   startSurveyText: 'Bouton Démarrer', pagePrevText: 'Bouton Précédent',
   pageNextText: 'Bouton Suivant', completeText: 'Bouton Terminer',
 };
+const quizResultReferences = [
+  { name: 'correctAnswers', title: 'Nombre de bonnes réponses' },
+  { name: 'incorrectAnswers', title: 'Nombre de mauvaises réponses' },
+  { name: 'questionCount', title: 'Nombre de questions évaluées' },
+];
 
 export const pageNavigationProperties = [
-  'showNavigationButtons', 'navigationButtonsVisibility', 'navigationTitle', 'navigationDescription',
+  'showNavigationButtons', 'navigationButtonsVisibility', 'navigationTitle', 'navigationDescription', 'timeLimit', 'maxTimeToFinish',
 ];
 
 export function applySettings<T extends SurveyObject>(properties: T, changes: SurveyObject): T {
@@ -148,6 +153,9 @@ export function SurveySettings({ draft, references, onChange, readOnly }: {
     : storedProgressType === 'requiredQuestion' || storedProgressType === 'correctQuestion' ? `${storedProgressType}s` : storedProgressType;
   const showStart = properties.firstPageIsStartPage ?? properties.firstPageIsStarted;
   const showCompletion = properties.showCompletePage ?? properties.showCompletedPage ?? true;
+  const legacyTimerLocation = properties.showTimerPanel;
+  const showTimer = properties.showTimer ?? (legacyTimerLocation === 'top' || legacyTimerLocation === 'bottom');
+  const timerMode = properties.timerInfoMode ?? properties.showTimerPanelMode;
   const showProgressText = properties.progressBarShowNavigationText ?? properties.progressBarShowPageTitles ?? (storedProgressType === 'buttons');
   const localized = [...Object.keys(buttonLabels), 'logo', 'completedHtml'].some((key) => isSurveyObject(properties[key]));
 
@@ -190,11 +198,32 @@ export function SurveySettings({ draft, references, onChange, readOnly }: {
           {showStart === true && pages.length < 2 && <p className="fq-editor-hint">Ajoutez une deuxième page pour utiliser la page de départ.</p>}
         </fieldset>
         <fieldset className="fq-editor-panel fq-editor-fields">
+          <legend>Minuterie du quiz</legend>
+          <ToggleSetting label="Activer la minuterie" checked={showTimer === true}
+            onChange={(enabled) => onChange({
+              showTimer: enabled, showTimerPanel: undefined,
+              timerLocation: properties.timerLocation ?? (legacyTimerLocation === 'bottom' ? 'bottom' : undefined),
+            })} />
+          {showTimer === true && <>
+            <TimeLimitSetting label="Durée totale (secondes)" name="timeLimit" legacyName="maxTimeToFinish"
+              properties={properties} onChange={onChange} />
+            <TimeLimitSetting label="Durée par défaut par page (secondes)" name="timeLimitPerPage" legacyName="maxTimeToFinishPage"
+              properties={properties} onChange={onChange} />
+            <SelectSetting label="Compteurs affichés" value={timerMode === 'all' ? 'combined' : timerMode ?? 'combined'}
+              options={{ combined: 'Page et formulaire', page: 'Page', survey: 'Formulaire' }}
+              onChange={(timerInfoMode) => onChange({ timerInfoMode, showTimerPanelMode: undefined })} />
+            <SelectSetting label="Position de la minuterie"
+              value={properties.timerLocation ?? (legacyTimerLocation === 'bottom' ? 'bottom' : 'top')}
+              options={{ top: 'En haut', bottom: 'En bas' }}
+              onChange={(timerLocation) => onChange({ timerLocation, showTimer: true, showTimerPanel: undefined })} />
+          </>}
+        </fieldset>
+        <fieldset className="fq-editor-panel fq-editor-fields">
           <legend>Fin du formulaire</legend>
           <ToggleSetting label="Afficher l’écran de fin" checked={showCompletion === true}
             onChange={(showCompletePage) => onChange({ showCompletePage, showCompletedPage: undefined })} />
           <TextSetting label="Message de fin (HTML)" name="completedHtml" value={properties.completedHtml} locale={locale}
-            references={references} onChange={onChange} />
+            references={{ ...references, result: quizResultReferences }} onChange={onChange} />
           {isEditableText(properties.navigateToUrl)
             ? <RedirectSetting value={properties.navigateToUrl ?? ''} onChange={onChange} />
             : <PreservedProperties names={['navigateToUrl']} />}
@@ -204,6 +233,22 @@ export function SurveySettings({ draft, references, onChange, readOnly }: {
       {localized && <p className="fq-editor-hint">Les champs déjà traduits modifient la langue d’ouverture du formulaire, {localeLabel(locale)}.</p>}
     </fieldset>
   );
+}
+
+function TimeLimitSetting({ label, name, legacyName, properties, onChange, placeholder = 'Sans limite' }: {
+  label: string;
+  name: string;
+  legacyName: string;
+  properties: SurveyObject;
+  onChange: SettingsChange;
+  placeholder?: string;
+}) {
+  const value = properties[name] ?? properties[legacyName];
+  if (value !== undefined && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)) {
+    return <PreservedProperties names={[properties[name] === undefined ? legacyName : name]} />;
+  }
+  return <IntegerSetting label={label} min={0} value={value} placeholder={placeholder}
+    onChange={(limit) => onChange({ [name]: limit, [legacyName]: undefined }, true)} />;
 }
 
 export function PageNavigationSettings({ properties, locale, onChange }: {
@@ -227,6 +272,8 @@ export function PageNavigationSettings({ properties, locale, onChange }: {
         locale={locale} onChange={onChange} />
       <TextSetting label="Description dans la progression" name="navigationDescription" value={properties.navigationDescription}
         locale={locale} onChange={onChange} />
+      <TimeLimitSetting label="Durée de cette page (secondes)" name="timeLimit" legacyName="maxTimeToFinish"
+        properties={properties} onChange={onChange} placeholder="Durée par défaut" />
     </fieldset>
   );
 }

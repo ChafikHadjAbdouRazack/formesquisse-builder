@@ -11,6 +11,7 @@ import {
   getPreservedQuestionProperties, getSurveyText, hasRequiredCondition, isDisplayElement, isEditableText, isNumericInput, isRangeQuestion,
 } from './question-types.js';
 import type { Question, TextItem } from './question-types.js';
+import { QuizAnswerSettings, supportsQuizAnswer } from './quiz-answer-settings.js';
 import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
@@ -38,6 +39,7 @@ export function QuestionProperties({
   const renamePending = requiresRenameConfirmation && nameInput.trim() !== question.name;
   const conditionalRequirement = hasRequiredCondition(question);
   const layoutProperties = showProperty('layout') ? elementLayoutProperties(question) : [];
+  const editQuizAnswer = showProperty('typeSettings') && supportsQuizAnswer(question);
 
   function updateInput(question: Question) {
     onChange(question, true);
@@ -144,10 +146,17 @@ export function QuestionProperties({
           {question.type === 'file' && <FileSettings question={question} onChange={onChange} />}
           {question.type === 'signaturepad' && <SignatureSettings question={question} onChange={onChange} />}
           {choiceSettings}
+          {editQuizAnswer && <QuizAnswerSettings question={question} onChange={(answer, fromInput) => {
+            const next = { ...question };
+            if (answer === undefined) delete next.correctAnswer;
+            else next.correctAnswer = answer;
+            onChange(next, fromInput);
+          }} />}
           {children}
         </>
       )}
-      <PreservedProperties names={getPreservedQuestionProperties(question).filter((key) => !layoutProperties.includes(key))} />
+      <PreservedProperties names={getPreservedQuestionProperties(question).filter((key) =>
+        !layoutProperties.includes(key) && !(editQuizAnswer && key === 'correctAnswer'))} />
     </div>
   );
 }
