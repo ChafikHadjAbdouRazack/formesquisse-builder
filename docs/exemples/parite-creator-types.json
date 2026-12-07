@@ -1,0 +1,100 @@
+{
+  "title": "Réservation de salle",
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "pages": [
+    {
+      "name": "reservation",
+      "title": "Réservation",
+      "elements": [
+        {
+          "type": "text",
+          "name": "contact",
+          "title": "Nom du contact",
+          "isRequired": true
+        },
+        {
+          "type": "boolean",
+          "name": "projection",
+          "title": "Prévoyez-vous une projection ?",
+          "labelTrue": "Avec projection",
+          "labelFalse": "Sans projection",
+          "displayMode": "radio"
+        },
+        {
+          "type": "tagbox",
+          "name": "equipements",
+          "title": "Équipements à réserver",
+          "choices": [
+            { "value": "micro", "text": "Microphone" },
+            { "value": "ecran", "text": "Écran" },
+            { "value": "pupitre", "text": "Pupitre" }
+          ],
+          "validators": [
+            { "type": "answercount", "maxCount": 2, "text": "Sélectionnez au plus deux équipements." }
+          ]
+        },
+        {
+          "type": "slider",
+          "name": "duree",
+          "title": "Durée de réservation (heures)",
+          "min": 1,
+          "max": 8,
+          "step": 1,
+          "defaultValue": 2
+        },
+        {
+          "type": "expression",
+          "name": "cout",
+          "title": "Coût estimé",
+          "expression": "{duree} * 25",
+          "displayStyle": "currency",
+          "currency": "EUR"
+        },
+        {
+          "type": "html",
+          "name": "consigne",
+          "html": "<p><strong>Libérez la salle</strong> à la fin du créneau.</p>"
+        },
+        {
+          "type": "image",
+          "name": "repere",
+          "altText": "Repère de réservation",
+          "imageLink": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR4nGNQdiuhCmIYNWjUoFGDRg0aNWjUoIE3CAA7Q/FQSLhE9gAAAABJRU5ErkJggg==",
+          "imageWidth": 24,
+          "imageHeight": 24
+        }
+      ]
+    },
+    {
+      "name": "inventaire",
+      "title": "Inventaire du matériel",
+      "elements": [
+        {
+          "type": "filter",
+          "name": "filtre",
+          "targetQuestion": "stock",
+          "searchFields": ["materiel"]
+        },
+        {
+          "type": "matrixdynamic",
+          "name": "stock",
+          "title": "Matériel disponible",
+          "readOnly": true,
+          "allowSort": true,
+          "sortCriteria": [{ "field": "materiel", "direction": "asc" }],
+          "pageSize": 2,
+          "columns": [
+            { "name": "materiel", "title": "Matériel", "cellType": "text" },
+            { "name": "quantite", "title": "Quantité", "cellType": "text", "inputType": "number" }
+          ],
+          "defaultValue": [
+            { "materiel": "Pupitre", "quantite": 1 },
+            { "materiel": "Écran", "quantite": 2 },
+            { "materiel": "Microphone", "quantite": 4 }
+          ]
+        }
+      ]
+    }
+  ]
+}

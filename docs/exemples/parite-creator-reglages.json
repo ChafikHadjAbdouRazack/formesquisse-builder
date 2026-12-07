@@ -1,0 +1,119 @@
+{
+  "title": { "default": "Room booking", "fr": "Réserver une salle" },
+  "locale": "fr",
+  "showQuestionNumbers": "off",
+  "showProgressBar": true,
+  "progressBarLocation": "aboveHeader",
+  "pageNextText": { "default": "Continue", "fr": "Poursuivre" },
+  "completeText": { "default": "Confirm booking", "fr": "Confirmer la réservation" },
+  "completedHtml": { "default": "<p>Booking recorded.</p>", "fr": "<p>Réservation enregistrée.</p>" },
+  "navigateToUrl": "/confirmation-test",
+  "logo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR4nGNQdiuhCmIYNWjUoFGDRg0aNWjUoIE3CAA7Q/FQSLhE9gAAAABJRU5ErkJggg==",
+  "logoPosition": "right",
+  "formesquisseLocales": ["fr", "en"],
+  "formesquisseTheme": {
+    "themeName": "default",
+    "colorPalette": "light",
+    "headerView": "advanced",
+    "header": { "height": 150, "backgroundColor": "#e3edfb", "inheritWidthFrom": "container" },
+    "cssVariables": {
+      "--sjs2-color-project-brand-600": "#234674",
+      "--sjs2-typography-font-family-text": "Georgia, serif"
+    }
+  },
+  "pages": [
+    {
+      "name": "coordonnees",
+      "title": "Coordonnées",
+      "elements": [
+        {
+          "type": "text",
+          "name": "contact",
+          "title": "Nom du contact",
+          "placeholder": "Exemple Amina Dossou",
+          "isRequired": true,
+          "width": "60%"
+        },
+        {
+          "type": "text",
+          "name": "reference",
+          "title": "Référence du dossier",
+          "startWithNewLine": false,
+          "width": "40%",
+          "defaultValue": "RS-012",
+          "maskType": "pattern",
+          "maskSettings": { "pattern": "RS-999" },
+          "validators": [
+            { "type": "expression", "expression": "{reference} != {contact}", "text": "Saisissez une référence distincte." }
+          ]
+        },
+        {
+          "type": "radiogroup",
+          "name": "capacite",
+          "title": "Capacité de la salle",
+          "choices": [4, 10],
+          "defaultValue": 4
+        },
+        {
+          "type": "text",
+          "inputType": "number",
+          "name": "places",
+          "title": "Nombre de places",
+          "min": 1,
+          "maxValueExpression": "{capacite}",
+          "defaultValue": 2
+        },
+        {
+          "type": "checkbox",
+          "name": "options",
+          "title": "Options disponibles",
+          "choicesOrder": "asc",
+          "showNoneItem": true,
+          "choices": [
+            { "value": "ecran", "text": "Écran" },
+            { "value": "micro", "text": "Microphone", "visibleIf": "{places} >= 2" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "reservation",
+      "title": "Réservation",
+      "elements": [
+        {
+          "type": "dropdown",
+          "name": "priorite",
+          "title": "Option prioritaire",
+          "choicesFromQuestion": "options",
+          "choicesFromQuestionMode": "selected"
+        },
+        {
+          "type": "dropdown",
+          "name": "salle",
+          "title": "Salle",
+          "choicesByUrl": { "url": "/api/salles-test", "path": "salles", "valueName": "id", "titleName": "nom" }
+        },
+        {
+          "type": "rating",
+          "name": "confort",
+          "title": "Importance du confort",
+          "rateValues": [
+            { "value": 1, "text": "Secondaire" },
+            { "value": 5, "text": "Essentiel" }
+          ]
+        },
+        {
+          "type": "paneldynamic",
+          "name": "participants",
+          "title": "Participants",
+          "panelCountExpression": "{places}",
+          "templateVisibleIf": "{panel.present} = true",
+          "templateElements": [
+            { "type": "boolean", "name": "present", "defaultValue": true, "title": "Présent" },
+            { "type": "text", "name": "nom", "title": "Nom du participant", "requiredIf": "{panel.present} = true" }
+          ]
+        }
+      ]
+    }
+  ]
+}

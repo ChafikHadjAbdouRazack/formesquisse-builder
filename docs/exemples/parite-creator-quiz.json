@@ -1,0 +1,50 @@
+{
+  "title": "Vérifier une réservation",
+  "locale": "fr",
+  "firstPageIsStartPage": true,
+  "startSurveyText": "Démarrer le quiz",
+  "showTimer": true,
+  "timeLimit": 90,
+  "timeLimitPerPage": 30,
+  "completedHtml": "<p>Bonnes réponses : {correctAnswers} sur {questionCount}.</p>",
+  "pages": [
+    {
+      "name": "accueil",
+      "title": "Consignes",
+      "elements": [
+        { "type": "html", "name": "consignes", "html": "<p>Choisissez une réponse par page.</p>" }
+      ]
+    },
+    {
+      "name": "capacite",
+      "title": "Capacité",
+      "elements": [
+        {
+          "type": "radiogroup",
+          "name": "jauge",
+          "title": "La salle a dix places. Combien de personnes au maximum peut-on accueillir ?",
+          "isRequired": true,
+          "choices": [8, 10, 12],
+          "correctAnswer": 10
+        }
+      ]
+    },
+    {
+      "name": "creneau",
+      "title": "Créneau",
+      "elements": [
+        {
+          "type": "radiogroup",
+          "name": "liberation",
+          "title": "Quand faut-il libérer la salle ?",
+          "isRequired": true,
+          "choices": [
+            { "value": "fin", "text": "À la fin du créneau" },
+            { "value": "lendemain", "text": "Le lendemain" }
+          ],
+          "correctAnswer": "fin"
+        }
+      ]
+    }
+  ]
+}
