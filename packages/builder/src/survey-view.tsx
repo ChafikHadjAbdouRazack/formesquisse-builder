@@ -28,11 +28,31 @@ export interface FormesquisseAttachmentHandlers {
   onClearFiles?: (model: Model, event: ClearFilesEvent) => void;
 }
 
+export function isWebUrl(value: string, base = 'https://example.test/') {
+  try {
+    const { protocol } = new URL(value, base);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 export function createSurveyModel(schema: object, theme?: FormesquisseTheme, options?: ISurveyOptions) {
   const { definition, theme: documentTheme } = splitSurveyDocument(schema as SurveyObject);
   const model = new FormSurveyModel(definition, options);
+  model.onNavigateToUrl.add((_, event) => {
+    if (event.url && !isWebUrl(event.url, globalThis.document?.baseURI)) event.allow = false;
+  });
   const appearance = getRenderableTheme(theme ?? documentTheme);
-  if (appearance) model.applyTheme(appearance);
+  const headerView = appearance?.headerView ?? (appearance?.header ? 'advanced' : model.headerView);
+  const logoPlacement = model.logoPosition === 'right' ? { logoPositionX: 'right' as const }
+    : model.logoPosition === 'bottom' ? { logoPositionY: 'bottom' as const } : undefined;
+  if (logoPlacement && headerView === 'advanced') {
+    // The advanced header places its logo on a grid. Use the form setting as its default placement.
+    model.applyTheme({ ...appearance, header: { ...logoPlacement, ...appearance?.header } });
+  } else if (appearance) {
+    model.applyTheme(appearance);
+  }
   return model;
 }
 
@@ -46,7 +66,11 @@ function readPreviewFile(file: File) {
 }
 
 export function createPreviewSurveyModel(schema: object) {
-  return createSurveyModel(schema, undefined, { events: {
+  const {
+    cookieName: _cookie, surveyId: _survey, surveyPostId: _post,
+    navigateToUrl: _redirect, navigateToUrlOnCondition: _conditionalRedirect, ...definition
+  } = schema as SurveyObject;
+  return createSurveyModel(definition, undefined, { events: {
     onUploadFiles: (_, { files, callback }) => {
       void Promise.all(files.map(readPreviewFile)).then(
         (attachments) => callback(attachments),

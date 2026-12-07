@@ -38,9 +38,10 @@ import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 import { SurveyRulesEditor } from './survey-rules-editor.js';
 import type { RuleSelection } from './survey-rules-editor.js';
+import { applySettings, PageNavigationSettings, pageNavigationProperties, SurveySettings } from './survey-settings.js';
 import type { FormesquisseTheme } from './survey-theme.js';
 import { SurveyThemeEditor } from './survey-theme-editor.js';
-import { getSurveyLocales, getTranslationGroups, localeLabel } from './survey-translations.js';
+import { getOpeningLocale, getSurveyLocales, getTranslationGroups, localeLabel } from './survey-translations.js';
 import { SurveyTranslationsEditor } from './survey-translations-editor.js';
 import { canMoveInto, getContainerId, getContainerPath, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
@@ -293,9 +294,6 @@ function DraftEditor({
 
   function openPreview() {
     const schema = structuredClone(toSurveySchema(draft));
-    for (const key of ['cookieName', 'surveyId', 'surveyPostId', 'navigateToUrl', 'navigateToUrlOnCondition']) {
-      delete schema[key];
-    }
     const locales = getSurveyLocales(draft, translationGroups.flatMap((group) => group.fields));
     setPreview({ schema, locales });
   }
@@ -1144,8 +1142,13 @@ function DraftEditor({
                   { ...page, properties: { ...page.properties, description } }, { fromInput },
                 )}
               />}
+              {showProperty('pageSettings') && <PageNavigationSettings properties={page.properties}
+                locale={getOpeningLocale(draft.properties)} onChange={(changes, fromInput) => updatePage(
+                  { ...page, properties: applySettings(page.properties, changes) }, { fromInput },
+                )} />}
               <PreservedProperties names={Object.keys(page.properties).filter((key) => key !== 'name'
-                && (!(key === 'title' || key === 'description') || !isEditableText(page.properties[key])))} />
+                && (!(key === 'title' || key === 'description') || !isEditableText(page.properties[key]))
+                && (!showProperty('pageSettings') || !pageNavigationProperties.includes(key)))} />
               <button
                 className="fq-editor-button fq-editor-danger"
                 type="button"
@@ -1157,6 +1160,10 @@ function DraftEditor({
             </div>
           )}
         </SidePanel>
+      </EditorTabPanel>
+      <EditorTabPanel headingId={headingId} name="settings" active={activeTab} visible={showTab('settings')}>
+        <SurveySettings key={fieldsVersion} draft={draft} references={globalReferences} readOnly={readOnly}
+          onChange={(changes, fromInput) => setPages(pages, { properties: applySettings(draft.properties, changes), fromInput })} />
       </EditorTabPanel>
       <EditorTabPanel headingId={headingId} name="rules" active={activeTab} visible={showTab('rules')}>
         <div className="fq-editor-actions fq-rule-views" role="group" aria-label="Types de règles">

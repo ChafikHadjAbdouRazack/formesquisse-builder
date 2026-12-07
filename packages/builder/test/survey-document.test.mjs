@@ -10,6 +10,7 @@ import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../
 import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from '../dist/survey-expressions.js';
 import { getElementRows, getSurveyLayout, moveSurveyElement } from '../dist/survey-layout.js';
 import { getAffectedTriggers, getTriggerQuestions, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from '../dist/survey-triggers.js';
+import { createPreviewSurveyModel, createSurveyModel } from '../dist/survey-view.js';
 
 function example(name) {
   return readFileSync(new URL(`../../../docs/exemples/${name}.json`, import.meta.url), 'utf8');
@@ -30,6 +31,7 @@ test.each([
   'navigation-declencheurs',
   'fichiers-signature',
   'configuration-integrateur',
+  'reglages-formulaire',
 ])('exports %s without losing any SurveyJS properties', (name) => {
   const json = example(name);
   const exported = JSON.stringify(toSurveySchema(parseSurveyDocument(`\uFEFF${json}`)));
@@ -375,6 +377,28 @@ test('parité Creator : le quiz importé garde sa minuterie et le moteur calcule
     assert.equal(survey.getCorrectAnswerCount(), 2);
   } finally {
     survey.dispose();
+  }
+});
+
+test('keeps redirect destinations in the public model and removes them from the editor preview', () => {
+  const schema = {
+    ...JSON.parse(example('reglages-formulaire')),
+    navigateToUrl: '?mode=confirmation-test',
+    navigateToUrlOnCondition: [{ expression: '{creneau} = "Matin"', url: '/confirmation-matin' }],
+  };
+  const publicModel = createSurveyModel(schema);
+  const previewModel = createPreviewSurveyModel(schema);
+  try {
+    assert.equal(publicModel.getNavigateToUrl(), '?mode=confirmation-test');
+    assert.equal(previewModel.getNavigateToUrl(), undefined);
+    publicModel.setValue('creneau', 'Matin');
+    previewModel.setValue('creneau', 'Matin');
+    assert.equal(publicModel.getNavigateToUrl(), '/confirmation-matin');
+    assert.equal(previewModel.getNavigateToUrl(), undefined);
+    assert.deepEqual(toSurveySchema(parseSurveyDocument(JSON.stringify(schema))), schema);
+  } finally {
+    publicModel.dispose();
+    previewModel.dispose();
   }
 });
 

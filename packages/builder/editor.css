@@ -617,6 +617,27 @@
   gap: 0.875rem;
 }
 
+.fq-form-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.fq-form-settings fieldset {
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.fq-form-settings legend {
+  padding-inline: 0.375rem;
+  font-weight: 650;
+}
+
+.fq-form-settings p {
+  margin: 0;
+}
+
 .fq-editor-fields label,
 .fq-option-properties legend,
 .fq-condition-properties legend,

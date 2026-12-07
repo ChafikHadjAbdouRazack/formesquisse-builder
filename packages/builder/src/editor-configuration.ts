@@ -3,6 +3,7 @@ import type { SurveyElement } from './question-types.js';
 
 export const editorTabs = [
   { name: 'designer', label: 'Concepteur' },
+  { name: 'settings', label: 'Réglages' },
   { name: 'rules', label: 'Règles' },
   { name: 'theme', label: 'Thème' },
   { name: 'translations', label: 'Traductions' },
@@ -13,7 +14,7 @@ export type FormesquisseEditorTab = (typeof editorTabs)[number]['name'];
 
 export type FormesquisseEditorProperty =
   | 'title' | 'description' | 'name' | 'isRequired' | 'typeSettings' | 'startWithNewLine'
-  | 'validators' | 'visibleIf' | 'enableIf' | 'requiredIf';
+  | 'validators' | 'visibleIf' | 'enableIf' | 'requiredIf' | 'pageSettings';
 
 export interface FormesquisseFieldTemplate {
   id: string;

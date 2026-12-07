@@ -9,7 +9,7 @@ interface StoredDraft {
   state?: 'saved' | 'error';
 }
 
-function readDraft(): StoredDraft {
+export function readDraft(): StoredDraft {
   try {
     const json = window.localStorage.getItem(storageKey);
     return json === null ? {} : { document: parseFormesquisseDocument(json), state: 'saved' };

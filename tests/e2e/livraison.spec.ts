@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import type { Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 
 const demo = 'formesquisse-builder/';
 
@@ -26,11 +26,109 @@ async function confirmImport(page: Page, path: string) {
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
 }
 
+test('règle le formulaire et vérifie la fin puis la redirection dans le rendu répondant', async ({ page }, testInfo) => {
+  const fixture = 'docs/exemples/reglages-formulaire.json';
+  const source = JSON.parse(await readFile(fixture, 'utf8'));
+  const message = '<p>Merci {contact}, votre visite est confirmée.</p>';
+  const redirect = '?mode=confirmation-test';
+
+  async function answer(form: Locator) {
+    await expect(form.getByText('Préparez votre inscription en deux étapes.', { exact: true })).toBeVisible();
+    await form.getByRole('button', { name: 'Commencer la visite' }).click();
+    await expect(form.getByRole('tab', { name: 'Votre contact', exact: true })).toBeVisible();
+    const next = form.getByRole('button', { name: 'Poursuivre' });
+    await next.click();
+    await expect(form.getByText('La réponse à cette question est obligatoire.')).toBeVisible();
+    await form.getByRole('textbox', { name: /Nom du contact/ }).fill('Amina Dossou');
+    await next.click();
+    await expect(form.getByRole('button', { name: 'Retour' })).toBeVisible();
+    await form.getByText('Matin', { exact: true }).click();
+    await form.getByRole('button', { name: 'Confirmer la visite' }).click();
+  }
+
+  await page.goto(demo);
+  await confirmImport(page, fixture);
+  const designer = page.getByRole('tab', { name: 'Concepteur' });
+  const settingsTab = page.getByRole('tab', { name: 'Réglages' });
+  await designer.press('ArrowRight');
+  await expect(settingsTab).toBeFocused();
+  const settings = page.getByRole('tabpanel', { name: 'Réglages' });
+  await expect(settings.getByLabel('Numérotation des questions')).toHaveValue('off');
+  await settings.getByLabel('Numérotation des questions').selectOption('onPage');
+  await settings.getByLabel('Numéroter les pages').check();
+  await settings.getByLabel('Afficher la barre de progression').check();
+  await settings.getByLabel('Position de la barre').selectOption('aboveHeader');
+  await settings.getByLabel('Afficher les libellés des pages').check();
+  await settings.getByLabel('Bouton Démarrer', { exact: true }).fill('Commencer la visite');
+  await settings.getByLabel('Bouton Précédent', { exact: true }).fill('Retour');
+  await settings.getByLabel('Bouton Suivant · fr', { exact: true }).fill('Poursuivre');
+  await settings.getByLabel('Bouton Terminer', { exact: true }).fill('Confirmer la visite');
+  await settings.getByLabel('Position du logo').selectOption('right');
+  await settings.getByLabel('Utiliser la première page comme page de départ').check();
+  const completion = settings.getByRole('textbox', { name: 'Message de fin (HTML) · fr' });
+  await completion.fill(message);
+  const history = page.getByRole('group', { name: 'Historique' });
+  await history.getByRole('button', { name: 'Annuler' }).click();
+  await expect(completion).toHaveValue(source.completedHtml.fr);
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await expect(completion).toHaveValue(message);
+
+  await designer.click();
+  await page.getByRole('button', { name: 'Coordonnées', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Boutons de navigation', exact: true }).selectOption('show');
+  await page.getByLabel('Libellé dans la progression').fill('Votre contact');
+
+  await page.getByRole('link', { name: 'Tester le brouillon' }).click();
+  const logo = page.getByRole('main').locator(`img[src="${source.logo}"]`);
+  const title = page.getByText('Inscription à une visite', { exact: true });
+  await expect(logo).toBeVisible();
+  expect((await logo.boundingBox())!.x).toBeGreaterThan((await title.boundingBox())!.x);
+  await answer(page.getByRole('main'));
+  await expect(page.getByText('Merci Amina Dossou, votre visite est confirmée.')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Ouvrir l’éditeur' }).click();
+  await settingsTab.click();
+  const url = settings.getByLabel('Adresse de redirection');
+  await url.fill('mailto:confirmation@example.test');
+  await url.press('Enter');
+  await expect(settings.getByRole('alert')).toContainText('chemin relatif valide');
+  await url.fill(redirect);
+  await url.press('Enter');
+  await expect(settings.getByRole('alert')).toHaveCount(0);
+  const { path, definition } = await exportForm(page, testInfo);
+  const { firstPageIsStarted, ...original } = source;
+  expect(definition).toEqual({
+    ...original,
+    showQuestionNumbers: 'onPage', showPageNumbers: true,
+    showProgressBar: true, progressBarLocation: 'aboveHeader', progressBarShowNavigationText: true,
+    startSurveyText: 'Commencer la visite', pagePrevText: 'Retour', completeText: 'Confirmer la visite',
+    pageNextText: { ...source.pageNextText, fr: 'Poursuivre' },
+    logoPosition: 'right', firstPageIsStartPage: true,
+    completedHtml: { ...source.completedHtml, fr: message }, navigateToUrl: redirect,
+    pages: [source.pages[0], {
+      name: source.pages[1].name, title: source.pages[1].title, referenceInterne: source.pages[1].referenceInterne,
+      elements: source.pages[1].elements, showNavigationButtons: true, navigationTitle: 'Votre contact',
+    }, source.pages[2]],
+  });
+  await confirmImport(page, path);
+  await expect(url).toHaveValue(redirect);
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  await answer(preview);
+  await expect(preview.getByText('Merci Amina Dossou, votre visite est confirmée.')).toBeVisible();
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).click();
+  await page.getByRole('link', { name: 'Tester le brouillon' }).click();
+  await answer(page.getByRole('main'));
+  await expect(page).toHaveURL(new RegExp('\\?mode=confirmation-test$'));
+  await expect(page.getByRole('heading', { name: 'Redirection réussie' })).toBeVisible();
+});
+
 test('personnalise l’éditeur installé et retrouve les modèles après réimport', async ({ page }, testInfo) => {
   await page.goto('exemple-react/');
   await page.getByRole('tab', { name: 'JSON', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Limiter l’éditeur' }).check();
   await expect(page.getByRole('tab', { name: 'JSON', exact: true, includeHidden: true })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Réglages', exact: true, includeHidden: true })).toHaveCount(0);
   const designer = page.getByRole('tab', { name: 'Concepteur' });
   await expect(designer).toHaveAttribute('aria-selected', 'true');
   await designer.press('End');
@@ -127,6 +225,9 @@ test('verrouille l’édition en lecture seule et garde l’aperçu interactif',
   await expect(page.getByRole('heading', { name: 'Contact', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Règles' }).click();
   await expect(page.getByRole('combobox', { name: 'Cible de la règle' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'Réglages' }).click();
+  await expect(page.getByLabel('Numérotation des questions')).toBeDisabled();
+  await expect(page.getByLabel('Adresse de redirection')).toBeDisabled();
   await page.getByRole('tab', { name: 'Thème' }).click();
   await expect(page.getByRole('button', { name: 'Importer le thème' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Exporter le thème' })).toBeEnabled();
@@ -1604,6 +1705,7 @@ test('recalcule un texte en aperçu, refuse une boucle et préserve le formulair
 test('valide le JSON avant de l’appliquer et restaure le brouillon en une annulation', async ({ page, browser }, testInfo) => {
   await page.goto(demo);
   const designer = page.getByRole('tab', { name: 'Concepteur' });
+  const settings = page.getByRole('tab', { name: 'Réglages', exact: true });
   const rules = page.getByRole('tab', { name: 'Règles', exact: true });
   const theme = page.getByRole('tab', { name: 'Thème', exact: true });
   const translations = page.getByRole('tab', { name: 'Traductions', exact: true });
@@ -1615,6 +1717,8 @@ test('valide le JSON avant de l’appliquer et restaure le brouillon en une annu
   const redo = page.getByRole('group', { name: 'Historique' }).getByRole('button', { name: 'Rétablir' });
 
   await designer.press('ArrowRight');
+  await expect(settings).toBeFocused();
+  await settings.press('ArrowRight');
   await expect(rules).toBeFocused();
   await rules.press('ArrowRight');
   await expect(theme).toBeFocused();

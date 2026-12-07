@@ -1,0 +1,38 @@
+{
+  "title": "Inscription à une visite",
+  "locale": "fr",
+  "formesquisseLocales": ["fr", "en"],
+  "referenceExterne": "VISITE-01",
+  "showQuestionNumbers": false,
+  "showProgressBar": "off",
+  "firstPageIsStarted": false,
+  "pageNextText": { "default": "Next step", "fr": "Suite", "en": "Continue" },
+  "showCompletedPage": true,
+  "completedHtml": { "default": "<p>Booking saved.</p>", "fr": "<p>Inscription enregistrée.</p>", "en": "<p>Booking saved.</p>" },
+  "logo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR4nGNQdiuhCmIYNWjUoFGDRg0aNWjUoIE3CAA7Q/FQSLhE9gAAAABJRU5ErkJggg==",
+  "pages": [
+    {
+      "name": "accueil",
+      "title": "Bienvenue",
+      "elements": [
+        { "type": "html", "name": "consignes", "html": "<p>Préparez votre inscription en deux étapes.</p>" }
+      ]
+    },
+    {
+      "name": "coordonnees",
+      "title": "Coordonnées",
+      "navigationButtonsVisibility": "inherit",
+      "referenceInterne": "CONTACT-01",
+      "elements": [
+        { "type": "text", "name": "contact", "title": "Nom du contact", "isRequired": true }
+      ]
+    },
+    {
+      "name": "visite",
+      "title": "Visite",
+      "elements": [
+        { "type": "radiogroup", "name": "creneau", "title": "Créneau souhaité", "choices": ["Matin", "Après-midi"], "isRequired": true }
+      ]
+    }
+  ]
+}

@@ -64,6 +64,12 @@ body {
   text-underline-offset: 0.2em;
 }
 
+.demo-header-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.25rem;
+}
+
 .demo-main {
   padding-block: clamp(1.75rem, 4vw, 3rem);
 }
