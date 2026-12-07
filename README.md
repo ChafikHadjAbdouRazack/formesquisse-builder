@@ -507,6 +507,7 @@ export function Editeur({ readOnly }: { readOnly: boolean }) {
 | --- | --- |
 | `tabs` | Liste des onglets autorisés parmi `designer`, `settings`, `rules`, `theme`, `translations` et `json`. Une liste vide masque les onglets. Si l’onglet actif disparaît, le premier disponible prend le relais. |
 | `paletteTypes` | Liste des types proposés pour l’ajout et la duplication dans le concepteur. Identifiez les nombres et les dates par `number` et `date`, et les panneaux par `panel` et `paneldynamic`. Les éléments déjà présents restent accessibles selon leur compatibilité. |
+| `palette` | Catégories, ordre, libellés, sous-entrées repliables et mode compact. |
 | `designerProperties` | Champs visibles dans le concepteur. `title`, `description`, `name` et `isRequired` règlent les champs généraux. `typeSettings` couvre les options propres au type et les occurrences des panneaux. `startWithNewLine` règle le retour à la ligne et `layout` donne accès aux largeurs, aux colonnes et à l’alignement. `validators`, `visibleIf`, `enableIf` et `requiredIf` régissent les validations et conditions. `pageSettings` donne accès aux réglages de navigation des pages. |
 | `fieldTemplates` | Entrées supplémentaires de la palette. Chaque modèle a un `id` unique, un `label`, une `description` facultative pour la palette et une `definition` SurveyJS. |
 | `readOnly` | Désactive les modifications, le glisser-déposer, les imports, l’historique et la relance de sauvegarde. Les onglets autorisés, la navigation entre pages, l’aperçu interactif et les exports restent accessibles. |
@@ -514,6 +515,34 @@ export function Editeur({ readOnly }: { readOnly: boolean }) {
 Omettez une liste pour exposer les options habituelles. Une liste vide de types ou de propriétés retire les commandes correspondantes. Les listes configurent le concepteur et les onglets. Si vous voulez retirer l’édition directe du document, excluez **JSON** de `tabs`. L’import du JSON reste une commande de l’éditeur en mode modifiable.
 
 Chaque insertion copie la définition du modèle, génère un nom technique et utilise le libellé du modèle si le titre est absent. Préparez les modèles avec des valeurs JSON. Le nom `name` et l’identifiant de réponse `valueName` du modèle cèdent la place au nom généré. Un modèle est visible lorsque son type est autorisé dans la palette et instanciable par la Form Library. Pour un type ajouté par l’application, enregistrez son modèle et son rendu dans les mêmes instances de SurveyJS avant de monter l’éditeur ou le formulaire public. Un type personnalisé utilise les réglages de sa définition pour le rendu et les conserve dans le document. [Types spécialisés SurveyJS](https://surveyjs.io/form-library/documentation/customize-question-types/create-specialized-question-types) · [Champ Oui/Non SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/boolean-question-model)
+
+#### Palette et types personnalisés
+
+Passez les catégories dans l’ordre voulu. Chaque catégorie peut contenir des types natifs, des références aux identifiants de `fieldTemplates` et des groupes repliables. Les catégories ont des identifiants distincts. Les groupes ont des identifiants distincts dans leur catégorie.
+
+```tsx
+const palette: FormesquissePaletteConfiguration = {
+  compact: true,
+  categories: [{
+    id: 'contact',
+    label: 'Contact',
+    items: [
+      { type: 'text', label: 'Réponse courte' },
+      {
+        id: 'modeles-contact',
+        label: 'Modèles de contact',
+        items: [{ template: 'coordonnees' }],
+      },
+    ],
+  }],
+};
+```
+
+Passez cet objet à `configuration.palette`. Le premier emplacement d’une entrée prévaut et les entrées autorisées sans emplacement explicite suivent les catégories dans leur ordre habituel. Les références indisponibles sont ignorées et les groupes ou catégories vides sont masqués. Le libellé personnalisé s’applique à la palette. En mode compact, les libellés restent visibles et les descriptions sont masquées.
+
+Pour ajouter un type spécialisé, enregistrez-le dans `ComponentCollection.Instance` avec `questionJSON`. Pour un type composite, fournissez `elementsJSON` avec les champs internes et leurs noms stables. Utilisez le nom enregistré comme `definition.type` dans `fieldTemplates`. Si `paletteTypes` est renseigné, ajoutez-y également ce nom. Le JSON du formulaire exporté contient le type et les réglages de la question. Enregistrez les mêmes composants dans chaque application qui ouvre l’export, y compris en mode public. [Exemple React](examples/react/src/custom-palette.ts) · [Formulaire de référence](docs/exemples/palette-personnalisee.json) · [Types spécialisés SurveyJS](https://surveyjs.io/form-library/documentation/customize-question-types/create-specialized-question-types) · [Types composites SurveyJS](https://surveyjs.io/form-library/documentation/customize-question-types/create-composite-question-types)
+
+Pour tester avec l’archive dans l’application React indépendante, exécutez `npm ci`, `npm run build` et `npm run test:package`. Lancez ensuite `npm run preview -- --outDir ../../dist/verification --host 127.0.0.1 --port 4175` et ouvrez `http://127.0.0.1:4175/exemple-react/`. Cochez **Utiliser la palette personnalisée**, ouvrez **Contact → Modèles de contact** et ajoutez **Coordonnées complètes**.
 
 #### Langue et apparence de l’éditeur
 

@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import 'formesquisse-builder/editor.css';
 import 'formesquisse-builder/survey.css';
 import { CodeMirrorJsonEditor } from './code-mirror-json-editor';
+import { customPalette, customTemplates } from './custom-palette';
 
 const storageKey = 'exemple-react.formulaire';
 
@@ -110,6 +111,8 @@ function App() {
   const [limited, setLimited] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   const [useCodeMirror, setUseCodeMirror] = useState(false);
+  const [useCustomPalette, setUseCustomPalette] = useState(false);
+  const [compactPalette, setCompactPalette] = useState(false);
   const [publicTest, setPublicTest] = useState(false);
 
   function save(document: FormesquisseDocument) {
@@ -136,6 +139,8 @@ function App() {
         <label><input type="checkbox" checked={limited} onChange={(event) => setLimited(event.target.checked)} /> Limiter l’éditeur</label>
         <label><input type="checkbox" checked={readOnly} onChange={(event) => setReadOnly(event.target.checked)} /> Lecture seule</label>
         <label><input type="checkbox" checked={useCodeMirror} onChange={(event) => setUseCodeMirror(event.target.checked)} /> Utiliser CodeMirror pour le JSON</label>
+        <label><input type="checkbox" checked={useCustomPalette} onChange={(event) => setUseCustomPalette(event.target.checked)} /> Utiliser la palette personnalisée</label>
+        {useCustomPalette && <label><input type="checkbox" checked={compactPalette} onChange={(event) => setCompactPalette(event.target.checked)} /> Palette compacte</label>}
         {draft && <button type="button" onClick={() => setPublicTest(!publicTest)}>
           {publicTest ? 'Revenir au concepteur' : 'Tester le stockage des pièces en mode public'}
         </button>}
@@ -145,6 +150,10 @@ function App() {
           configuration={{
             ...(limited ? limitedConfiguration : undefined), readOnly,
             jsonEditor: useCodeMirror ? CodeMirrorJsonEditor : undefined,
+            palette: useCustomPalette ? { ...customPalette, compact: compactPalette } : undefined,
+            fieldTemplates: useCustomPalette
+              ? [...(limited ? limitedConfiguration.fieldTemplates ?? [] : []), ...customTemplates]
+              : limited ? limitedConfiguration.fieldTemplates : undefined,
           }} />
       )}
     </main>

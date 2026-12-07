@@ -10,6 +10,7 @@ export type { FormesquisseSaveStatus } from './question-editor.js';
 export type {
   FormesquisseEditorAppearance, FormesquisseEditorConfiguration, FormesquisseEditorProperty,
   FormesquisseEditorTab, FormesquisseFieldTemplate, FormesquisseDesignerConfiguration, FormesquissePreviewConfiguration,
+  FormesquissePaletteCategory, FormesquissePaletteConfiguration, FormesquissePaletteGroup, FormesquissePaletteItem,
   FormesquisseJsonEditorProps,
 } from './editor-configuration.js';
 export { englishMessages as formesquisseEnglishMessages } from './editor-messages.en.js';

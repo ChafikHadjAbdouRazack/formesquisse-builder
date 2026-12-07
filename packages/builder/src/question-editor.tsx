@@ -9,6 +9,7 @@ import type { ConditionSource } from './condition-settings.js';
 import { createDraftHistory, recordDraftChange, restoreDraft } from './draft-history.js';
 import type { EditorSelection, HistoryDirection } from './draft-history.js';
 import { editorTabs, getFieldTemplates, getPaletteType } from './editor-configuration.js';
+import { QuestionPalette } from './question-palette.js';
 import type { FormesquisseEditorConfiguration, FormesquisseEditorProperty, FormesquisseEditorTab, FormesquisseFieldTemplate } from './editor-configuration.js';
 import { ElementList } from './element-list.js';
 import { ElementActions, ElementLayout, PanelProperties } from './element-settings.js';
@@ -178,7 +179,7 @@ function DraftEditor({
   const { locale, t } = useEditorLocalization();
   const headingId = useId();
   const {
-    readOnly = false, tabs, paletteTypes, designerProperties, fieldTemplates, direction = 'ltr', appearance, designer,
+    readOnly = false, tabs, paletteTypes, palette, designerProperties, fieldTemplates, direction = 'ltr', appearance, designer,
   } = configuration;
   const paletteVisibility = designer?.palette ?? 'auto';
   const propertiesVisibility = designer?.properties ?? 'auto';
@@ -1122,20 +1123,20 @@ function DraftEditor({
             </p>
           )}
           {!hasPalette && <p className="fq-editor-hint">{t('Aucun type disponible.')}</p>}
-          <div className="fq-editor-palette">
-            {questionPalette.map((type) => (
-              <PaletteButton key={type} icon={questionTypes[type].icon} label={t(questionTypes[type].label)} description={t(questionTypes[type].description)} onAdd={() => addQuestion(type)} />
-            ))}
-            {panelPalette.map((type) => (
-              <PaletteButton key={type} icon={panelTypes[type].icon} label={t(panelTypes[type].label)} description={t(panelTypes[type].description)} onAdd={() => addPanel(type)} />
-            ))}
-            {templates.map((template) => (
-              <PaletteButton
-                key={`template-${template.id}`} icon="◇" label={template.label}
-                description={template.description} onAdd={() => addFieldTemplate(template)}
-              />
-            ))}
-          </div>
+          <QuestionPalette configuration={palette} entries={[
+            ...questionPalette.map((type) => ({
+              id: `type:${type}`, icon: questionTypes[type].icon, label: t(questionTypes[type].label),
+              description: t(questionTypes[type].description), onAdd: () => addQuestion(type),
+            })),
+            ...panelPalette.map((type) => ({
+              id: `type:${type}`, icon: panelTypes[type].icon, label: t(panelTypes[type].label),
+              description: t(panelTypes[type].description), onAdd: () => addPanel(type),
+            })),
+            ...templates.map((template) => ({
+              id: `template:${template.id}`, icon: '◇', label: template.label,
+              description: template.description, onAdd: () => addFieldTemplate(template),
+            })),
+          ]} />
         </SidePanel>}
 
         <DndContext
@@ -1498,24 +1499,6 @@ function EditorTabPanel({ headingId, name, active, visible, className, children 
     <div className={className} id={id} role="tabpanel" aria-labelledby={id + '-tab'} tabIndex={0} hidden={active !== name}>
       {children}
     </div>
-  );
-}
-
-function PaletteButton({ label, description, icon, onAdd }: {
-  label: string;
-  description?: string;
-  icon: string;
-  onAdd: () => void;
-}) {
-  return (
-    <button className="fq-palette-button" type="button" onClick={onAdd}>
-      <span className="fq-type-icon" aria-hidden="true">{icon}</span>
-      <span>
-        <strong>{label}</strong>
-        {description && <small>{description}</small>}
-      </span>
-      <span className="fq-palette-add" aria-hidden="true">+</span>
-    </button>
   );
 }
 

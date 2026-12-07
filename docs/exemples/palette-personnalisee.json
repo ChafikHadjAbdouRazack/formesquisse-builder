@@ -1,0 +1,21 @@
+{
+  "title": "Fiche de contact",
+  "locale": "fr",
+  "pages": [
+    {
+      "name": "contact",
+      "elements": [
+        {
+          "type": "formesquisse-courriel-professionnel",
+          "name": "courriel",
+          "title": "Votre courriel professionnel"
+        },
+        {
+          "type": "formesquisse-coordonnees",
+          "name": "coordonnees",
+          "title": "Vos coordonnées"
+        }
+      ]
+    }
+  ]
+}
