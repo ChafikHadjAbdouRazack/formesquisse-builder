@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { settings } from 'survey-core';
+import { useEditorLocalization } from './editor-localization.js';
 import { choiceSourceModes } from './choice-settings.js';
 import type { ChoiceSource } from './choice-settings.js';
 import { ExpressionSettings, InputExpressionSetting } from './input-expression-setting.js';
@@ -70,6 +71,7 @@ interface MatrixSettingsProps {
 }
 
 export function MatrixSettings(props: MatrixSettingsProps) {
+  const { t } = useEditorLocalization();
   const { question, references, showValidators, nextOptionNumber, onChange, onAdd, onRemove } = props;
   const itemReferences = { ...references, answers: [
     { name: 'item', title: 'Valeur de la ligne ou de la colonne' },
@@ -82,14 +84,14 @@ export function MatrixSettings(props: MatrixSettingsProps) {
   return (
     <>
       <details className="fq-option-properties">
-        <summary>Expressions de la matrice</summary>
+        <summary>{t('Expressions de la matrice')}</summary>
         <div className="fq-editor-fields">
-          <InputExpressionSetting label="Filtrer les lignes si" value={question.rowsVisibleIf} references={rowReferences}
+          <InputExpressionSetting label={t('Filtrer les lignes si')} value={question.rowsVisibleIf} references={rowReferences}
             onChange={(rowsVisibleIf) => onChange(applySettings(question, { rowsVisibleIf }))} />
-          <InputExpressionSetting label="Filtrer les colonnes si" value={question.columnsVisibleIf} references={itemReferences}
+          <InputExpressionSetting label={t('Filtrer les colonnes si')} value={question.columnsVisibleIf} references={itemReferences}
             onChange={(columnsVisibleIf) => onChange(applySettings(question, { columnsVisibleIf }))} />
           {question.type === 'matrixdynamic' && canSetCount && (
-            <InputExpressionSetting label="Nombre de lignes calculé" value={question.rowCountExpression} references={references}
+            <InputExpressionSetting label={t('Nombre de lignes calculé')} value={question.rowCountExpression} references={references}
               onChange={(rowCountExpression) => onChange(applySettings(question, { rowCountExpression }))} />
           )}
           {question.type === 'matrix' && showValidators
@@ -97,7 +99,7 @@ export function MatrixSettings(props: MatrixSettingsProps) {
             <label className="fq-required-checkbox">
               <input type="checkbox" checked={question.eachRowRequired === true}
                 onChange={(event) => onChange(applySettings(question, { eachRowRequired: event.target.checked || undefined }))} />
-              Exiger une réponse sur chaque ligne
+              {t('Exiger une réponse sur chaque ligne')}
             </label>
           )}
         </div>
@@ -144,12 +146,13 @@ function MatrixChoiceList({ kind, title, choices, references, rowEnable, nextOpt
   onAdd: (choices: Choice[]) => void;
   onRemove: (choices: Choice[], label: string, restoreFocus: () => void) => void;
 }) {
+  const { t } = useEditorLocalization();
   const addButton = useRef<HTMLButtonElement>(null);
   const labels = choiceLists[kind];
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>{title ?? labels.title}</legend>
+      <legend>{t(title ?? labels.title)}</legend>
       {choices.map((choice, index) => {
         const value = String(getChoiceValue(choice));
         const definition = typeof choice === 'object' ? choice : { value: choice };
@@ -160,7 +163,7 @@ function MatrixChoiceList({ kind, title, choices, references, rowEnable, nextOpt
         return (
           <div className="fq-choice-property" key={value}>
             <label>
-              Libellé {labels.label} {index + 1}
+              {t('Libellé')} {t(labels.label)} {index + 1}
               <input
                 value={typeof text === 'string' ? text : getChoiceText(choice)}
                 readOnly={!isEditableText(text)}
@@ -169,23 +172,23 @@ function MatrixChoiceList({ kind, title, choices, references, rowEnable, nextOpt
             </label>
             {references && (
               <details className="fq-option-properties">
-                <summary>Visibilité {labels.label} {index + 1}</summary>
+                <summary>{t('Visibilité')} {t(labels.label)} {index + 1}</summary>
                 <ExpressionSettings definition={definition} fields={expressions}
                   references={references} onChange={(changes) => onChange(choices.map((item) =>
                     item === choice ? applySettings(definition, changes) : item))} />
               </details>
             )}
             <div className="fq-choice-actions">
-              <small>Valeur <code>{value}</code></small>
+              <small>{t('Valeur')} <code>{value}</code></small>
               <button
                 className="fq-editor-button fq-editor-danger"
                 type="button"
-                aria-label={`${labels.remove} ${index + 1}`}
+                aria-label={`${t(labels.remove)} ${index + 1}`}
                 onClick={() => onRemove(
                   choices.filter((item) => item !== choice), getChoiceText(choice), () => addButton.current?.focus(),
                 )}
               >
-                Supprimer
+                {t('Supprimer')}
               </button>
             </div>
           </div>
@@ -197,13 +200,14 @@ function MatrixChoiceList({ kind, title, choices, references, rowEnable, nextOpt
         ref={addButton}
         onClick={() => onAdd([...choices, createMatrixChoice(kind, nextOptionNumber)])}
       >
-        {labels.add}
+        {t(labels.add)}
       </button>
     </fieldset>
   );
 }
 
 function MatrixCellSettings({ question, references, sources, showValidators, nextOptionNumber, onChange, onAdd, onRemove }: MatrixSettingsProps & { question: CellMatrix }) {
+  const { t } = useEditorLocalization();
   const addColumn = useRef<HTMLButtonElement>(null);
   const defaultType = question.cellType ?? settings.matrix.defaultCellType;
   const columns = question.columns ?? [];
@@ -216,7 +220,7 @@ function MatrixCellSettings({ question, references, sources, showValidators, nex
 
   return (
     <>
-      <CellTypeSetting label="Type de cellule par défaut" value={defaultType} onChange={(cellType) => onChange({ ...question, cellType })} />
+      <CellTypeSetting label={t('Type de cellule par défaut')} value={defaultType} onChange={(cellType) => onChange({ ...question, cellType })} />
       {usesCommonChoices && isEditableChoiceList(question.choices) && (
         <MatrixChoiceList
           kind="option"
@@ -228,15 +232,15 @@ function MatrixCellSettings({ question, references, sources, showValidators, nex
         />
       )}
       <fieldset className="fq-option-properties">
-        <legend>Colonnes</legend>
+        <legend>{t('Colonnes')}</legend>
         {columns.map((column, index) => {
           const cellType = column.cellType ?? 'default';
           const effectiveType = cellType === 'default' ? defaultType : cellType;
           return (
             <fieldset className="fq-option-properties" key={column.name}>
-              <legend>Colonne {index + 1}</legend>
+              <legend>{t('Colonne')} {index + 1}</legend>
               <label>
-                Libellé de la colonne {index + 1}
+                {t('Libellé de la colonne')} {index + 1}
                 <input
                   value={column.title === undefined ? column.name : getSurveyText(column.title)}
                   readOnly={!isEditableText(column.title)}
@@ -244,20 +248,20 @@ function MatrixCellSettings({ question, references, sources, showValidators, nex
                 />
               </label>
               <CellTypeSetting
-                label={`Type de cellule de la colonne ${index + 1}`}
+                label={t('Type de cellule de la colonne {0}', index + 1)}
                 value={cellType}
                 inherited={defaultType}
                 onChange={(nextType) => onChange(withColumn(column, { cellType: nextType }))}
               />
               {effectiveType === 'text' && isEditableText(column.inputType) && (
                 <label>
-                  Type de saisie de la colonne {index + 1}
+                  {t('Type de saisie de la colonne')} {index + 1}
                   <select
                     value={typeof column.inputType === 'string' ? column.inputType : 'text'}
                     onChange={(event) => onChange(withColumn(column, { inputType: event.target.value }))}
                   >
                     <ImportedOption labels={textInputTypes} value={column.inputType} />
-                    {Object.entries(textInputTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {Object.entries(textInputTypes).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
                   </select>
                 </label>
               )}
@@ -265,7 +269,7 @@ function MatrixCellSettings({ question, references, sources, showValidators, nex
                 !column.choicesByUrl && !column.choicesFromQuestion && isEditableChoiceList(column.choices) ? (
                   <MatrixChoiceList
                     kind="option"
-                    title={`Options de la colonne ${index + 1}`}
+                    title={t('Options de la colonne {0}', index + 1)}
                     choices={column.choices ?? []}
                     nextOptionNumber={nextOptionNumber}
                     onChange={(choices) => onChange(withColumn(column, { choices }), true)}
@@ -275,24 +279,24 @@ function MatrixCellSettings({ question, references, sources, showValidators, nex
                     )}
                   />
                 ) : (
-                  <small className="fq-editor-hint">Options importées conservées dans le JSON.</small>
+                  <small className="fq-editor-hint">{t('Options importées conservées dans le JSON.')}</small>
                 )
               )}
               <MatrixColumnExpressions column={column} matrix={question} effectiveType={effectiveType}
                 references={references} sources={sources} showValidators={showValidators}
                 onChange={(changes) => onChange(withColumn(column, changes))} />
               <div className="fq-choice-actions">
-                <small>Nom technique <code>{column.name}</code></small>
+                <small>{t('Nom technique')} <code>{column.name}</code></small>
                 <button
                   className="fq-editor-button fq-editor-danger"
                   type="button"
-                  aria-label={`Supprimer la colonne ${index + 1}`}
+                  aria-label={t('Supprimer la colonne {0}', index + 1)}
                   onClick={() => onRemove(
                     { ...question, columns: columns.filter((item) => item !== column) },
                     getSurveyText(column.title) || column.name, () => addColumn.current?.focus(), column.name,
                   )}
                 >
-                  Supprimer
+                  {t('Supprimer')}
                 </button>
               </div>
             </fieldset>
@@ -304,7 +308,7 @@ function MatrixCellSettings({ question, references, sources, showValidators, nex
           ref={addColumn}
           onClick={() => onAdd({ ...question, columns: [...columns, createMatrixColumn(nextOptionNumber)] })}
         >
-          Ajouter une colonne
+          {t('Ajouter une colonne')}
         </button>
       </fieldset>
     </>
@@ -320,6 +324,7 @@ function MatrixColumnExpressions({ column, matrix, effectiveType, references, so
   showValidators: boolean;
   onChange: (changes: SurveyObject) => void;
 }) {
+  const { t } = useEditorLocalization();
   const cellReferences = matrixRowReferences(matrix, references);
   const choiceReferences = { ...cellReferences, answers: [
     { name: 'item', title: 'Valeur du choix' }, ...cellReferences.answers.filter(({ name }) => name.toLowerCase() !== 'item'),
@@ -330,11 +335,11 @@ function MatrixColumnExpressions({ column, matrix, effectiveType, references, so
 
   return (
     <details className="fq-option-properties">
-      <summary>Expressions et validations des cellules</summary>
+      <summary>{t('Expressions et validations des cellules')}</summary>
       <div className="fq-editor-fields">
         <p className="fq-editor-hint">
-          Ces réglages s’appliquent à la colonne. Pour cibler une seule cellule, indiquez aussi sa ligne avec
-          {' '}<code>{matrix.type === 'matrixdynamic' ? '{rowIndex}' : '{rowName}'}</code>.
+          {t('Ces réglages s’appliquent à la colonne. Pour cibler une seule cellule, indiquez aussi sa ligne avec')}
+          {' '}<code>{matrix.type === 'matrixdynamic' ? t('{rowIndex}') : t('{rowName}')}</code>.
         </p>
         <ExpressionSettings definition={column} fields={showValidators ? cellExpressionFields : cellExpressionFields.slice(0, 2)}
           references={cellReferences} onChange={onChange} />
@@ -344,15 +349,15 @@ function MatrixColumnExpressions({ column, matrix, effectiveType, references, so
         {choiceCellTypes.includes(effectiveType) && (
           <>
             {canSelectSource && <label>
-              Source des choix de la cellule
+              {t('Source des choix de la cellule')}
               <select value={linked} onChange={(event) => onChange({ choicesFromQuestion: event.target.value || undefined })}>
-                <option value="">Options de la matrice ou de la colonne</option>
+                <option value="">{t('Options de la matrice ou de la colonne')}</option>
                 {sources.map(({ name, title }) => <option key={name} value={name}>{title} ({name})</option>)}
-                {linked && !sources.some(({ name }) => name === linked) && <option value={linked}>{linked} (source importée)</option>}
+                {linked && !sources.some(({ name }) => name === linked) && <option value={linked}>{linked} {t('(source importée)')}</option>}
               </select>
             </label>}
             {linked && canSelectSource && (
-              <SelectSetting label="Choix à reprendre dans la cellule" value={column.choicesFromQuestionMode ?? 'all'}
+              <SelectSetting label={t('Choix à reprendre dans la cellule')} value={column.choicesFromQuestionMode ?? 'all'}
                 options={choiceSourceModes} onChange={(choicesFromQuestionMode) => onChange({ choicesFromQuestionMode })} />
             )}
             {!column.choicesFromQuestion && <ExpressionSettings definition={column} fields={choiceExpressionFields}
@@ -362,12 +367,12 @@ function MatrixColumnExpressions({ column, matrix, effectiveType, references, so
         {showValidators && (
           <>
             <label>
-              Message pour une cellule obligatoire
+              {t('Message pour une cellule obligatoire')}
               <input value={getSurveyText(column.requiredErrorText)} readOnly={!isEditableText(column.requiredErrorText)}
                 onChange={(event) => onChange({ requiredErrorText: event.target.value || undefined })} />
             </label>
             <ValidatorSettings value={column.validators} questionType={effectiveType}
-              legend="Validations des cellules" references={cellReferences}
+              legend={t('Validations des cellules')} references={cellReferences}
               onChange={(validators) => onChange({ validators })} />
           </>
         )}
@@ -377,7 +382,8 @@ function MatrixColumnExpressions({ column, matrix, effectiveType, references, so
 }
 
 function ImportedOption({ labels, value }: { labels: Readonly<Record<string, string>>; value: unknown }) {
-  return typeof value === 'string' && !Object.hasOwn(labels, value) && <option value={value}>{value} (réglage importé)</option>;
+  const { t } = useEditorLocalization();
+  return typeof value === 'string' && !Object.hasOwn(labels, value) && <option value={value}>{value} {t('(réglage importé)')}</option>;
 }
 
 function CellTypeSetting({ label, value, inherited, onChange }: {
@@ -386,15 +392,16 @@ function CellTypeSetting({ label, value, inherited, onChange }: {
   inherited?: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useEditorLocalization();
   return (
     <label>
       {label}
       <select value={value} onChange={(event) => onChange(event.target.value)}>
         {inherited !== undefined && (
-          <option value="default">Par défaut ({Object.hasOwn(cellTypes, inherited) ? cellTypes[inherited as keyof typeof cellTypes] : inherited})</option>
+          <option value="default">{t('Par défaut (')}{Object.hasOwn(cellTypes, inherited) ? cellTypes[inherited as keyof typeof cellTypes] : inherited})</option>
         )}
         {(value !== 'default' || inherited === undefined) && <ImportedOption labels={cellTypes} value={value} />}
-        {Object.entries(cellTypes).map(([type, title]) => <option key={type} value={type}>{title}</option>)}
+        {Object.entries(cellTypes).map(([type, title]) => <option key={type} value={type}>{t(title)}</option>)}
       </select>
     </label>
   );
@@ -411,6 +418,7 @@ function DynamicRowSettings({ question, onChange }: {
   question: DynamicMatrix;
   onChange: (question: DynamicMatrix, fromInput: boolean) => void;
 }) {
+  const { t } = useEditorLocalization();
   const errorId = useId();
   const inputs = useRef<Partial<Record<RowCountField, HTMLInputElement | null>>>({});
   const [error, setError] = useState<{ field: RowCountField; message: string }>();
@@ -439,10 +447,10 @@ function DynamicRowSettings({ question, onChange }: {
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>Lignes dynamiques</legend>
+      <legend>{t('Lignes dynamiques')}</legend>
       {canEditMatrixRowCounts(question) ? rowCountFields.map(({ name, label }) => (
         <label key={name}>
-          {label}
+          {t(label)}
           <input
             ref={(input) => { inputs.current[name] = input; }}
             type="number"
@@ -455,7 +463,7 @@ function DynamicRowSettings({ question, onChange }: {
             onChange={() => updateCounts(name)}
           />
         </label>
-      )) : <small className="fq-editor-hint">Réglages de lignes importés conservés dans le JSON.</small>}
+      )) : <small className="fq-editor-hint">{t('Réglages de lignes importés conservés dans le JSON.')}</small>}
       {error && <p className="fq-field-error" id={errorId} role="status">{error.message}</p>}
     </fieldset>
   );

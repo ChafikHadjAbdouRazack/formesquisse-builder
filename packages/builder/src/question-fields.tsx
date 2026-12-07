@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useEditorLocalization } from './editor-localization.js';
 import { FileSettings, SignatureSettings } from './attachment-settings.js';
 import type { FormesquisseEditorProperty } from './editor-configuration.js';
 import { ImagePickerSettings, MultipleTextSettings, RankingSettings, RatingSettings } from './enriched-question-settings.js';
@@ -31,6 +32,7 @@ export function QuestionProperties({
   onRemoveTextItem: (item: TextItem, restoreFocus: () => void) => void;
   children?: ReactNode;
 }) {
+  const { t } = useEditorLocalization();
   const nameErrorId = useId();
   const requiredHintId = useId();
   const nameField = useRef<HTMLInputElement>(null);
@@ -76,16 +78,16 @@ export function QuestionProperties({
   return (
     <div className="fq-editor-fields">
       {showProperty('title') && question.type !== 'html' && question.type !== 'image' && <SurveyReferenceField
-        label="Libellé" value={getSurveyText(question.title)} readOnly={!isEditableText(question.title)} references={references}
+        label={t('Libellé')} value={getSurveyText(question.title)} readOnly={!isEditableText(question.title)} references={references}
         onChange={(title, fromInput) => onChange({ ...question, title }, fromInput)}
       />}
       {showProperty('description') && question.type !== 'html' && question.type !== 'image' && <SurveyReferenceField
-        label="Texte d’aide" rows={2} value={getSurveyText(question.description)} readOnly={!isEditableText(question.description)} references={references}
+        label={t('Texte d’aide')} rows={2} value={getSurveyText(question.description)} readOnly={!isEditableText(question.description)} references={references}
         onChange={(description, fromInput) => onChange({ ...question, description }, fromInput)}
       />}
       {showProperty('name') && <div className="fq-name-property">
         <label>
-          Nom technique
+          {t('Nom technique')}
           <input
             ref={nameField}
             value={nameInput}
@@ -103,10 +105,10 @@ export function QuestionProperties({
             }}
           />
         </label>
-        {nameError && <p className="fq-field-error" id={nameErrorId} role="status">{nameError}</p>}
+        {nameError && <p className="fq-field-error" id={nameErrorId} role="status">{t(nameError)}</p>}
         {renamePending && !nameError && (
           <button className="fq-editor-button" type="button" onClick={confirmName}>
-            Vérifier le renommage
+            {t('Vérifier le renommage')}
           </button>
         )}
       </div>}
@@ -120,10 +122,10 @@ export function QuestionProperties({
               aria-describedby={conditionalRequirement ? requiredHintId : undefined}
               onChange={(event) => onChange({ ...question, isRequired: event.target.checked })}
             />
-            Réponse obligatoire
+            {t('Réponse obligatoire')}
           </label>
           {conditionalRequirement && (
-            <small id={requiredHintId} className="fq-editor-hint">L’obligation dépend d’une condition du formulaire.</small>
+            <small id={requiredHintId} className="fq-editor-hint">{t('L’obligation dépend d’une condition du formulaire.')}</small>
           )}
         </>
       )}
@@ -162,9 +164,10 @@ export function QuestionProperties({
 }
 
 export function PreservedProperties({ names }: { names: string[] }) {
+  const { t } = useEditorLocalization();
   return names.length > 0 && (
     <p className="fq-editor-hint fq-preserved-properties">
-      Propriétés conservées dans le JSON <code>{names.join(', ')}</code>
+      {t('Propriétés conservées dans le JSON')} <code>{names.join(', ')}</code>
     </p>
   );
 }

@@ -1,3 +1,5 @@
+import { formatEditorMessage } from './editor-message.js';
+import type { TranslateEditorMessage } from './editor-message.js';
 import type { IHeader, ITheme } from 'survey-core';
 import { isSurveyObject } from './question-types.js';
 import type { SurveyObject } from './question-types.js';
@@ -51,22 +53,22 @@ const themeSettings = {
   ),
 } satisfies Record<keyof ITheme, (value: unknown) => boolean>;
 
-function themeIssue(value: unknown) {
+function themeIssue(value: unknown, t: TranslateEditorMessage = formatEditorMessage) {
   const fields = Object.entries(themeSettings);
   if (!isSurveyObject(value) || !fields.some(([key]) => Object.hasOwn(value, key))) {
-    return 'Le fichier doit contenir un objet de thème SurveyJS.';
+    return t('Le fichier doit contenir un objet de thème SurveyJS.');
   }
   const invalid = fields.find(([key, accepts]) => Object.hasOwn(value, key) && !accepts(value[key]));
-  if (invalid) return `Le réglage « ${invalid[0]} » est invalide pour un thème SurveyJS.`;
+  if (invalid) return t('Le réglage « {0} » est invalide pour un thème SurveyJS.', invalid[0]);
 }
 
 export function isFormesquisseTheme(value: unknown): value is FormesquisseTheme & SurveyObject {
   return themeIssue(value) === undefined;
 }
 
-export function parseFormesquisseTheme(text: string): FormesquisseTheme {
-  const theme = parseSurveyJson(text);
-  const issue = themeIssue(theme);
+export function parseFormesquisseTheme(text: string, t = formatEditorMessage): FormesquisseTheme {
+  const theme = parseSurveyJson(text, t);
+  const issue = themeIssue(theme, t);
   if (issue) throw new SurveyImportError(issue);
   return theme as FormesquisseTheme;
 }

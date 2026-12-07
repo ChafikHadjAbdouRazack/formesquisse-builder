@@ -506,6 +506,37 @@ Omettez une liste pour exposer les options habituelles. Une liste vide de types 
 
 Chaque insertion copie la définition du modèle, génère un nom technique et utilise le libellé du modèle si le titre est absent. Préparez les modèles avec des valeurs JSON. Le nom `name` et l’identifiant de réponse `valueName` du modèle cèdent la place au nom généré. Un modèle est visible lorsque son type est autorisé dans la palette et instanciable par la Form Library. Pour un type ajouté par l’application, enregistrez son modèle et son rendu dans les mêmes instances de SurveyJS avant de monter l’éditeur ou le formulaire public. Un type personnalisé utilise les réglages de sa définition pour le rendu et les conserve dans le document. [Types spécialisés SurveyJS](https://surveyjs.io/form-library/documentation/customize-question-types/create-specialized-question-types) · [Champ Oui/Non SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/boolean-question-model)
 
+#### Langue et apparence de l’éditeur
+
+Les réglages ci-dessous s’appliquent à chaque instance de l’éditeur. L’interface est en français par défaut. Le questionnaire et son aperçu répondant suivent toujours leur propre propriété `locale`, leurs traductions et leur thème SurveyJS.
+
+```tsx
+const configuration: FormesquisseEditorConfiguration = {
+  locale: 'en',
+  messages: { 'Aperçu': 'Test this form' },
+  direction: 'rtl',
+  appearance: {
+    accentColor: '#632bb0',
+    accentTextColor: '#fff',
+    textColor: '#271a3d',
+    borderColor: '#bba3d6',
+    panelBackground: '#f7f0ff',
+    panelRadius: '1.25rem',
+  },
+};
+```
+
+- `locale` accepte une balise de langue BCP 47. `fr` et `en` sont fournis, y compris les variantes régionales de ces langues. Pour une autre langue, fournissez ses traductions dans `messages`. Une clé manquante utilise le texte intégré s’il existe, puis le français.
+- `messages` associe le texte source français exact au libellé de l’intégrateur, y compris les libellés accessibles et les messages dynamiques. `formesquisseEnglishMessages` expose les traductions anglaises et leurs clés. Conservez les paramètres numérotés comme `{0}` dans vos traductions. Par exemple, `{ 'Supprimer « {0} » ?': 'Delete “{0}”?' }` reçoit le titre de l’élément en cours. Le contenu fourni par le questionnaire ou l’hôte conserve ses propres textes.
+- `direction` vaut `ltr` par défaut. En `rtl`, la palette passe à droite, les propriétés à gauche et les flèches horizontales suivent l’ordre visuel des onglets. **Début** et **Fin** sélectionnent le premier et le dernier onglet.
+- `appearance` accepte des couleurs CSS et un rayon CSS pour les panneaux. Vérifiez le contraste entre les couleurs d’accent et de texte. Les préférences restent dans les props de l’hôte et ne sont pas ajoutées au JSON du formulaire.
+
+Pour essayer dans la démo, lancez `npm ci` puis `npm run dev` et importez [Inscription à l’atelier](docs/exemples/traductions-atelier.json).
+
+1. Dépliez **Langue et apparence de l’éditeur** et sélectionnez **English**. Vérifiez **Designer**, **Question types** et **Preview**. Cochez **Libellé d’aperçu personnalisé** pour retrouver **Test this form**.
+2. Passez **Sens de lecture de l’éditeur** à **De droite à gauche**. Sur ordinateur, vérifiez la position des deux panneaux. Depuis **Designer**, la flèche gauche doit activer **Settings**, puis la flèche droite revenir à **Designer**. À largeur mobile, ouvrez **Toolbox** au clavier et fermez-le avec **Close toolbox**. Le focus revient au bouton d’ouverture.
+3. Choisissez une couleur principale dans **Theme**, puis activez **Style violet** dans les réglages de la démo. Ouvrez **Test this form**. Les commandes d’aperçu suivent l’éditeur, le questionnaire reste en français, sa couleur reste celle du thème SurveyJS et l’en-tête de la démo conserve son style.
+
 #### Vérifier l’exemple React
 
 ```sh

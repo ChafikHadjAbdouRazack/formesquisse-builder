@@ -1,7 +1,8 @@
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
+import type { ChangeEvent, CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react';
+import { EditorLocalization, useEditorLanguage, useEditorLocalization } from './editor-localization.js';
 import { ChoiceSettings } from './choice-settings.js';
 import { ConditionSettings } from './condition-settings.js';
 import type { ConditionSource } from './condition-settings.js';
@@ -153,25 +154,42 @@ export function QuestionEditor({ document, onChange, saveStatus, configuration }
       : createEditorSource(document, source.version + 1));
   }
 
+  const language = useEditorLanguage(configuration?.locale, configuration?.messages);
+
   return (
-    <DraftEditor
-      key={source.version}
-      initialDraft={source.initialDraft}
-      saveStatus={saveStatus}
-      configuration={configuration}
-      onChange={(currentDocument) => {
-        setSource((previous) => ({ ...previous, currentDocument }));
-        onChange?.(currentDocument);
-      }}
-    />
+    <EditorLocalization.Provider value={language}>
+      <DraftEditor
+        key={source.version}
+        initialDraft={source.initialDraft}
+        saveStatus={saveStatus}
+        configuration={configuration}
+        onChange={(currentDocument) => {
+          setSource((previous) => ({ ...previous, currentDocument }));
+          onChange?.(currentDocument);
+        }}
+      />
+    </EditorLocalization.Provider>
   );
 }
 
 function DraftEditor({
   initialDraft, onChange, saveStatus, configuration = {},
 }: Omit<QuestionEditorProps, 'document'> & { initialDraft: SurveyDraft }) {
+  const { locale, t } = useEditorLocalization();
   const headingId = useId();
-  const { readOnly = false, tabs, paletteTypes, designerProperties, fieldTemplates } = configuration;
+  const {
+    readOnly = false, tabs, paletteTypes, designerProperties, fieldTemplates, direction = 'ltr', appearance,
+  } = configuration;
+  const editorStyle = appearance && {
+    '--fq-accent': appearance.accentColor,
+    '--fq-accent-hover': appearance.accentColor && 'color-mix(in srgb, var(--fq-accent), #000 15%)',
+    '--fq-accent-text': appearance.accentTextColor,
+    '--fq-ink': appearance.textColor,
+    '--fq-line': appearance.borderColor,
+    '--fq-panel-background': appearance.panelBackground,
+    '--fq-workspace-background': appearance.panelBackground && 'color-mix(in srgb, var(--fq-panel-background), #fff 40%)',
+    '--fq-panel-radius': appearance.panelRadius,
+  } as CSSProperties;
   const visibleTabs = editorTabs.filter(({ name }) => !tabs || tabs.includes(name));
   const showTab = (tab: FormesquisseEditorTab) => visibleTabs.some(({ name }) => name === tab);
   const showProperty = (property: FormesquisseEditorProperty) => !designerProperties || designerProperties.includes(property);
@@ -227,15 +245,15 @@ function DraftEditor({
   const triggerList = draft.properties.triggers;
   const triggerQuestions = useMemo(() => getTriggerQuestions(ruleTargets), [ruleTargets]);
   const triggerAnswers = useMemo(() => getTriggerAnswers(triggerQuestions, elements), [triggerQuestions, elements]);
-  const triggers = useMemo(() => inspectSurveyTriggers(triggerList, triggerQuestions, globalScope, triggerAnswers),
-    [triggerList, triggerQuestions, globalScope, triggerAnswers]);
+  const triggers = useMemo(() => inspectSurveyTriggers(triggerList, triggerQuestions, globalScope, triggerAnswers, t),
+    [triggerList, triggerQuestions, globalScope, triggerAnswers, t]);
   const calculationList = draft.properties.calculatedValues;
   const calculationScope = useMemo(() => getCalculationScope(triggerQuestions, triggerList), [triggerQuestions, triggerList]);
   const calculations = useMemo(() => inspectSurveyCalculations(calculationList, calculationScope), [calculationList, calculationScope]);
   const previewQuestions = useMemo(() => editableQuestion && !selectedTemplate && getConditionQuestions(editableQuestion, conditions),
     [editableQuestion, selectedTemplate, conditions]);
   const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions, elements), [draft, conditions, elements]);
-  const translationGroups = useMemo(() => getTranslationGroups(draft, elements), [draft, elements]);
+  const translationGroups = useMemo(() => getTranslationGroups(draft, elements, t), [draft, elements, t]);
   const selectedDependents = editableQuestion && getAffectedRules([editableQuestion]);
   const selectedConditions = editableQuestion ? conditions.get(editableQuestion) : undefined;
   const conditionSources = editableQuestion ? getConditionSources(editableQuestion, selectedTemplate) : [];
@@ -324,10 +342,10 @@ function DraftEditor({
     let nextIndex: number;
     switch (event.key) {
       case 'ArrowLeft':
-        nextIndex = (index + count - 1) % count;
+        nextIndex = (index + count + (direction === 'rtl' ? 1 : -1)) % count;
         break;
       case 'ArrowRight':
-        nextIndex = (index + 1) % count;
+        nextIndex = (index + count + (direction === 'rtl' ? -1 : 1)) % count;
         break;
       case 'Home':
         nextIndex = 0;
@@ -364,7 +382,7 @@ function DraftEditor({
     const nextPage = (matchingElement && matchingElement.parent.page) || matchingPage || next.pages[pages.indexOf(page)] || next.pages[0];
 
     replaceDraft(next, { pageId: nextPage.id, elementId: matchingElement ? matchingElement.entry.id : undefined });
-    setJsonFeedback({ message: 'JSON appliqué au brouillon.' });
+    setJsonFeedback({ message: t('JSON appliqué au brouillon.') });
   }
 
   async function importJson(event: ChangeEvent<HTMLInputElement>) {
@@ -378,39 +396,39 @@ function DraftEditor({
       const text = await file.text();
       if (attempt !== importAttempt.current || !canEdit()) return;
 
-      const imported = parseSurveyDocument(text);
+      const imported = parseSurveyDocument(text, t);
       const counts = describeSurveyDocument(imported);
-      const pageCount = counts.pages === 1 ? '1 page' : `${counts.pages} pages`;
-      const elementCount = counts.elements > 1 ? `${counts.elements} questions ou blocs` : `${counts.elements} question ou bloc`;
+      const pageCount = t(counts.pages === 1 ? '{0} page' : '{0} pages', counts.pages);
+      const elementCount = t(counts.elements > 1 ? '{0} questions ou blocs' : '{0} question ou bloc', counts.elements);
       setPendingChange({
-        title: 'Remplacer le brouillon par ce formulaire ?',
-        description: `Le fichier « ${file.name} » contient ${pageCount} et ${elementCount}, dont ${counts.readOnly} en lecture seule. En confirmant, vous remplacez le brouillon en cours.`,
+        title: t('Remplacer le brouillon par ce formulaire ?'),
+        description: t('Le fichier « {0} » contient {1} et {2}, dont {3} en lecture seule. En confirmant, vous remplacez le brouillon en cours.', file.name, pageCount, elementCount, counts.readOnly),
         affected: [],
         label: 'Remplacer le brouillon',
         destructive: true,
         confirm: () => {
           replaceDraft(imported, { pageId: imported.pages[0].id });
           setOpenPanel(undefined);
-          setJsonFeedback({ message: `Formulaire importé depuis « ${file.name} ».` });
+          setJsonFeedback({ message: t('Formulaire importé depuis « {0} ».', file.name) });
         },
       });
     } catch (error) {
       if (attempt === importAttempt.current && canEdit()) {
-        const reason = error instanceof SurveyImportError ? error.message : 'Le fichier n’a pas pu être lu.';
-        setJsonFeedback({ error: true, message: `${reason} Le brouillon en cours est intact.` });
+        const reason = error instanceof SurveyImportError ? error.message : t('Le fichier n’a pas pu être lu.');
+        setJsonFeedback({ error: true, message: t('{0} Le brouillon en cours est intact.', reason) });
       }
     }
   }
 
   function exportJson() {
     downloadJson('formulaire.json', currentDocument);
-    setJsonFeedback({ message: 'Le fichier formulaire.json est prêt à être téléchargé.' });
+    setJsonFeedback({ message: t('Le fichier formulaire.json est prêt à être téléchargé.') });
   }
 
   function exportCreatorJson() {
     const { definition } = splitSurveyDocument(currentDocument);
     downloadJson('formulaire-surveyjs.json', definition);
-    setJsonFeedback({ message: 'Le fichier formulaire-surveyjs.json est prêt à être téléchargé.' });
+    setJsonFeedback({ message: t('Le fichier formulaire-surveyjs.json est prêt à être téléchargé.') });
   }
 
   function setPages(next: Page[], { selection, fromInput, properties }: DraftChange = {}) {
@@ -432,10 +450,10 @@ function DraftEditor({
     });
   }
 
-  function removeTranslationLocale(locale: string, next: SurveyDraft) {
+  function removeTranslationLocale(code: string, next: SurveyDraft) {
     setPendingChange({
-      title: `Retirer la langue « ${localeLabel(locale)} » ?`,
-      description: 'Les traductions de cette langue dans les champs éditables seront retirées du formulaire.',
+      title: t('Retirer la langue « {0} » ?', localeLabel(code, locale)),
+      description: t('Les traductions de cette langue dans les champs éditables seront retirées du formulaire.'),
       affected: [],
       label: 'Retirer la langue',
       destructive: true,
@@ -460,8 +478,8 @@ function DraftEditor({
       }
       return recordDraftChange(previous, { ...current, properties: { ...current.properties, [property]: next } });
     });
-    const noun = property === 'triggers' ? 'Déclencheur' : 'Calcul';
-    setAnnouncement(noun + (definition ? ' appliqué.' : ' retiré.'));
+    if (property === 'triggers') setAnnouncement(definition ? t('Déclencheur appliqué.') : t('Déclencheur retiré.'));
+    else setAnnouncement(definition ? t('Calcul appliqué.') : t('Calcul retiré.'));
   }
 
   function select(selection: EditorSelection) {
@@ -473,7 +491,7 @@ function DraftEditor({
     setHistory((previous) => restoreDraft(previous, direction));
     setFieldsVersion((previous) => previous + 1);
     setJsonFeedback(undefined);
-    setAnnouncement(direction === 'undo' ? 'Modification annulée.' : 'Modification rétablie.');
+    setAnnouncement(t(direction === 'undo' ? 'Modification annulée.' : 'Modification rétablie.'));
   }
 
   function addPage() {
@@ -538,10 +556,10 @@ function DraftEditor({
       return;
     }
 
-    const count = contents.length === 1 ? '1 élément' : `${contents.length} éléments`;
+    const count = t(contents.length === 1 ? '{0} élément' : '{0} éléments', contents.length);
     setPendingChange({
-      title: `Supprimer « ${getPageTitle(page)} » ?`,
-      description: `La suppression de cette page supprimera aussi son contenu (${count}).`,
+      title: t('Supprimer « {0} » ?', getPageTitle(page)),
+      description: t('La suppression de cette page supprimera aussi son contenu ({0}).', count),
       ...rules,
       label: 'Supprimer la page',
       destructive: true,
@@ -615,8 +633,8 @@ function DraftEditor({
     const definition = editableQuestion;
     const renamed = { ...definition, name };
     setPendingChange({
-      title: `Renommer « ${getQuestionTitle(definition)} » ?`,
-      description: `Le nom technique deviendra « ${name} ».`,
+      title: t('Renommer « {0} » ?', getQuestionTitle(definition)),
+      description: t('Le nom technique deviendra « {0} ».', name),
       ...selectedDependents,
       label: 'Renommer la question',
       cancel: () => onFinish(false),
@@ -625,7 +643,7 @@ function DraftEditor({
         for (const { target, property, editable } of selectedDependents.affected) {
           const expression = createRuleExpression(editable, { from: definition, to: renamed });
           if (!expression) {
-            setAnnouncement('Ce nom technique ne peut pas être utilisé dans les règles concernées.');
+            setAnnouncement(t('Ce nom technique ne peut pas être utilisé dans les règles concernées.'));
             onFinish(false);
             return;
           }
@@ -635,7 +653,7 @@ function DraftEditor({
         if (selectedDependents.triggers.length) {
           const updated = renameTriggerQuestions(triggers, selectedDependents.triggers, definition, renamed);
           if (!updated) {
-            setAnnouncement('Ce nom technique ne peut pas être utilisé dans les déclencheurs concernés.');
+            setAnnouncement(t('Ce nom technique ne peut pas être utilisé dans les déclencheurs concernés.'));
             onFinish(false);
             return;
           }
@@ -676,7 +694,7 @@ function DraftEditor({
     const preserved = getAffectedPreservedExpressions(preservedExpressions, [editableQuestion], { itemName: item.name });
     if (affected.length || preserved.length) {
       setPendingChange({
-        title: `Supprimer « ${getSurveyText(item.title) || item.name} » ?`,
+        title: t('Supprimer « {0} » ?', getSurveyText(item.title) || item.name),
         affected,
         preserved,
         label: 'Supprimer la zone de texte',
@@ -723,8 +741,8 @@ function DraftEditor({
       return;
     }
     setPendingChange({
-      title: `Modifier la valeur de l’option « ${getChoiceText(choice)} » ?`,
-      description: `La valeur de réponse deviendra « ${value} ».`,
+      title: t('Modifier la valeur de l’option « {0} » ?', getChoiceText(choice)),
+      description: t('La valeur de réponse deviendra « {0} ».', String(value)),
       label: 'Modifier la valeur',
       affected,
       preserved,
@@ -764,7 +782,7 @@ function DraftEditor({
     }
 
     setPendingChange({
-      title: `Supprimer l’option « ${getChoiceText(choice)} » ?`,
+      title: t('Supprimer l’option « {0} » ?', getChoiceText(choice)),
       ...rules,
       label: 'Supprimer l’option',
       destructive: true,
@@ -789,7 +807,7 @@ function DraftEditor({
     };
     if (affected.length || preserved.length) {
       setPendingChange({
-        title: `Supprimer « ${label} » ?`,
+        title: t('Supprimer « {0} » ?', label),
         label: 'Supprimer',
         affected,
         preserved,
@@ -832,9 +850,9 @@ function DraftEditor({
     }
 
     setPendingChange({
-      title: `Supprimer « ${getQuestionTitle(definition)} » ?`,
+      title: t('Supprimer « {0} » ?', getQuestionTitle(definition)),
       description: descendants.length > 0
-        ? `La suppression du panneau retirera aussi son contenu (${descendants.length} ${descendants.length === 1 ? 'élément' : 'éléments'}).`
+        ? t('La suppression du panneau retirera aussi son contenu ({0}).', t(descendants.length === 1 ? '{0} élément' : '{0} éléments', descendants.length))
         : undefined,
       ...rules,
       label: selectedPanel ? 'Supprimer le panneau' : 'Supprimer la question',
@@ -857,12 +875,10 @@ function DraftEditor({
 
     if (source.parent !== destination) pendingFocus.current = 'element';
     setPages(moved.pages, { selection: { pageId: destination.page.id, elementId: source.entry.id } });
-    const subject = isPanel(source.entry) ? 'Panneau' : 'Question';
-    const verb = isPanel(source.entry) ? 'déplacé' : 'déplacée';
-    setAnnouncement(
-      `${subject} « ${getQuestionTitle(source.entry.definition)} » ${verb} vers « ${getContainerPath(destination)} », `
-      + `position ${position + 1} sur ${moved.count}.`,
-    );
+    setAnnouncement(t(isPanel(source.entry)
+      ? 'Panneau « {0} » déplacé vers « {1} », position {2} sur {3}.'
+      : 'Question « {0} » déplacée vers « {1} », position {2} sur {3}.',
+    getQuestionTitle(source.entry.definition), getContainerPath(destination), position + 1, moved.count));
     return true;
   }
 
@@ -871,14 +887,14 @@ function DraftEditor({
     const target = elements.find(({ entry }) => entry.id === over?.id);
     const destination = target?.parent ?? containers.find(({ container }) => getContainerId(container) === over?.id);
     if (!source || !destination) {
-      setAnnouncement('Déplacement annulé.');
+      setAnnouncement(t('Déplacement annulé.'));
       return;
     }
 
     const destinationSize = destination.container.elements.length;
     const position = target?.index ?? (source.parent === destination ? destinationSize - 1 : destinationSize);
     if (!moveElement(source, destination, position)) {
-      setAnnouncement('Déplacement annulé.');
+      setAnnouncement(t('Déplacement annulé.'));
     }
   }
 
@@ -994,19 +1010,19 @@ function DraftEditor({
   const openJsonTab = showTab('json') && !readOnly ? () => focusTab('json') : undefined;
 
   return (
-    <section className="fq-editor" data-read-only={readOnly || undefined} aria-labelledby={headingId}
+    <section className="fq-editor" lang={locale} dir={direction} style={editorStyle} data-read-only={readOnly || undefined} aria-labelledby={headingId}
       onFocusCapture={() => { inputGroup.current += 1; }}>
       <header className="fq-editor-header">
         <div className="fq-editor-heading">
-          <h1 id={headingId}>{formTitle.trim() || 'Éditeur de formulaires'}</h1>
-          {readOnly && <div className="fq-save-status">Lecture seule</div>}
+          <h1 id={headingId}>{formTitle.trim() || t('Éditeur de formulaires')}</h1>
+          {readOnly && <div className="fq-save-status">{t('Lecture seule')}</div>}
           {saveStatus && <SaveStatus status={saveStatus} readOnly={readOnly} />}
         </div>
         <div className="fq-editor-actions">
           {activeTab === 'designer' && (
             <>
               {showProperty('title') && isEditableText(draft.properties.title) && (
-                readOnly ? <button className="fq-editor-button" type="button" disabled>Modifier le titre</button>
+                readOnly ? <button className="fq-editor-button" type="button" disabled>{t('Modifier le titre')}</button>
                   : <FormTitleEditor title={formTitle} references={globalReferences} onSave={updateFormTitle} />
               )}
               <button
@@ -1017,7 +1033,7 @@ function DraftEditor({
                 aria-expanded={openPanel === 'palette'}
                 onClick={() => togglePanel('palette')}
               >
-                Palette
+                {t('Palette')}
               </button>
               <button
                 className="fq-editor-button fq-panel-toggle"
@@ -1027,23 +1043,23 @@ function DraftEditor({
                 aria-expanded={openPanel === 'properties'}
                 onClick={() => togglePanel('properties')}
               >
-                Propriétés
+                {t('Propriétés')}
               </button>
             </>
           )}
-          <div className="fq-editor-actions" role="group" aria-label="Historique">
+          <div className="fq-editor-actions" role="group" aria-label={t('Historique')}>
             <button className="fq-editor-button" type="button" disabled={readOnly} aria-disabled={!history.undo.length || readOnly} onClick={() => changeHistory('undo')}>
-              Annuler
+              {t('Annuler')}
             </button>
             <button className="fq-editor-button" type="button" disabled={readOnly} aria-disabled={!history.redo.length || readOnly} onClick={() => changeHistory('redo')}>
-              Rétablir
+              {t('Rétablir')}
             </button>
           </div>
           <input ref={fileInput} type="file" accept=".json,application/json" hidden disabled={readOnly} onChange={importJson} />
           <button className="fq-editor-button" type="button" disabled={readOnly} onClick={() => fileInput.current?.click()}>
-            Importer le JSON
+            {t('Importer le JSON')}
           </button>
-          <button className="fq-editor-button" type="button" onClick={exportJson}>Exporter le JSON</button>
+          <button className="fq-editor-button" type="button" onClick={exportJson}>{t('Exporter le JSON')}</button>
           <button
             className="fq-editor-button fq-editor-primary"
             type="button"
@@ -1051,7 +1067,7 @@ function DraftEditor({
             aria-haspopup="dialog"
             onClick={openPreview}
           >
-            Aperçu
+            {t('Aperçu')}
           </button>
         </div>
       </header>
@@ -1062,7 +1078,7 @@ function DraftEditor({
       )}
       <SurveyCompatibility document={currentDocument} />
       {visibleTabs.length > 0 && (
-        <div ref={editorTabList} className="fq-editor-tabs" role="tablist" aria-label="Vues de l’éditeur" onKeyDown={navigateTabs}>
+        <div ref={editorTabList} className="fq-editor-tabs" role="tablist" aria-label={t('Vues de l’éditeur')} onKeyDown={navigateTabs}>
           {visibleTabs.map(({ name, label }) => (
             <button
               className="fq-editor-tab"
@@ -1075,7 +1091,7 @@ function DraftEditor({
               tabIndex={activeTab === name ? 0 : -1}
               onClick={() => setActiveTab(name)}
             >
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
@@ -1086,8 +1102,8 @@ function DraftEditor({
       >
         <SidePanel
           id={paletteId}
-          title="Types de questions"
-          closeLabel="Fermer la palette"
+          title={t('Types de questions')}
+          closeLabel={t('Fermer la palette')}
           expanded={openPanel === 'palette'}
           closeRef={panelClose}
           onClose={closePanel}
@@ -1095,16 +1111,17 @@ function DraftEditor({
         >
           {hasPalette && !readOnly && isPanel(insertInto) && (
             <p className="fq-editor-hint fq-insertion-context">
-              {isDynamicPanel(insertInto) ? 'Ajouter au modèle de' : 'Ajouter dans'} « {getQuestionTitle(insertInto.definition)} »
+              {t(isDynamicPanel(insertInto) ? 'Ajouter au modèle de « {0} »' : 'Ajouter dans « {0} »',
+                getQuestionTitle(insertInto.definition))}
             </p>
           )}
-          {!hasPalette && <p className="fq-editor-hint">Aucun type disponible.</p>}
+          {!hasPalette && <p className="fq-editor-hint">{t('Aucun type disponible.')}</p>}
           <div className="fq-editor-palette">
             {questionPalette.map((type) => (
-              <PaletteButton key={type} {...questionTypes[type]} onAdd={() => addQuestion(type)} />
+              <PaletteButton key={type} icon={questionTypes[type].icon} label={t(questionTypes[type].label)} description={t(questionTypes[type].description)} onAdd={() => addQuestion(type)} />
             ))}
             {panelPalette.map((type) => (
-              <PaletteButton key={type} {...panelTypes[type]} onAdd={() => addPanel(type)} />
+              <PaletteButton key={type} icon={panelTypes[type].icon} label={t(panelTypes[type].label)} description={t(panelTypes[type].description)} onAdd={() => addPanel(type)} />
             ))}
             {templates.map((template) => (
               <PaletteButton
@@ -1121,15 +1138,15 @@ function DraftEditor({
           onDragEnd={finishDrag}
           accessibility={{
             announcements: {
-              onDragStart: () => 'Déplacement en cours.',
+              onDragStart: () => t('Déplacement en cours.'),
               onDragOver: () => undefined,
               onDragEnd: () => undefined,
-              onDragCancel: () => 'Déplacement annulé.',
+              onDragCancel: () => t('Déplacement annulé.'),
             },
           }}
         >
           <section className="fq-editor-panel fq-editor-page" aria-labelledby={`${headingId}-page`}>
-            <nav className="fq-page-navigation" aria-label="Pages du formulaire">
+            <nav className="fq-page-navigation" aria-label={t('Pages du formulaire')}>
               {pages.map((current) => (
                 <PageButton
                   key={current.id}
@@ -1139,7 +1156,7 @@ function DraftEditor({
                 />
               ))}
               <button className="fq-editor-button" type="button" disabled={readOnly} onClick={addPage}>
-                <span aria-hidden="true">+ </span>Ajouter une page
+                <span aria-hidden="true">+ </span>{t('Ajouter une page')}
               </button>
             </nav>
 
@@ -1150,20 +1167,22 @@ function DraftEditor({
                   focusPageTitle();
                   select({ pageId: page.id });
                 }}>
-                  {readOnly ? 'Propriétés de la page' : 'Modifier la page'}
+                  {readOnly ? t('Propriétés de la page') : t('Modifier la page')}
                 </button>
               )}
             </div>
             {pageDescription && <p className="fq-page-description">{pageDescription}</p>}
             {page.elements.length === 0 ? (
               <p className="fq-editor-empty-page">{hasPalette && !readOnly
-                ? 'Ajoutez une question ou un panneau depuis la palette.' : 'Cette page est vide.'}</p>
+                ? t('Ajoutez une question ou un panneau depuis la palette.') : t('Cette page est vide.')}</p>
             ) : (
               <ElementList container={page} selection={{
                 selectedId: selection.elementId,
                 selectedRef: selectedCard,
                 previewQuestions: previewQuestions || undefined,
                 previewCalculations: calculationList,
+                previewLocale: getOpeningLocale(draft.properties),
+                previewTheme: draft.properties[surveyThemeKey],
                 readOnly,
                 onSelect: (elementId) => select({ pageId: page.id, elementId }),
               }} />
@@ -1173,8 +1192,8 @@ function DraftEditor({
 
         <SidePanel
           id={propertiesId}
-          title="Propriétés"
-          closeLabel="Fermer les propriétés"
+          title={t('Propriétés')}
+          closeLabel={t('Fermer les propriétés')}
           expanded={openPanel === 'properties'}
           closeRef={panelClose}
           onClose={closePanel}
@@ -1225,7 +1244,7 @@ function DraftEditor({
                   )}
                 </QuestionProperties>
               ) : (
-                <p className="fq-editor-hint">Cet élément est en lecture seule. Sa configuration est conservée à l’export.</p>
+                <p className="fq-editor-hint">{t('Cet élément est en lecture seule. Sa configuration est conservée à l’export.')}</p>
               )}
               {showProperty('startWithNewLine') && (selectedPanel || editableQuestion) && selected.index > 0 && (
                 selectedDefinition.startWithNewLine === undefined || typeof selectedDefinition.startWithNewLine === 'boolean'
@@ -1244,7 +1263,7 @@ function DraftEditor({
                 <>
                   {!isDisplayElement(editableQuestion) && (showProperty('validators') || advancedConditions.length > 0) && (
                     <details className="fq-advanced-validations" key={selected.entry.id}>
-                      <summary>Validations avancées</summary>
+                      <summary>{t('Validations avancées')}</summary>
                       <div className="fq-editor-fields" key={fieldsVersion}>
                         {showProperty('validators') && <ValidationSettings question={editableQuestion} references={selectedReferences} onChange={updateElement} />}
                         {advancedConditions.map((property) => (
@@ -1287,14 +1306,14 @@ function DraftEditor({
           ) : (
             <div className="fq-editor-fields">
               {showProperty('title') && <SurveyReferenceField
-                label="Titre de la page" inputRef={pageTitleInput} references={globalReferences}
+                label={t('Titre de la page')} inputRef={pageTitleInput} references={globalReferences}
                 value={getSurveyText(page.properties.title)} readOnly={!isEditableText(page.properties.title)}
                 onChange={(title, fromInput) => updatePage(
                   { ...page, properties: { ...page.properties, title } }, { fromInput },
                 )}
               />}
               {showProperty('description') && <SurveyReferenceField
-                label="Description de la page" rows={2} references={globalReferences}
+                label={t('Description de la page')} rows={2} references={globalReferences}
                 value={getSurveyText(page.properties.description)} readOnly={!isEditableText(page.properties.description)}
                 onChange={(description, fromInput) => updatePage(
                   { ...page, properties: { ...page.properties, description } }, { fromInput },
@@ -1316,7 +1335,7 @@ function DraftEditor({
                 disabled={pages.length === 1}
                 onClick={deletePage}
               >
-                Supprimer la page
+                {t('Supprimer la page')}
               </button>
             </div>
           )}
@@ -1327,10 +1346,10 @@ function DraftEditor({
           onChange={(changes, fromInput) => setPages(pages, { properties: applySettings(draft.properties, changes), fromInput })} />
       </EditorTabPanel>
       <EditorTabPanel headingId={headingId} name="rules" active={activeTab} visible={showTab('rules')}>
-        <div className="fq-editor-actions fq-rule-views" role="group" aria-label="Types de règles">
-          <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'conditions'} onClick={() => setRuleView('conditions')}>Conditions</button>
-          <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'triggers'} onClick={() => setRuleView('triggers')}>Déclencheurs</button>
-          <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'calculations'} onClick={() => setRuleView('calculations')}>Calculs</button>
+        <div className="fq-editor-actions fq-rule-views" role="group" aria-label={t('Types de règles')}>
+          <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'conditions'} onClick={() => setRuleView('conditions')}>{t('Conditions')}</button>
+          <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'triggers'} onClick={() => setRuleView('triggers')}>{t('Déclencheurs')}</button>
+          <button className="fq-editor-button" type="button" aria-pressed={ruleView === 'calculations'} onClick={() => setRuleView('calculations')}>{t('Calculs')}</button>
         </div>
         <fieldset className="fq-editor-controls" disabled={readOnly} hidden={ruleView !== 'conditions'}>
           <SurveyRulesEditor
@@ -1343,7 +1362,7 @@ function DraftEditor({
             onChange={({ definition }, property, expression) => {
               setPages(applySurveyChanges(pages, [{ target: definition, property, expression }]));
               setFieldsVersion((previous) => previous + 1);
-              setAnnouncement(expression === undefined ? 'Règle retirée.' : 'Règle appliquée.');
+              setAnnouncement(t(expression === undefined ? 'Règle retirée.' : 'Règle appliquée.'));
             }}
             onOpenJson={openJsonTab}
           />
@@ -1394,10 +1413,10 @@ function DraftEditor({
               {(pendingChange.affected.length > 0 || hasComplexConditions) && (
                 <>
                   <p>{hasComplexConditions
-                    ? 'Les références en lecture seule signalées ci-dessous empêchent cette modification.'
+                    ? t('Les références en lecture seule signalées ci-dessous empêchent cette modification.')
                     : pendingChange.destructive
-                      ? 'Les conditions suivantes seront retirées.'
-                      : 'Les règles suivantes seront mises à jour.'}
+                      ? t('Les conditions suivantes seront retirées.')
+                      : t('Les règles suivantes seront mises à jour.')}
                   </p>
                   <ul>
                     {pendingChange.affected.map(({ target, property }) => {
@@ -1409,7 +1428,7 @@ function DraftEditor({
                       );
                     })}
                     {pendingChange.preserved?.map((label, index) => (
-                      <li key={`${label}-${index}`}>{label} · lecture seule</li>
+                      <li key={`${label}-${index}`}>{label} {t('· lecture seule')}</li>
                     ))}
                   </ul>
                 </>
@@ -1417,15 +1436,15 @@ function DraftEditor({
               {!hasComplexConditions && !!pendingChange.triggers?.length && (
                 <>
                   <p>{pendingChange.destructive
-                    ? 'Les déclencheurs suivants seront conservés. Vérifiez leurs références dans Règles.'
-                    : 'Les déclencheurs suivants utilisent cette question.'}</p>
+                    ? t('Les déclencheurs suivants seront conservés. Vérifiez leurs références dans Règles.')
+                    : t('Les déclencheurs suivants utilisent cette question.')}</p>
                   <ul>{pendingChange.triggers.map(({ index, label }) => <li key={index}>{label}</li>)}</ul>
                 </>
               )}
             </div>
             <div className="fq-editor-actions">
               <button className="fq-editor-button" type="button" onClick={() => finishChange(false)}>
-                {hasComplexConditions ? 'Fermer' : 'Annuler'}
+                {hasComplexConditions ? t('Fermer') : t('Annuler')}
               </button>
               {!hasComplexConditions && (
                 <button
@@ -1433,7 +1452,7 @@ function DraftEditor({
                   type="button"
                   onClick={() => finishChange(true)}
                 >
-                  {pendingChange.label}
+                  {t(pendingChange.label)}
                 </button>
               )}
             </div>
@@ -1485,6 +1504,7 @@ function FormTitleEditor({ title, references, onSave }: {
   references: SurveyReferenceOptions;
   onSave: (title: string) => void;
 }) {
+  const { t } = useEditorLocalization();
   const headingId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -1510,16 +1530,16 @@ function FormTitleEditor({ title, references, onSave }: {
 
   return (
     <>
-      <button className="fq-editor-button" type="button" aria-haspopup="dialog" onClick={open}>Modifier le titre</button>
+      <button className="fq-editor-button" type="button" aria-haspopup="dialog" onClick={open}>{t('Modifier le titre')}</button>
       <dialog className="fq-delete-dialog" ref={dialog} aria-labelledby={headingId} onClose={() => setDialogOpen(false)}>
         <div className="fq-editor-fields">
-          <h2 id={headingId}>Modifier le titre</h2>
+          <h2 id={headingId}>{t('Modifier le titre')}</h2>
           <SurveyReferenceField
-            label="Titre du formulaire" inputRef={input} value={text} onChange={setText} references={references} onEnter={save}
+            label={t('Titre du formulaire')} inputRef={input} value={text} onChange={setText} references={references} onEnter={save}
           />
           <div className="fq-editor-actions">
-            <button className="fq-editor-button" type="button" onClick={() => dialog.current?.close()}>Annuler</button>
-            <button className="fq-editor-button fq-editor-primary" type="button" onClick={save}>Appliquer</button>
+            <button className="fq-editor-button" type="button" onClick={() => dialog.current?.close()}>{t('Annuler')}</button>
+            <button className="fq-editor-button fq-editor-primary" type="button" onClick={save}>{t('Appliquer')}</button>
           </div>
         </div>
       </dialog>
@@ -1528,6 +1548,7 @@ function FormTitleEditor({ title, references, onSave }: {
 }
 
 function SaveStatus({ status, readOnly }: { status: FormesquisseSaveStatus; readOnly: boolean }) {
+  const { t } = useEditorLocalization();
   const messages = {
     saving: 'Enregistrement en cours…',
     saved: 'Brouillon enregistré',
@@ -1536,9 +1557,9 @@ function SaveStatus({ status, readOnly }: { status: FormesquisseSaveStatus; read
 
   return (
     <div className="fq-save-status" data-state={status.state}>
-      <span role="status">{status.state === 'error' ? status.message ?? messages.error : messages[status.state]}</span>
+      <span role="status">{status.state === 'error' ? status.message ?? t(messages.error) : t(messages[status.state])}</span>
       {status.state === 'error' && (
-        <button className="fq-editor-button" type="button" disabled={readOnly} onClick={status.onRetry}>Réessayer</button>
+        <button className="fq-editor-button" type="button" disabled={readOnly} onClick={status.onRetry}>{t('Réessayer')}</button>
       )}
     </div>
   );
@@ -1554,6 +1575,7 @@ function SidePanel({ id, title, closeLabel, expanded, closeRef, onClose, readOnl
   readOnly: boolean;
   children: ReactNode;
 }) {
+  const { t } = useEditorLocalization();
   return (
     <aside
       id={id}
@@ -1576,7 +1598,7 @@ function SidePanel({ id, title, closeLabel, expanded, closeRef, onClose, readOnl
           aria-label={closeLabel}
           onClick={onClose}
         >
-          Fermer
+          {t('Fermer')}
         </button>
       </div>
       <fieldset className="fq-editor-controls" disabled={readOnly}>{children}</fieldset>

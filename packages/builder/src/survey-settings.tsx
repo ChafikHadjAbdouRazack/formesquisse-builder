@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { useEditorLocalization } from './editor-localization.js';
 import { FormLayoutSettings } from './layout-settings.js';
 import { IntegerSetting, SelectSetting } from './question-settings.js';
 import { isEditableText, isSurveyObject } from './question-types.js';
@@ -98,6 +99,7 @@ function TextSetting({ label, name, value, locale, onChange, references }: {
 }
 
 function RedirectSetting({ value, onChange }: { value: string; onChange: SettingsChange }) {
+  const { t } = useEditorLocalization();
   const hintId = useId();
   const [input, setInput] = useState(value);
   const [error, setError] = useState(false);
@@ -116,7 +118,7 @@ function RedirectSetting({ value, onChange }: { value: string; onChange: Setting
   return (
     <div className="fq-editor-fields">
       <label>
-        Adresse de redirection
+        {t('Adresse de redirection')}
         <input value={input} aria-describedby={hintId} aria-invalid={error || undefined} onChange={(event) => {
           setInput(event.target.value);
           setError(false);
@@ -127,9 +129,9 @@ function RedirectSetting({ value, onChange }: { value: string; onChange: Setting
         }} />
       </label>
       <p id={hintId} className={error ? 'fq-field-error' : 'fq-editor-hint'} role={error ? 'alert' : undefined}>
-        {error ? 'Saisissez une adresse HTTP(S) ou un chemin relatif valide.' : 'La redirection s’exécute à la fin du rendu répondant.'}
+        {error ? t('Saisissez une adresse HTTP(S) ou un chemin relatif valide.') : t('La redirection s’exécute à la fin du rendu répondant.')}
       </p>
-      <button className="fq-editor-button" type="button" disabled={url === value} onClick={apply}>Appliquer la redirection</button>
+      <button className="fq-editor-button" type="button" disabled={url === value} onClick={apply}>{t('Appliquer la redirection')}</button>
     </div>
   );
 }
@@ -140,6 +142,7 @@ export function SurveySettings({ draft, references, onChange, readOnly }: {
   onChange: SettingsChange;
   readOnly: boolean;
 }) {
+  const { locale: editorLocale, t } = useEditorLocalization();
   const { properties, pages } = draft;
   const locale = getOpeningLocale(properties);
   const numbering = properties.showQuestionNumbers ?? 'off';
@@ -163,66 +166,66 @@ export function SurveySettings({ draft, references, onChange, readOnly }: {
     <fieldset className="fq-editor-controls" disabled={readOnly}>
       <div className="fq-form-settings">
         <fieldset className="fq-editor-panel fq-editor-fields">
-          <legend>Numérotation et progression</legend>
-          <SelectSetting label="Numérotation des questions" value={numbering === true ? 'on' : numbering === false ? 'off' : numbering}
+          <legend>{t('Numérotation et progression')}</legend>
+          <SelectSetting label={t('Numérotation des questions')} value={numbering === true ? 'on' : numbering === false ? 'off' : numbering}
             options={numberingOptions} onChange={(showQuestionNumbers) => onChange({ showQuestionNumbers })} />
-          <ToggleSetting label="Numéroter les pages" checked={properties.showPageNumbers === true}
+          <ToggleSetting label={t('Numéroter les pages')} checked={properties.showPageNumbers === true}
             onChange={(showPageNumbers) => onChange({ showPageNumbers })} />
-          <ToggleSetting label="Afficher la barre de progression" checked={showProgress} onChange={(showProgressBar) => onChange({
+          <ToggleSetting label={t('Afficher la barre de progression')} checked={showProgress} onChange={(showProgressBar) => onChange({
             showProgressBar, progressBarLocation: properties.progressBarLocation ?? legacyLocation,
           })} />
           {showProgress && <>
-            <SelectSetting label="Position de la barre" value={progressLocation} options={progressLocations}
+            <SelectSetting label={t('Position de la barre')} value={progressLocation} options={progressLocations}
               onChange={(progressBarLocation) => onChange({ showProgressBar: true, progressBarLocation })} />
-            <SelectSetting label="Calcul de la progression" value={progressType} options={progressTypes}
+            <SelectSetting label={t('Calcul de la progression')} value={progressType} options={progressTypes}
               onChange={(progressBarType) => onChange({ progressBarType })} />
-            {progressType === 'pages' && <ToggleSetting label="Afficher les libellés des pages"
+            {progressType === 'pages' && <ToggleSetting label={t('Afficher les libellés des pages')}
               checked={showProgressText === true} onChange={(progressBarShowNavigationText) => onChange({
                 progressBarShowNavigationText, progressBarShowPageTitles: undefined,
               })} />}
           </>}
         </fieldset>
         <fieldset className="fq-editor-panel fq-editor-fields">
-          <legend>Navigation</legend>
+          <legend>{t('Navigation')}</legend>
           {Object.entries(buttonLabels).map(([key, label]) => (
-            <TextSetting key={key} label={label} name={key} value={properties[key]} locale={locale} onChange={onChange} />
+            <TextSetting key={key} label={t(label)} name={key} value={properties[key]} locale={locale} onChange={onChange} />
           ))}
         </fieldset>
         <fieldset className="fq-editor-panel fq-editor-fields">
-          <legend>Logo et page de départ</legend>
-          <TextSetting label="Adresse du logo" name="logo" value={properties.logo} locale={locale} onChange={onChange} />
-          <SelectSetting label="Position du logo" value={properties.logoPosition ?? 'left'} options={logoPositions}
+          <legend>{t('Logo et page de départ')}</legend>
+          <TextSetting label={t('Adresse du logo')} name="logo" value={properties.logo} locale={locale} onChange={onChange} />
+          <SelectSetting label={t('Position du logo')} value={properties.logoPosition ?? 'left'} options={logoPositions}
             onChange={(logoPosition) => onChange({ logoPosition })} />
-          <ToggleSetting label="Utiliser la première page comme page de départ" checked={showStart === true}
+          <ToggleSetting label={t('Utiliser la première page comme page de départ')} checked={showStart === true}
             onChange={(firstPageIsStartPage) => onChange({ firstPageIsStartPage, firstPageIsStarted: undefined })} />
-          {showStart === true && pages.length < 2 && <p className="fq-editor-hint">Ajoutez une deuxième page pour utiliser la page de départ.</p>}
+          {showStart === true && pages.length < 2 && <p className="fq-editor-hint">{t('Ajoutez une deuxième page pour utiliser la page de départ.')}</p>}
         </fieldset>
         <fieldset className="fq-editor-panel fq-editor-fields">
-          <legend>Minuterie du quiz</legend>
-          <ToggleSetting label="Activer la minuterie" checked={showTimer === true}
+          <legend>{t('Minuterie du quiz')}</legend>
+          <ToggleSetting label={t('Activer la minuterie')} checked={showTimer === true}
             onChange={(enabled) => onChange({
               showTimer: enabled, showTimerPanel: undefined,
               timerLocation: properties.timerLocation ?? (legacyTimerLocation === 'bottom' ? 'bottom' : undefined),
             })} />
           {showTimer === true && <>
-            <TimeLimitSetting label="Durée totale (secondes)" name="timeLimit" legacyName="maxTimeToFinish"
+            <TimeLimitSetting label={t('Durée totale (secondes)')} name="timeLimit" legacyName="maxTimeToFinish"
               properties={properties} onChange={onChange} />
-            <TimeLimitSetting label="Durée par défaut par page (secondes)" name="timeLimitPerPage" legacyName="maxTimeToFinishPage"
+            <TimeLimitSetting label={t('Durée par défaut par page (secondes)')} name="timeLimitPerPage" legacyName="maxTimeToFinishPage"
               properties={properties} onChange={onChange} />
-            <SelectSetting label="Compteurs affichés" value={timerMode === 'all' ? 'combined' : timerMode ?? 'combined'}
+            <SelectSetting label={t('Compteurs affichés')} value={timerMode === 'all' ? 'combined' : timerMode ?? 'combined'}
               options={{ combined: 'Page et formulaire', page: 'Page', survey: 'Formulaire' }}
               onChange={(timerInfoMode) => onChange({ timerInfoMode, showTimerPanelMode: undefined })} />
-            <SelectSetting label="Position de la minuterie"
+            <SelectSetting label={t('Position de la minuterie')}
               value={properties.timerLocation ?? (legacyTimerLocation === 'bottom' ? 'bottom' : 'top')}
               options={{ top: 'En haut', bottom: 'En bas' }}
               onChange={(timerLocation) => onChange({ timerLocation, showTimer: true, showTimerPanel: undefined })} />
           </>}
         </fieldset>
         <fieldset className="fq-editor-panel fq-editor-fields">
-          <legend>Fin du formulaire</legend>
-          <ToggleSetting label="Afficher l’écran de fin" checked={showCompletion === true}
+          <legend>{t('Fin du formulaire')}</legend>
+          <ToggleSetting label={t('Afficher l’écran de fin')} checked={showCompletion === true}
             onChange={(showCompletePage) => onChange({ showCompletePage, showCompletedPage: undefined })} />
-          <TextSetting label="Message de fin (HTML)" name="completedHtml" value={properties.completedHtml} locale={locale}
+          <TextSetting label={t('Message de fin (HTML)')} name="completedHtml" value={properties.completedHtml} locale={locale}
             references={{ ...references, result: quizResultReferences }} onChange={onChange} />
           {isEditableText(properties.navigateToUrl)
             ? <RedirectSetting value={properties.navigateToUrl ?? ''} onChange={onChange} />
@@ -230,12 +233,12 @@ export function SurveySettings({ draft, references, onChange, readOnly }: {
         </fieldset>
         <FormLayoutSettings properties={properties} onChange={onChange} />
       </div>
-      {localized && <p className="fq-editor-hint">Les champs déjà traduits modifient la langue d’ouverture du formulaire, {localeLabel(locale)}.</p>}
+      {localized && <p className="fq-editor-hint">{t('Les champs déjà traduits modifient la langue d’ouverture du formulaire,')} {localeLabel(locale, editorLocale)}.</p>}
     </fieldset>
   );
 }
 
-function TimeLimitSetting({ label, name, legacyName, properties, onChange, placeholder = 'Sans limite' }: {
+function TimeLimitSetting({ label, name, legacyName, properties, onChange, placeholder }: {
   label: string;
   name: string;
   legacyName: string;
@@ -243,11 +246,12 @@ function TimeLimitSetting({ label, name, legacyName, properties, onChange, place
   onChange: SettingsChange;
   placeholder?: string;
 }) {
+  const { t } = useEditorLocalization();
   const value = properties[name] ?? properties[legacyName];
   if (value !== undefined && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)) {
     return <PreservedProperties names={[properties[name] === undefined ? legacyName : name]} />;
   }
-  return <IntegerSetting label={label} min={0} value={value} placeholder={placeholder}
+  return <IntegerSetting label={label} min={0} value={value} placeholder={placeholder ?? t('Sans limite')}
     onChange={(limit) => onChange({ [name]: limit, [legacyName]: undefined }, true)} />;
 }
 
@@ -256,24 +260,25 @@ export function PageNavigationSettings({ properties, locale, onChange }: {
   locale: string;
   onChange: SettingsChange;
 }) {
+  const { t } = useEditorLocalization();
   const navigation = properties.showNavigationButtons ?? properties.navigationButtonsVisibility ?? 'inherit';
   const value = navigation === true ? 'show' : navigation === false ? 'hide' : navigation;
 
   return (
     <fieldset className="fq-editor-fields fq-option-properties">
-      <legend>Navigation de la page</legend>
-      <SelectSetting label="Boutons de navigation" value={value} options={{
+      <legend>{t('Navigation de la page')}</legend>
+      <SelectSetting label={t('Boutons de navigation')} value={value} options={{
         inherit: 'Comme le formulaire', show: 'Afficher', hide: 'Masquer',
       }} onChange={(choice) => onChange({
         showNavigationButtons: choice === 'inherit' ? undefined : choice === 'show',
         navigationButtonsVisibility: undefined,
       })} />
-      <TextSetting label="Libellé dans la progression" name="navigationTitle" value={properties.navigationTitle}
+      <TextSetting label={t('Libellé dans la progression')} name="navigationTitle" value={properties.navigationTitle}
         locale={locale} onChange={onChange} />
-      <TextSetting label="Description dans la progression" name="navigationDescription" value={properties.navigationDescription}
+      <TextSetting label={t('Description dans la progression')} name="navigationDescription" value={properties.navigationDescription}
         locale={locale} onChange={onChange} />
-      <TimeLimitSetting label="Durée de cette page (secondes)" name="timeLimit" legacyName="maxTimeToFinish"
-        properties={properties} onChange={onChange} placeholder="Durée par défaut" />
+      <TimeLimitSetting label={t('Durée de cette page (secondes)')} name="timeLimit" legacyName="maxTimeToFinish"
+        properties={properties} onChange={onChange} placeholder={t('Durée par défaut')} />
     </fieldset>
   );
 }

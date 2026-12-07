@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { useEditorLocalization } from './editor-localization.js';
 import { InputExpressionSetting } from './input-expression-setting.js';
 import { isEditableText, isNumericInput } from './question-types.js';
 import type { CommentQuestion, RangeQuestion } from './question-types.js';
@@ -12,13 +13,14 @@ export function SelectSetting({ label, value, options, onChange }: {
   options: Record<string, string>;
   onChange: (value: string) => void;
 }) {
+  const { t } = useEditorLocalization();
   const normalized = typeof value === 'string' ? Object.keys(options).find((key) => key.toLowerCase() === value.toLowerCase()) : undefined;
   return (
     <label>
       {label}
       <select value={normalized ?? ''} onChange={(event) => onChange(event.target.value)}>
-        {!normalized && <option value="" disabled>Valeur importée dans le JSON</option>}
-        {Object.entries(options).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+        {!normalized && <option value="" disabled>{t('Valeur importée dans le JSON')}</option>}
+        {Object.entries(options).map(([key, text]) => <option key={key} value={key}>{t(text)}</option>)}
       </select>
     </label>
   );
@@ -28,18 +30,19 @@ export function CommentSettings({ question, onChange }: {
   question: CommentQuestion;
   onChange: (question: CommentQuestion) => void;
 }) {
+  const { t } = useEditorLocalization();
   return (
     <>
       <IntegerSetting
-        label="Nombre de lignes"
+        label={t('Nombre de lignes')}
         value={question.rows}
         placeholder="4"
         onChange={(rows) => onChange({ ...question, rows })}
       />
       <IntegerSetting
-        label="Nombre maximal de caractères"
+        label={t('Nombre maximal de caractères')}
         value={question.maxLength}
-        placeholder="Sans limite"
+        placeholder={t('Sans limite')}
         onChange={(maxLength) => onChange({ ...question, maxLength })}
       />
     </>
@@ -54,6 +57,7 @@ export function IntegerSetting({ label, value, placeholder, min = 1, max, onChan
   max?: number;
   onChange: (value?: number) => void;
 }) {
+  const { t } = useEditorLocalization();
   const errorId = useId();
   const [invalid, setInvalid] = useState(false);
 
@@ -77,7 +81,7 @@ export function IntegerSetting({ label, value, placeholder, min = 1, max, onChan
         />
       </label>
       {invalid && <p className="fq-field-error" id={errorId} role="status">
-        {max === undefined ? `Saisissez un entier supérieur ou égal à ${min}.` : `Saisissez un entier entre ${min} et ${max}.`}
+        {max === undefined ? t('Saisissez un entier supérieur ou égal à {0}.', min) : t('Saisissez un entier entre {0} et {1}.', min, max)}
       </p>}
     </div>
   );
@@ -91,6 +95,7 @@ export function RangeSettings({ question, references, onChange }: {
   const errorId = useId();
   const minRef = useRef<HTMLInputElement>(null);
   const maxRef = useRef<HTMLInputElement>(null);
+  const { t } = useEditorLocalization();
   const editedBounds = useRef(new Set<'min' | 'max'>());
   const [error, setError] = useState<{ bound: 'min' | 'max'; message: string }>();
   const isDate = question.inputType === 'date';
@@ -146,7 +151,7 @@ export function RangeSettings({ question, references, onChange }: {
         return (
           <div key={bound}>
             <label>
-              {label}
+              {t(label)}
               <input
                 ref={ref}
                 key={String(expression ?? '')}
@@ -159,7 +164,7 @@ export function RangeSettings({ question, references, onChange }: {
                 onChange={() => updateBounds(bound)}
               />
             </label>
-            {fieldError && <p className="fq-field-error" id={errorId} role="status">{fieldError}</p>}
+            {fieldError && <p className="fq-field-error" id={errorId} role="status">{t(fieldError)}</p>}
             <InputExpressionSetting label={expressionLabel} value={expression} references={references} onChange={(next) => {
               setError(undefined);
               editedBounds.current.delete(bound);

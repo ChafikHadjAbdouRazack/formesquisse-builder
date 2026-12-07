@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { QuestionRatingModel } from 'survey-core';
+import { useEditorLocalization } from './editor-localization.js';
 import { getChoiceValue, getSurveyText, isEditableText } from './question-types.js';
 import type { Choice, ChoiceValue, RatingQuestion } from './question-types.js';
 
@@ -46,6 +47,7 @@ export function RatingValuesEditor({ initial, limit, onApply, onCancel }: {
   onApply: (values: Choice[]) => void;
   onCancel: () => void;
 }) {
+  const { t } = useEditorLocalization();
   const errorId = useId();
   const addButton = useRef<HTMLButtonElement>(null);
   const nextId = useRef(initial.length);
@@ -63,57 +65,57 @@ export function RatingValuesEditor({ initial, limit, onApply, onCancel }: {
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>Valeurs personnalisées</legend>
+      <legend>{t('Valeurs personnalisées')}</legend>
       {rows.map(({ id, original, kind, value, text }, index) => (
         <div className="fq-choice-property" key={id}>
           <label>
-            Type de valeur de la note {index + 1}
+            {t('Type de valeur de la note')} {index + 1}
             <select value={kind} onChange={(event) => {
               const kind = event.target.value as ValueKind;
               update(id, kind === 'boolean' ? { kind, value: 'true' } : { kind });
             }}>
-              <option value="number">Nombre</option>
-              <option value="string">Texte</option>
-              <option value="boolean">Booléen</option>
+              <option value="number">{t('Nombre')}</option>
+              <option value="string">{t('Texte')}</option>
+              <option value="boolean">{t('Booléen')}</option>
             </select>
           </label>
           <label>
-            Valeur de la note {index + 1}
+            {t('Valeur de la note')} {index + 1}
             {kind === 'boolean' ? (
               <select value={value} onChange={(event) => update(id, { value: event.target.value })}>
-                <option value="true">Vrai</option>
-                <option value="false">Faux</option>
+                <option value="true">{t('Vrai')}</option>
+                <option value="false">{t('Faux')}</option>
               </select>
             ) : <input value={value} inputMode={kind === 'number' ? 'decimal' : undefined}
                 onChange={(event) => update(id, { value: event.target.value })} />}
           </label>
           <label>
-            Libellé de la note {index + 1}
+            {t('Libellé de la note')} {index + 1}
             <input value={text} readOnly={typeof original === 'object' && !isEditableText(original.text)}
               onChange={(event) => update(id, { text: event.target.value })} />
           </label>
           <button className="fq-editor-button fq-editor-danger" type="button"
-            aria-label={`Retirer la note ${index + 1}`} onClick={() => {
+            aria-label={t('Retirer la note {0}', index + 1)} onClick={() => {
               setRows(rows.filter((row) => row.id !== id));
               addButton.current?.focus();
             }}>
-            Retirer
+            {t('Retirer')}
           </button>
         </div>
       ))}
-      {error && <p className="fq-field-error" id={errorId} role="status">{error}</p>}
+      {error && <p className="fq-field-error" id={errorId} role="status">{t(error)}</p>}
       <div className="fq-editor-actions">
         <button className="fq-editor-button" ref={addButton} type="button" aria-disabled={rows.length >= limit}
           onClick={() => {
             if (rows.length < limit) setRows([...rows, makeRow('', nextId.current++)]);
           }}>
-          Ajouter une note
+          {t('Ajouter une note')}
         </button>
         <button className="fq-editor-button" type="button" disabled={Boolean(error)} aria-describedby={error ? errorId : undefined}
           onClick={() => onApply(rows.map((row, index) => makeChoice(row, values[index]!)))}>
-          Appliquer les valeurs
+          {t('Appliquer les valeurs')}
         </button>
-        <button className="fq-editor-button" type="button" onClick={onCancel}>Annuler la saisie</button>
+        <button className="fq-editor-button" type="button" onClick={onCancel}>{t('Annuler la saisie')}</button>
       </div>
     </fieldset>
   );

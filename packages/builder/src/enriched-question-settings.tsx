@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { settings } from 'survey-core';
+import { useEditorLocalization } from './editor-localization.js';
 import { canEditRatingScale, getSurveyText, isEditableChoiceList, isEditableText, ratingFormats, textInputTypes } from './question-types.js';
 import type { ImagePickerQuestion, MultipleTextQuestion, RankingQuestion, RatingQuestion, TextItem } from './question-types.js';
 import { IntegerSetting, SelectSetting } from './question-settings.js';
@@ -37,6 +38,7 @@ export function RatingSettings({ question, onChange }: {
   question: RatingQuestion;
   onChange: (question: RatingQuestion, fromInput?: boolean) => void;
 }) {
+  const { t } = useEditorLocalization();
   const errorId = useId();
   const inputs = useRef<Partial<Record<ScaleField, HTMLInputElement | null>>>({});
   const [error, setError] = useState<{ field: ScaleField | 'rateType'; message: string }>();
@@ -82,9 +84,9 @@ export function RatingSettings({ question, onChange }: {
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>Échelle de notation</legend>
+      <legend>{t('Échelle de notation')}</legend>
       <label>
-        Format de notation
+        {t('Format de notation')}
         <select
           value={format}
           disabled={editingValues}
@@ -92,15 +94,15 @@ export function RatingSettings({ question, onChange }: {
           aria-describedby={error?.field === 'rateType' ? errorId : undefined}
           onChange={(event) => updateFormat(event.target.value as RatingFormat)}
         >
-          {Object.entries(ratingFormats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {Object.entries(ratingFormats).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
         </select>
       </label>
-      <SelectSetting label="Présentation de la notation" value={question.displayMode ?? 'auto'}
+      <SelectSetting label={t('Présentation de la notation')} value={question.displayMode ?? 'auto'}
         options={{ auto: 'Automatique', buttons: 'Échelle visible', dropdown: 'Liste déroulante' }}
         onChange={(displayMode) => onChange({ ...question, displayMode })} />
       {editableScale && scaleFields.map(({ name, label, fallback }) => (
         <label key={name}>
-          {label}
+          {t(label)}
           <input
             ref={(input) => { inputs.current[name] = input; }}
             type="number"
@@ -114,7 +116,7 @@ export function RatingSettings({ question, onChange }: {
           />
         </label>
       ))}
-      {error && <p className="fq-field-error" id={errorId} role="status">{error.message}</p>}
+      {error && <p className="fq-field-error" id={errorId} role="status">{t(error.message)}</p>}
       {editableValues && (
         <div className="fq-editor-actions">
           <button className="fq-editor-button" ref={valuesButton} type="button"
@@ -122,7 +124,7 @@ export function RatingSettings({ question, onChange }: {
               setError(undefined);
               setEditingValues(!editingValues);
             }}>
-            Modifier les valeurs personnalisées
+            {t('Modifier les valeurs personnalisées')}
           </button>
           {!editingValues && (Boolean(customValues?.length) || question.autoGenerate === false) && (
             <button className="fq-editor-button" type="button" onClick={() => {
@@ -130,7 +132,7 @@ export function RatingSettings({ question, onChange }: {
               onChange({ ...question, autoGenerate: true, rateValues: undefined });
               valuesButton.current?.focus();
             }}>
-              Revenir à une échelle générée
+              {t('Revenir à une échelle générée')}
             </button>
           )}
         </div>
@@ -147,7 +149,7 @@ export function RatingSettings({ question, onChange }: {
         ['maxRateDescription', 'maximumRateDescription', 'Libellé de la dernière note'],
       ] as const).map(([name, alias, label]) => (
         <label key={name}>
-          {label}
+          {t(label)}
           <input
             value={getSurveyText(question[name] ?? question[alias])}
             readOnly={question[alias] !== undefined || !isEditableText(question[name])}
@@ -163,53 +165,54 @@ export function RankingSettings({ question, onChange }: {
   question: RankingQuestion;
   onChange: (question: RankingQuestion, fromInput?: boolean) => void;
 }) {
+  const { t } = useEditorLocalization();
   const minimum = numberSetting(question.minSelectedChoices) ?? 0;
   const maximum = numberSetting(question.maxSelectedChoices) ?? 0;
   return (
     <fieldset className="fq-option-properties">
-      <legend>Mode de classement</legend>
+      <legend>{t('Mode de classement')}</legend>
       <label className="fq-required-checkbox">
         <input
           type="checkbox"
           checked={question.selectToRankEnabled ?? false}
           onChange={(event) => onChange({ ...question, selectToRankEnabled: event.target.checked })}
         />
-        Autoriser un classement partiel
+        {t('Autoriser un classement partiel')}
       </label>
       {question.selectToRankEnabled && (
         <>
           <label>
-            Disposition des listes
+            {t('Disposition des listes')}
             <select value={question.selectToRankAreasLayout ?? 'horizontal'}
               onChange={(event) => onChange({
                 ...question, selectToRankAreasLayout: event.target.value as RankingQuestion['selectToRankAreasLayout'],
               })}>
-              <option value="horizontal">Côte à côte</option>
-              <option value="vertical">L’une sous l’autre</option>
+              <option value="horizontal">{t('Côte à côte')}</option>
+              <option value="vertical">{t('L’une sous l’autre')}</option>
             </select>
           </label>
           {question.selectToRankAreasLayout !== 'vertical' && (
             <label className="fq-required-checkbox">
               <input type="checkbox" checked={question.selectToRankSwapAreas === true}
                 onChange={(event) => onChange({ ...question, selectToRankSwapAreas: event.target.checked })} />
-              Inverser les listes
+              {t('Inverser les listes')}
             </label>
           )}
-          <IntegerSetting label="Nombre minimal d’options à classer" min={0} placeholder="0"
+          <IntegerSetting label={t('Nombre minimal d’options à classer')} min={0} placeholder="0"
             max={maximum || undefined} value={numberSetting(question.minSelectedChoices)}
             onChange={(minSelectedChoices) => onChange({ ...question, minSelectedChoices }, true)} />
-          <IntegerSetting label="Nombre maximal d’options classées" min={0} placeholder="0 (sans limite)"
+          <IntegerSetting label={t('Nombre maximal d’options classées')} min={0} placeholder={t('0 (sans limite)')}
             value={numberSetting(question.maxSelectedChoices)}
             onChange={(maxSelectedChoices) => onChange({ ...question, maxSelectedChoices }, true)} />
           {maximum > 0 && minimum > maximum && (
-            <p className="fq-field-error" role="status">Le maximum doit être supérieur ou égal au minimum.</p>
+            <p className="fq-field-error" role="status">{t('Le maximum doit être supérieur ou égal au minimum.')}</p>
           )}
           {([
             ['selectToRankEmptyUnrankedAreaText', 'Texte de la liste classée vide'],
             ['selectToRankEmptyRankedAreaText', 'Texte de la liste à classer vide'],
           ] as const).map(([name, label]) => (
             <label key={name}>
-              {label}
+              {t(label)}
               <input value={getSurveyText(question[name])} readOnly={!isEditableText(question[name])}
                 onChange={(event) => onChange({ ...question, [name]: event.target.value || undefined }, true)} />
             </label>
@@ -224,10 +227,11 @@ export function ImagePickerSettings({ question, onChange }: {
   question: ImagePickerQuestion;
   onChange: (question: ImagePickerQuestion, fromInput?: boolean) => void;
 }) {
+  const { t } = useEditorLocalization();
   return (
     <fieldset className="fq-option-properties">
-      <legend>Affichage des images</legend>
-      <SelectSetting label="Type de média des options" value={question.contentMode ?? 'image'}
+      <legend>{t('Affichage des images')}</legend>
+      <SelectSetting label={t('Type de média des options')} value={question.contentMode ?? 'image'}
         options={{ image: 'Images', video: 'Vidéos' }}
         onChange={(contentMode) => onChange({ ...question, contentMode, showLabel: contentMode === 'video' ? true : question.showLabel })} />
       <label className="fq-required-checkbox">
@@ -236,7 +240,7 @@ export function ImagePickerSettings({ question, onChange }: {
           checked={question.multiSelect ?? false}
           onChange={(event) => onChange({ ...question, multiSelect: event.target.checked })}
         />
-        Autoriser plusieurs images
+        {t('Autoriser plusieurs images')}
       </label>
       <label className="fq-required-checkbox">
         <input
@@ -244,36 +248,36 @@ export function ImagePickerSettings({ question, onChange }: {
           checked={question.showLabel ?? false}
           onChange={(event) => onChange({ ...question, showLabel: event.target.checked })}
         />
-        Afficher les libellés
+        {t('Afficher les libellés')}
       </label>
       <label>
-        Ajustement des images
+        {t('Ajustement des images')}
         <select
           value={question.imageFit ?? 'contain'}
           onChange={(event) => onChange({ ...question, imageFit: event.target.value as ImagePickerQuestion['imageFit'] })}
         >
-          <option value="contain">Image entière</option>
-          <option value="cover">Recadrer</option>
-          <option value="fill">Étirer</option>
-          <option value="none">Taille d’origine</option>
+          <option value="contain">{t('Image entière')}</option>
+          <option value="cover">{t('Recadrer')}</option>
+          <option value="fill">{t('Étirer')}</option>
+          <option value="none">{t('Taille d’origine')}</option>
         </select>
       </label>
       {([
         ['imageWidth', 'Largeur des options (px)', 'Automatique'],
         ['imageHeight', 'Hauteur des options (px)', 'Automatique'],
       ] as const).map(([name, label, placeholder]) => (
-        <IntegerSetting key={name} label={label} value={numberSetting(question[name])} placeholder={placeholder} min={0}
+        <IntegerSetting key={name} label={t(label)} value={numberSetting(question[name])} placeholder={t(placeholder)} min={0}
           onChange={(value) => onChange({ ...question, [name]: value }, true)} />
       ))}
       <details>
-        <summary>Dimensions adaptatives</summary>
+        <summary>{t('Dimensions adaptatives')}</summary>
         {([
           ['minImageWidth', 'Largeur minimale des options (px)', '200'],
           ['maxImageWidth', 'Largeur maximale des options (px)', '3000'],
           ['minImageHeight', 'Hauteur minimale des options (px)', '133'],
           ['maxImageHeight', 'Hauteur maximale des options (px)', '3000'],
         ] as const).map(([name, label, placeholder]) => (
-          <IntegerSetting key={name} label={label} value={numberSetting(question[name])} placeholder={placeholder} min={0}
+          <IntegerSetting key={name} label={t(label)} value={numberSetting(question[name])} placeholder={t(placeholder)} min={0}
             onChange={(value) => onChange({ ...question, [name]: value }, true)} />
         ))}
       </details>
@@ -291,6 +295,7 @@ export function MultipleTextSettings({ question, references, showValidators, onC
   onAdd: () => void;
   onRemove: (item: TextItem, restoreFocus: () => void) => void;
 }) {
+  const { t } = useEditorLocalization();
   const addButton = useRef<HTMLButtonElement>(null);
   const items = question.items ?? [];
   const columns = question.colCount ?? 1;
@@ -301,11 +306,11 @@ export function MultipleTextSettings({ question, references, showValidators, onC
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>Zones de texte</legend>
+      <legend>{t('Zones de texte')}</legend>
       <label>
-        Nombre de colonnes
+        {t('Nombre de colonnes')}
         <select value={columns} onChange={(event) => onChange({ ...question, colCount: Number(event.target.value) })}>
-          {!columnCounts.includes(columns) && <option value={columns}>{columns} (réglage importé)</option>}
+          {!columnCounts.includes(columns) && <option value={columns}>{columns} {t('(réglage importé)')}</option>}
           {columnCounts.map((count) => <option key={count} value={count}>{count}</option>)}
         </select>
       </label>
@@ -314,7 +319,7 @@ export function MultipleTextSettings({ question, references, showValidators, onC
         return (
           <div className="fq-choice-property" key={item.name}>
             <label>
-              Libellé de la zone {index + 1}
+              {t('Libellé de la zone')} {index + 1}
               <input
                 value={item.title === undefined ? item.name : getSurveyText(item.title)}
                 readOnly={!isEditableText(item.title)}
@@ -322,14 +327,14 @@ export function MultipleTextSettings({ question, references, showValidators, onC
               />
             </label>
             <label>
-              Type de saisie {index + 1}
+              {t('Type de saisie')} {index + 1}
               <select value={inputType} onChange={(event) => updateItem(item, { inputType: event.target.value })}>
-                {!Object.hasOwn(textInputTypes, inputType) && <option value={inputType}>{inputType} (réglage importé)</option>}
-                {Object.entries(textInputTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {!Object.hasOwn(textInputTypes, inputType) && <option value={inputType}>{inputType} {t('(réglage importé)')}</option>}
+                {Object.entries(textInputTypes).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
               </select>
             </label>
             <label>
-              Texte indicatif de la zone {index + 1}
+              {t('Texte indicatif de la zone')} {index + 1}
               <input
                 value={getSurveyText(item.placeholder ?? item.placeHolder)}
                 readOnly={!isEditableText(item.placeholder ?? item.placeHolder)}
@@ -344,35 +349,35 @@ export function MultipleTextSettings({ question, references, showValidators, onC
                 checked={item.isRequired ?? false}
                 onChange={(event) => updateItem(item, { isRequired: event.target.checked })}
               />
-              Zone {index + 1} obligatoire
+              {t('Zone')} {index + 1} {t('obligatoire')}
             </label>
-            <IntegerSetting label={`Longueur maximale de la zone ${index + 1}`} min={0} placeholder="Hériter du formulaire"
+            <IntegerSetting label={t('Longueur maximale de la zone {0}', index + 1)} min={0} placeholder={t('Hériter du formulaire')}
               value={numberSetting(item.maxLength)} onChange={(maxLength) => updateItem(item, { maxLength }, true)} />
             {showValidators && <>
               <label>
-                Message obligatoire de la zone {index + 1}
+                {t('Message obligatoire de la zone')} {index + 1}
                 <input value={getSurveyText(item.requiredErrorText)} readOnly={!isEditableText(item.requiredErrorText)}
                   onChange={(event) => updateItem(item, { requiredErrorText: event.target.value || undefined }, true)} />
               </label>
-              <ValidatorSettings value={item.validators} questionType="text" legend={`Validations de la zone ${index + 1}`}
+              <ValidatorSettings value={item.validators} questionType="text" legend={t('Validations de la zone {0}', index + 1)}
                 references={references} onChange={(validators) => updateItem(item, { validators })} />
             </>}
             <div className="fq-choice-actions">
-              <small>Nom technique <code>{item.name}</code></small>
+              <small>{t('Nom technique')} <code>{item.name}</code></small>
               <button
                 className="fq-editor-button fq-editor-danger"
                 type="button"
-                aria-label={`Supprimer la zone ${index + 1}`}
+                aria-label={t('Supprimer la zone {0}', index + 1)}
                 onClick={() => onRemove(item, () => addButton.current?.focus())}
               >
-                Supprimer
+                {t('Supprimer')}
               </button>
             </div>
           </div>
         );
       })}
       <button className="fq-editor-button" type="button" ref={addButton} onClick={onAdd}>
-        Ajouter une zone de texte
+        {t('Ajouter une zone de texte')}
       </button>
     </fieldset>
   );

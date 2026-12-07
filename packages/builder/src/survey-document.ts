@@ -1,3 +1,5 @@
+import { formatEditorMessage } from './editor-message.js';
+import type { TranslateEditorMessage } from './editor-message.js';
 import {
   getChoiceValue, getSurveyText, isChoiceQuestion, isEditableChoiceList, isEditableQuestion, isMatrixQuestion, isSurveyObject,
 } from './question-types.js';
@@ -57,10 +59,10 @@ export function getPageTitle({ properties, id }: Page) {
   return getSurveyText(properties.title).trim() || getSurveyText(properties.name) || `Page ${id}`;
 }
 
-function getElementList(object: SurveyObject, location: string) {
+function getElementList(object: SurveyObject, location: string, t: TranslateEditorMessage) {
   const { elements, questions, ...properties } = object;
   if (elements !== undefined && questions !== undefined) {
-    throw new SurveyImportError(`${location} contient à la fois « elements » et « questions ». Conservez une seule liste.`);
+    throw new SurveyImportError(t('{0} contient à la fois « elements » et « questions ». Conservez une seule liste.', location));
   }
   const key: ElementsKey | undefined = elements !== undefined ? 'elements' : questions !== undefined ? 'questions' : undefined;
   return { key, value: elements ?? questions, properties };
@@ -106,7 +108,7 @@ export function createElementEntry(id: number, definition: SurveyElement): Eleme
   return { id, definition, nextOptionNumber };
 }
 
-export function parseSurveyJson(text: string): unknown {
+export function parseSurveyJson(text: string, t = formatEditorMessage): unknown {
   try {
     return JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch (error) {
@@ -114,44 +116,44 @@ export function parseSurveyJson(text: string): unknown {
       ? /\bline (\d+) column (\d+)(?:\)| of the JSON data)$/.exec(error.message)
       : null;
     const detail = location
-      ? `Ligne ${location[1]}, colonne ${location[2]}.`
-      : 'Vérifiez les guillemets, les virgules et la fermeture des objets ou des listes.';
-    throw new SurveyImportError(`JSON invalide. ${detail}`, 'syntax');
+      ? t('Ligne {0}, colonne {1}.', location[1], location[2])
+      : t('Vérifiez les guillemets, les virgules et la fermeture des objets ou des listes.');
+    throw new SurveyImportError(t('JSON invalide. {0}', detail), 'syntax');
   }
 }
 
-export function parseSurveyDocument(text: string): SurveyDraft {
-  const json = parseSurveyJson(text);
-  if (!isSurveyObject(json)) throw new SurveyImportError('Le formulaire doit être un objet JSON SurveyJS.');
+export function parseSurveyDocument(text: string, t = formatEditorMessage): SurveyDraft {
+  const json = parseSurveyJson(text, t);
+  if (!isSurveyObject(json)) throw new SurveyImportError(t('Le formulaire doit être un objet JSON SurveyJS.'));
 
   const { pages, ...form } = json;
-  const rootElements = getElementList(form, 'Le formulaire');
+  const rootElements = getElementList(form, t('Le formulaire'), t);
   if ((pages === undefined) === (rootElements.key === undefined)) {
-    throw new SurveyImportError('Le formulaire doit définir une liste « pages » ou une liste « elements » (alias « questions ») à la racine.');
+    throw new SurveyImportError(t('Le formulaire doit définir une liste « pages » ou une liste « elements » (alias « questions ») à la racine.'));
   }
   if (pages !== undefined && (!Array.isArray(pages) || pages.length === 0)) {
-    throw new SurveyImportError('La liste « pages » doit contenir au moins une page.');
+    throw new SurveyImportError(t('La liste « pages » doit contenir au moins une page.'));
   }
 
   const names = new Set<string>();
   let nextId = 1;
 
   function readElements(value: unknown, location: string, namesInScope: Set<string>): ElementEntry[] {
-    if (!Array.isArray(value)) throw new SurveyImportError(`${location} doit contenir une liste d’éléments.`);
+    if (!Array.isArray(value)) throw new SurveyImportError(t('{0} doit contenir une liste d’éléments.', location));
 
     return value.map((element: unknown, index) => {
-      const label = `${location}, élément ${index + 1}`;
+      const label = t('{0}, élément {1}', location, index + 1);
       if (!isSurveyObject(element) || typeof element.type !== 'string' || !element.type.trim()) {
-        throw new SurveyImportError(`${label} doit être un objet avec un type SurveyJS.`);
+        throw new SurveyImportError(t('{0} doit être un objet avec un type SurveyJS.', label));
       }
 
       const { type, name } = element;
       if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
-        throw new SurveyImportError(`${label} doit avoir un nom technique non vide si le nom est renseigné.`);
+        throw new SurveyImportError(t('{0} doit avoir un nom technique non vide si le nom est renseigné.', label));
       }
       if (name) {
         const normalized = name.trim().toLowerCase();
-        if (namesInScope.has(normalized)) throw new SurveyImportError(`Le nom technique « ${name} » est utilisé plusieurs fois.`);
+        if (namesInScope.has(normalized)) throw new SurveyImportError(t('Le nom technique « {0} » est utilisé plusieurs fois.', name));
         namesInScope.add(normalized);
       }
 
@@ -164,7 +166,7 @@ export function parseSurveyDocument(text: string): SurveyDraft {
         try {
           const panel: PanelEntry = {
             ...createElementEntry(id, definition as SurveyElement),
-            elements: list ? readElements(element[list], `${label}, modèle du panneau`, new Set()) : [],
+            elements: list ? readElements(element[list], t('{0}, modèle du panneau', label), new Set()) : [],
             elementsKey: list,
           };
           return panel;
@@ -177,7 +179,7 @@ export function parseSurveyDocument(text: string): SurveyDraft {
       }
       if (type !== 'panel') return createElementEntry(id, element as SurveyElement);
 
-      const children = getElementList(element, label);
+      const children = getElementList(element, label, t);
       const panel: PanelEntry = {
         ...createElementEntry(id, children.properties as SurveyElement),
         elements: children.key ? readElements(children.value, label, namesInScope) : [],
@@ -190,12 +192,12 @@ export function parseSurveyDocument(text: string): SurveyDraft {
   const rawPages: unknown[] = Array.isArray(pages) ? pages : [{ [rootElements.key!]: rootElements.value }];
   const entries = rawPages.map((rawPage, index) => {
     const id = index + 1;
-    if (!isSurveyObject(rawPage)) throw new SurveyImportError(`La page ${id} doit être un objet JSON.`);
-    const list = getElementList(rawPage, `La page ${id}`);
+    if (!isSurveyObject(rawPage)) throw new SurveyImportError(t('La page {0} doit être un objet JSON.', id));
+    const list = getElementList(rawPage, t('La page {0}', id), t);
     return {
       id,
       properties: list.properties,
-      elements: list.key ? readElements(list.value, `La page ${id}`, names) : [],
+      elements: list.key ? readElements(list.value, t('La page {0}', id), names) : [],
       elementsKey: list.key,
     };
   });

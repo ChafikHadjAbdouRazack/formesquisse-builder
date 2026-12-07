@@ -8,8 +8,11 @@ import type { FormesquisseAttachmentHandlers } from './survey-view.js';
 
 export type { FormesquisseSaveStatus } from './question-editor.js';
 export type {
-  FormesquisseEditorConfiguration, FormesquisseEditorProperty, FormesquisseEditorTab, FormesquisseFieldTemplate,
+  FormesquisseEditorAppearance, FormesquisseEditorConfiguration, FormesquisseEditorProperty,
+  FormesquisseEditorTab, FormesquisseFieldTemplate,
 } from './editor-configuration.js';
+export { englishMessages as formesquisseEnglishMessages } from './editor-messages.en.js';
+export type { FormesquisseEditorDictionary, FormesquisseEditorDirection } from './editor-localization.js';
 export type { SurveyObject as FormesquisseDocument } from './question-types.js';
 export { parseFormesquisseTheme } from './survey-theme.js';
 export type { FormesquisseTheme } from './survey-theme.js';

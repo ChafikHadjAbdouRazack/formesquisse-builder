@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { useEditorLocalization } from './editor-localization.js';
 import { conditionOperators, createConditionExpression, getComparisonOperators, questionConditionLabels } from './question-conditions.js';
 import type { ComposedCondition, ConditionOperator, ConditionReference, EditableCondition, QuestionConditionProperty } from './question-conditions.js';
 import { getChoiceText, getChoiceValue, getQuestionTitle, isChoiceQuestion } from './question-types.js';
@@ -60,6 +61,7 @@ export function ConditionSettings({ question, property, condition, sources, onCh
   onChange: (expression?: string) => void;
   onOpenRules?: () => void;
 }) {
+  const { t } = useEditorLocalization();
   const simple = condition && !('children' in condition) ? condition : undefined;
   const savedDraft = simple && draftFromCondition(simple, sources);
   const [draft, setDraft] = useState(() => savedDraft ?? emptyCondition);
@@ -73,19 +75,19 @@ export function ConditionSettings({ question, property, condition, sources, onCh
 
   return (
     <fieldset className="fq-condition-properties fq-editor-fields">
-      <legend>{questionConditionLabels[property]}</legend>
+      <legend>{t(questionConditionLabels[property])}</legend>
       {hasCondition && (!condition || editInRules) ? (
         <>
-          {!condition && <p className="fq-editor-hint">Cette expression SurveyJS est en lecture seule.</p>}
+          {!condition && <p className="fq-editor-hint">{t('Cette expression SurveyJS est en lecture seule.')}</p>}
           <code className="fq-condition-expression">
             {typeof currentExpression === 'string' ? currentExpression : JSON.stringify(currentExpression)}
           </code>
           {editInRules && onOpenRules && (
-            <button className="fq-editor-button" type="button" onClick={onOpenRules}>Modifier dans Règles</button>
+            <button className="fq-editor-button" type="button" onClick={onOpenRules}>{t('Modifier dans Règles')}</button>
           )}
         </>
       ) : sources.length === 0 ? (
-        <p className="fq-editor-hint">Ajoutez une question source compatible pour créer une condition.</p>
+        <p className="fq-editor-hint">{t('Ajoutez une question source compatible pour créer une condition.')}</p>
       ) : (
         <>
           <ConditionFields draft={draft} sources={sources} sourceLabel={controls.source} onChange={setDraft} />
@@ -98,7 +100,7 @@ export function ConditionSettings({ question, property, condition, sources, onCh
                   disabled={!expression || expression === savedExpression}
                   onClick={() => expression && onChange(expression)}
                 >
-                  {controls.apply}
+                  {t(controls.apply)}
                 </button>
                 {hasCondition && (
                   <button
@@ -109,12 +111,12 @@ export function ConditionSettings({ question, property, condition, sources, onCh
                       onChange();
                     }}
                   >
-                    {controls.remove}
+                    {t(controls.remove)}
                   </button>
                 )}
               </div>
               {expression && expression === savedExpression && (
-                <p className="fq-editor-hint" role="status">Condition appliquée.</p>
+                <p className="fq-editor-hint" role="status">{t('Condition appliquée.')}</p>
               )}
             </>
           )}
@@ -131,6 +133,7 @@ export function ConditionFields({ draft, sources, sourceLabel = 'Question source
   expanded?: boolean;
   onChange: (draft: ConditionDraft) => void;
 }) {
+  const { t } = useEditorLocalization();
   const errorId = useId();
   const selected = sources.find((option) => option.value === draft.sourceName);
   const source = selected?.question;
@@ -142,21 +145,21 @@ export function ConditionFields({ draft, sources, sourceLabel = 'Question source
   return (
     <>
       <label>
-        {expanded ? 'Source de la règle' : sourceLabel}
+        {expanded ? t('Source de la règle') : t(sourceLabel)}
         <select value={draft.sourceName} onChange={(event) => {
           const next = sources.find(({ value }) => value === event.target.value);
           if (!next) return;
           const valueType = next.reference?.dynamicValue ? 'number' : undefined;
           onChange({ sourceName: next.value, operator: getComparisonOperators(next.question, valueType)[0], value: '', valueType });
         }}>
-          <option value="" disabled>{expanded ? 'Choisir une source' : 'Choisir une question'}</option>
+          <option value="" disabled>{expanded ? t('Choisir une source') : t('Choisir une question')}</option>
           {sources.map(({ question, pageTitle, value, unavailable, title = getQuestionTitle(question), reference, localToPanel }) => {
             const sharedLabel = sources.some((other) => other.question !== question
               && other.pageTitle === pageTitle && getQuestionTitle(other.question) === title);
             return (
               <option key={value} value={value} disabled={Boolean(unavailable)}>
                 {title}{sharedLabel && !reference && ' (' + question.name + ')'} · {pageTitle}
-                {(reference || expanded && localToPanel) && ' · {' + value + '}'}{unavailable && ' (' + unavailable + ')'}
+                {(reference || expanded && localToPanel) && ' · {' + value + '}'}{unavailable && ' (' + t(unavailable) + ')'}
               </option>
             );
           })}
@@ -166,7 +169,7 @@ export function ConditionFields({ draft, sources, sourceLabel = 'Question source
         <>
           {selected?.reference?.dynamicValue && (
             <label>
-              Type de valeur
+              {t('Type de valeur')}
               <select value={draft.valueType} onChange={(event) => {
                 const valueType = event.target.value as EditableCondition['valueType'];
                 const nextOperators = getComparisonOperators(selected.question, valueType);
@@ -175,25 +178,25 @@ export function ConditionFields({ draft, sources, sourceLabel = 'Question source
                   operator: nextOperators.includes(draft.operator) ? draft.operator : nextOperators[0],
                 });
               }}>
-                <option value="number">Nombre</option>
-                <option value="string">Texte</option>
-                <option value="boolean">Vrai / Faux</option>
+                <option value="number">{t('Nombre')}</option>
+                <option value="string">{t('Texte')}</option>
+                <option value="boolean">{t('Vrai / Faux')}</option>
               </select>
             </label>
           )}
           <label>
-            Opérateur
+            {t('Opérateur')}
             <select
               value={draft.operator}
               onChange={(event) => onChange({ ...draft, operator: event.target.value as ConditionOperator })}
             >
               {operators.map((operator) => (
-                <option key={operator} value={operator}>{conditionOperators[operator].label}</option>
+                <option key={operator} value={operator}>{t(conditionOperators[operator].label)}</option>
               ))}
             </select>
           </label>
           <label>
-            Valeur
+            {t('Valeur')}
             <ConditionValue
               source={valueSource}
               boolean={draft.valueType === 'boolean'}
@@ -204,10 +207,10 @@ export function ConditionFields({ draft, sources, sourceLabel = 'Question source
           </label>
         </>
       )}
-      {selected?.unavailable && <p className="fq-field-error">Source indisponible ({selected.unavailable}).</p>}
+      {selected?.unavailable && <p className="fq-field-error">{t('Source indisponible ({0}).', t(selected.unavailable))}</p>}
       {hasInvalidValue && (
         <p className="fq-field-error" id={errorId} role="status">
-          Cette valeur ne peut pas être utilisée dans une condition SurveyJS.
+          {t('Cette valeur ne peut pas être utilisée dans une condition SurveyJS.')}
         </p>
       )}
     </>
@@ -221,20 +224,21 @@ function ConditionValue({ source, value, errorId, boolean, onChange }: {
   boolean?: boolean;
   onChange: (value: string) => void;
 }) {
+  const { t } = useEditorLocalization();
   const field = { value, 'aria-invalid': Boolean(errorId), 'aria-describedby': errorId };
   if (boolean) {
     return (
       <select {...field} onChange={(event) => onChange(event.target.value)}>
-        <option value="" disabled>Choisir une valeur</option>
-        <option value="true">Vrai</option>
-        <option value="false">Faux</option>
+        <option value="" disabled>{t('Choisir une valeur')}</option>
+        <option value="true">{t('Vrai')}</option>
+        <option value="false">{t('Faux')}</option>
       </select>
     );
   }
   if (isChoiceQuestion(source)) {
     return (
       <select {...field} onChange={(event) => onChange(event.target.value)}>
-        <option value="" disabled>Choisir une option</option>
+        <option value="" disabled>{t('Choisir une option')}</option>
         {source.choices?.map((choice) => {
           const choiceValue = String(getChoiceValue(choice));
           return <option key={choiceValue} value={choiceValue}>{getChoiceText(choice)}</option>;

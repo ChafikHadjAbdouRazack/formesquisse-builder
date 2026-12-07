@@ -1,3 +1,5 @@
+import { formatEditorMessage } from './editor-message.js';
+import type { TranslateEditorMessage } from './editor-message.js';
 import { Serializer, settings, surveyLocalization } from 'survey-core';
 import {
   fileMessages, getChoiceValue, getQuestionTitle, isEditableChoiceList, isSurveyObject,
@@ -40,15 +42,16 @@ export function isSurveyLocale(code: unknown): code is string {
   return typeof code === 'string' && /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i.test(code) && code.toLowerCase() !== fallbackLocale;
 }
 
-export function localeLabel(code: string) {
+export function localeLabel(code: string, displayLocale = 'fr') {
   let name: string | undefined;
   try {
-    name = languageNames.of(code);
+    const names = displayLocale === 'fr' ? languageNames : new Intl.DisplayNames([displayLocale], { type: 'language' });
+    name = names.of(code);
   } catch {
     return code;
   }
   if (!name || name.toLowerCase() === code.toLowerCase()) return code;
-  return `${name.charAt(0).toLocaleUpperCase('fr')}${name.slice(1)} (${code})`;
+  return `${name.charAt(0).toLocaleUpperCase(displayLocale)}${name.slice(1)} (${code})`;
 }
 
 export function getOpeningLocale(properties: SurveyObject) {
@@ -148,7 +151,11 @@ export function hasTranslationSource(field: TranslationField) {
       isSurveyLocale(locale) && getTranslationText(field.value, locale) !== ''));
 }
 
-export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLayout(draft.pages).elements) {
+export function getTranslationGroups(
+  draft: SurveyDraft,
+  elements = getSurveyLayout(draft.pages).elements,
+  translate: TranslateEditorMessage = formatEditorMessage,
+) {
   const groups: TranslationGroup[] = [];
   const fieldIds = new Set<string>();
 
@@ -166,7 +173,7 @@ export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLay
     }
 
     function properties(object: SurveyObject, labels: Record<string, string>, path: Path = [], identity = path, context = '') {
-      for (const [key, label] of Object.entries(labels)) add(label + context, object[key], [...path, key], [...identity, key]);
+      for (const [key, label] of Object.entries(labels)) add(translate(label) + context, object[key], [...path, key], [...identity, key]);
     }
 
     function choices(list: unknown, path: Path, label: string, identity = path, images = false) {
@@ -179,9 +186,9 @@ export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLay
         const splitAt = separator ? value.indexOf(separator) : -1;
         const implicit = splitAt < 0 ? value : value.slice(splitAt + separator.length) || value.slice(0, splitAt);
         const object = isSurveyObject(item) ? item : undefined;
-        add(`${label} · ${value}`, object?.text, [...path, index], [...identity, value], implicit, item);
+        add(translate('{0} · {1}', label, value), object?.text, [...path, index], [...identity, value], implicit, item);
         if (images && object) {
-          add(`Image de l’option · ${value}`, object.imageLink, [...path, index, 'imageLink'], [...identity, value, 'imageLink']);
+          add(translate('Image de l’option · {0}', value), object.imageLink, [...path, index, 'imageLink'], [...identity, value, 'imageLink']);
         }
       });
     }
@@ -191,20 +198,20 @@ export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLay
       list.forEach((validator: unknown, index) => {
         if (!isSurveyObject(validator) || typeof validator.type !== 'string') return;
         if (validator.text === undefined && !Serializer.findProperty(`${validator.type}validator`, 'text')?.isLocalizable) return;
-        add(`Message de validation ${index + 1} · ${validator.type}${context}`, validator.text,
+        add(translate('Message de validation {0} · {1}', index + 1, validator.type) + context, validator.text,
           [...path, index, 'text'], [...identity, index + 1, validator.type, 'text']);
       });
     }
 
     function placeholder(object: SurveyObject, path: Path = [], identity = path, context = '') {
       const key = object.placeholder === undefined && object.placeHolder !== undefined ? 'placeHolder' : 'placeholder';
-      add('Texte indicatif' + context, object[key], [...path, key], [...identity, 'placeholder']);
+      add(translate('Texte indicatif') + context, object[key], [...path, key], [...identity, 'placeholder']);
     }
 
     return { add, properties, choices, validators, placeholder };
   }
 
-  const form = group(draft.properties, ['formulaire'], 'Formulaire');
+  const form = group(draft.properties, ['formulaire'], translate('Formulaire'));
   form.properties(draft.properties, {
     title: 'Titre du formulaire', description: 'Description du formulaire', logo: 'Adresse du logo',
     startSurveyText: 'Bouton Démarrer', pagePrevText: 'Bouton Précédent', pageNextText: 'Bouton Suivant',
@@ -214,7 +221,7 @@ export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLay
   });
   if (Array.isArray(draft.properties.completedHtmlOnCondition)) {
     draft.properties.completedHtmlOnCondition.forEach((rule: unknown, index) => {
-      if (isSurveyObject(rule)) form.add(`Message de fin conditionnel ${index + 1} (HTML)`, rule.html,
+      if (isSurveyObject(rule)) form.add(translate('Message de fin conditionnel {0} (HTML)', index + 1), rule.html,
         ['completedHtmlOnCondition', index, 'html']);
     });
   }
@@ -225,7 +232,7 @@ export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLay
     draft.pages.forEach((page, index) => {
       const { properties, properties: { name } } = page;
       const key = typeof name === 'string' && name && pageNames.get(name) === 1 ? ['nom', name] : ['position', index + 1];
-      group(properties, ['pages', ...key], `Page ${index + 1} · ${getPageTitle(page)}`, page.id).properties(properties, {
+      group(properties, ['pages', ...key], translate('Page {0} · {1}', index + 1, getPageTitle(page)), page.id).properties(properties, {
         title: 'Titre de la page', description: 'Description de la page',
         requiredErrorText: 'Message pour une réponse manquante',
         navigationTitle: 'Titre de navigation', navigationDescription: 'Description de navigation',
@@ -255,14 +262,14 @@ export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLay
     });
     if (Serializer.isDescendantOf(type, 'selectbase')) {
       for (const [key, label] of Object.entries(choiceTexts)) {
-        if (Serializer.findProperty(type, key)?.isLocalizable) add(label, question[key], [key]);
+        if (Serializer.findProperty(type, key)?.isLocalizable) add(translate(label), question[key], [key]);
       }
     }
     if (Serializer.isDescendantOf(type, 'selectbase') || type === 'matrixdropdown' || type === 'matrixdynamic') {
-      choices(question.choices, ['choices'], 'Option', ['choices'], type === 'imagepicker');
+      choices(question.choices, ['choices'], translate('Option'), ['choices'], type === 'imagepicker');
     }
-    if (type === 'matrix' || type === 'matrixdropdown') choices(question.rows, ['rows'], 'Ligne');
-    if (type === 'matrix') choices(question.columns, ['columns'], 'Colonne');
+    if (type === 'matrix' || type === 'matrixdropdown') choices(question.rows, ['rows'], translate('Ligne'));
+    if (type === 'matrix') choices(question.columns, ['columns'], translate('Colonne'));
     if (type === 'matrixdropdown' || type === 'matrixdynamic') {
       properties(question, { keyDuplicationError: 'Message de doublon', singleInputTitleTemplate: 'Modèle des titres de cellule' });
       if (Array.isArray(question.columns)) question.columns.forEach((column: unknown, index) => {
@@ -270,13 +277,13 @@ export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLay
         const id = ['columns', column.name];
         const path = ['columns', index];
         const context = ` · ${column.name}`;
-        add(`Colonne${context}`, column.title, [...path, 'title'], [...id, 'title'], column.name);
+        add(translate('Colonne') + context, column.title, [...path, 'title'], [...id, 'title'], column.name);
         properties(column, {
           cellHint: 'Aide de cellule', requiredErrorText: 'Message pour une cellule vide',
           totalFormat: 'Format du total', defaultDisplayValue: 'Texte affiché en l’absence de réponse',
         }, path, id, context);
         if (column.placeholder !== undefined || column.placeHolder !== undefined) placeholder(column, path, id, context);
-        choices(column.choices, [...path, 'choices'], `Option de ${column.name}`, [...id, 'choices']);
+        choices(column.choices, [...path, 'choices'], translate('Option de {0}', column.name), [...id, 'choices']);
         validators(column.validators, [...path, 'validators'], [...id, 'validators'], context);
       });
     }
@@ -286,7 +293,7 @@ export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLay
       const maximum = question.maxRateDescription === undefined && question.maximumRateDescription !== undefined
         ? 'maximumRateDescription' : 'maxRateDescription';
       properties(question, { [minimum]: 'Libellé de la note minimale', [maximum]: 'Libellé de la note maximale' });
-      choices(question.rateValues, ['rateValues'], 'Note');
+      choices(question.rateValues, ['rateValues'], translate('Note'));
     }
     if (type === 'multipletext' && Array.isArray(question.items)) {
       question.items.forEach((item: unknown, index) => {
@@ -294,7 +301,7 @@ export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLay
         const path = ['items', index];
         const id = ['items', item.name];
         const context = ` · ${item.name}`;
-        add(`Libellé${context}`, item.title, [...path, 'title'], [...id, 'title'], item.name);
+        add(translate('Libellé') + context, item.title, [...path, 'title'], [...id, 'title'], item.name);
         placeholder(item, path, id, context);
         properties(item, { requiredErrorText: 'Message pour un sous-champ vide' }, path, id, context);
         validators(item.validators, [...path, 'validators'], [...id, 'validators'], context);

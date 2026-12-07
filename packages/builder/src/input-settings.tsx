@@ -1,3 +1,4 @@
+import { useEditorLocalization } from './editor-localization.js';
 import { InputExpressionSetting } from './input-expression-setting.js';
 import { IntegerSetting, SelectSetting } from './question-settings.js';
 import { getSurveyText, isEditableText, isNumericInput, isSurveyObject, questionInputTypes } from './question-types.js';
@@ -11,6 +12,7 @@ export function InputSettings({ question, references, onChange }: {
   references: SurveyReferenceOptions;
   onChange: (question: InputQuestion, fromInput?: boolean) => void;
 }) {
+  const { t } = useEditorLocalization();
   const format = question.type === 'text' ? question.inputType ?? 'text' : undefined;
   const numeric = isNumericInput(format);
   const masksSupported = format === 'text' || format === 'tel';
@@ -24,31 +26,31 @@ export function InputSettings({ question, references, onChange }: {
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>Paramètres de saisie</legend>
+      <legend>{t('Paramètres de saisie')}</legend>
       {format && (
-        <SelectSetting label="Format de saisie" value={format} options={questionInputTypes}
+        <SelectSetting label={t('Format de saisie')} value={format} options={questionInputTypes}
           onChange={(inputType) => {
             if (inputType !== format) update('inputType', inputType === 'text' ? undefined : inputType);
           }} />
       )}
       <label>
-        Texte indicatif
+        {t('Texte indicatif')}
         <input value={getSurveyText(question[placeholderKey])} readOnly={!isEditableText(question[placeholderKey])}
           onChange={(event) => update(placeholderKey, event.target.value || undefined, true)} />
       </label>
       {format && ['text', 'email', 'tel', 'password', 'url'].includes(format)
         && (question.maxLength === undefined || Number.isSafeInteger(question.maxLength)) && (
-          <IntegerSetting label="Nombre maximal de caractères" value={question.maxLength as number | undefined}
-            placeholder="Sans limite" onChange={(maxLength) => update('maxLength', maxLength, true)} />
+          <IntegerSetting label={t('Nombre maximal de caractères')} value={question.maxLength as number | undefined}
+            placeholder={t('Sans limite')} onChange={(maxLength) => update('maxLength', maxLength, true)} />
         )}
       {numeric && (isEditableText(question.step) || Number.isFinite(question.step)) && (
         <label>
-          Pas numérique
+          {t('Pas numérique')}
           <input type="number" step="any" key={format} defaultValue={question.step as number | string | undefined}
-            placeholder={question.step === 'any' ? 'Aucun pas imposé' : 'Automatique'}
+            placeholder={question.step === 'any' ? t('Aucun pas imposé') : t('Automatique')}
             onChange={({ currentTarget: input }) => {
               const invalid = input.validity.badInput || Boolean(input.value) && input.valueAsNumber <= 0;
-              input.setCustomValidity(invalid ? 'Saisissez un pas supérieur à zéro.' : '');
+              input.setCustomValidity(invalid ? t('Saisissez un pas supérieur à zéro.') : '');
               if (invalid) input.reportValidity();
               else update('step', input.value ? input.valueAsNumber : undefined, true);
             }} />
@@ -56,7 +58,7 @@ export function InputSettings({ question, references, onChange }: {
       )}
       {masksSupported && <MaskSettings question={question} onChange={onChange} />}
       <label>
-        Valeur initiale
+        {t('Valeur initiale')}
         {question.type === 'comment' ? (
           <textarea rows={2} value={editableDefault ? String(defaultValue ?? '') : ''} readOnly={!editableDefault}
             onChange={(event) => update('defaultValue', event.target.value || undefined, true)} />
@@ -68,7 +70,7 @@ export function InputSettings({ question, references, onChange }: {
             }} />
         )}
       </label>
-      <InputExpressionSetting label="Valeur initiale calculée" value={question.defaultValueExpression} references={references}
+      <InputExpressionSetting label={t('Valeur initiale calculée')} value={question.defaultValueExpression} references={references}
         onChange={(value) => update('defaultValueExpression', value)} />
     </fieldset>
   );
@@ -91,6 +93,7 @@ function MaskSettings({ question, onChange }: {
   question: InputQuestion;
   onChange: (question: InputQuestion, fromInput?: boolean) => void;
 }) {
+  const { t } = useEditorLocalization();
   const type = question.maskType ?? 'none';
   const existing = question.maskSettings;
   const settings = isSurveyObject(existing) ? existing : {};
@@ -109,7 +112,7 @@ function MaskSettings({ question, onChange }: {
 
   function textField(key: string, label: string, placeholder?: string) {
     return <label key={key}>
-      {label}
+      {t(label)}
       <input value={getSurveyText(settings[key])} readOnly={!isEditableText(settings[key])} placeholder={placeholder}
         onChange={(event) => setSetting(key, event.target.value, true)} />
     </label>;
@@ -120,28 +123,28 @@ function MaskSettings({ question, onChange }: {
     return <label className="fq-required-checkbox">
       <input type="checkbox" checked={typeof value === 'boolean' ? value : fallback}
         disabled={value !== undefined && typeof value !== 'boolean'} onChange={(event) => setSetting(key, event.target.checked)} />
-      {label}
+      {t(label)}
     </label>;
   }
 
-  if (!supported || !editable) return <small className="fq-editor-hint">Le masque importé est conservé dans le JSON.</small>;
+  if (!supported || !editable) return <small className="fq-editor-hint">{t('Le masque importé est conservé dans le JSON.')}</small>;
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>Masque de saisie</legend>
-      <SelectSetting label="Type de masque" value={type} options={maskTypes} onChange={changeMask} />
+      <legend>{t('Masque de saisie')}</legend>
+      <SelectSetting label={t('Type de masque')} value={type} options={maskTypes} onChange={changeMask} />
       {(type === 'pattern' || type === 'datetime') && textField('pattern', type === 'datetime' ? 'Format personnalisé' : 'Motif',
         type === 'datetime' ? 'Ex. dd/mm/yyyy' : 'Ex. RS-999')}
       {type === 'datetime' && !settings.pattern && (
-        <SelectSetting label="Format local" value={settings.patternPreset ?? 'localeDate'} options={datePresets}
+        <SelectSetting label={t('Format local')} value={settings.patternPreset ?? 'localeDate'} options={datePresets}
           onChange={(value) => setSetting('patternPreset', value)} />
       )}
       {numeric && (
         <>
           {Object.entries(numericMaskFields).map(([key, label]) => textField(key, label))}
           {(settings.precision === undefined || Number.isSafeInteger(settings.precision)) && (
-            <IntegerSetting label="Décimales" key={String(type)} value={settings.precision as number | undefined}
-              min={0} placeholder="Automatique" onChange={(value) => setSetting('precision', value, true)} />
+            <IntegerSetting label={t('Décimales')} key={String(type)} value={settings.precision as number | undefined}
+              min={0} placeholder={t('Automatique')} onChange={(value) => setSetting('precision', value, true)} />
           )}
           {checkbox('allowNegativeValues', 'Autoriser les nombres négatifs', true)}
           {checkbox('showTrailingZeros', 'Afficher les zéros décimaux')}

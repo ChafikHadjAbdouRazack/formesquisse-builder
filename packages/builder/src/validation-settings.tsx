@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { ConditionsParser } from 'survey-core';
+import { useEditorLocalization } from './editor-localization.js';
 import { RangeSettings } from './question-settings.js';
 import { getSurveyText, isEditableText, isNumericInput, isRangeQuestion, isSurveyObject } from './question-types.js';
 import type { Question, SurveyObject } from './question-types.js';
@@ -13,16 +14,17 @@ export function ValidationSettings({ question, references, onChange }: {
   references: SurveyReferenceOptions;
   onChange: (question: Question, fromInput?: boolean) => void;
 }) {
+  const { t } = useEditorLocalization();
   function messageField(property: MessageProperty, label: string) {
     return (
       <label>
-        {label}
+        {t(label)}
         <input
           value={getSurveyText(question[property])}
           readOnly={!isEditableText(question[property])}
           onChange={(event) => onChange({ ...question, [property]: event.target.value || undefined }, true)}
         />
-        {!isEditableText(question[property]) && <small>Message importé conservé dans le JSON.</small>}
+        {!isEditableText(question[property]) && <small>{t('Message importé conservé dans le JSON.')}</small>}
       </label>
     );
   }
@@ -32,7 +34,7 @@ export function ValidationSettings({ question, references, onChange }: {
       {messageField('requiredErrorText', 'Message pour une réponse manquante')}
       {isRangeQuestion(question) && isNumericInput(question.inputType) && (
         <fieldset className="fq-option-properties">
-          <legend>Plage numérique</legend>
+          <legend>{t('Plage numérique')}</legend>
           <RangeSettings key={question.inputType} question={question} references={references} onChange={onChange} />
           {messageField('minErrorText', 'Message sous le minimum')}
           {messageField('maxErrorText', 'Message au-dessus du maximum')}
@@ -42,7 +44,7 @@ export function ValidationSettings({ question, references, onChange }: {
         value={question.validators}
         questionType={question.type}
         multiple={question.type === 'imagepicker' && question.multiSelect === true}
-        legend={question.type === 'text' || question.type === 'comment' ? 'Longueur et format' : 'Validateurs de réponse'}
+        legend={question.type === 'text' || question.type === 'comment' ? t('Longueur et format') : t('Validateurs de réponse')}
         references={references}
         onChange={(validators) => onChange({ ...question, validators })}
       />
@@ -110,10 +112,11 @@ export function ValidatorSettings({ value, questionType, multiple = false, legen
   references: SurveyReferenceOptions;
   onChange: (validators: unknown[] | undefined) => void;
 }) {
+  const { t } = useEditorLocalization();
   const [editing, setEditing] = useState<number | ValidatorType>();
   const addField = useRef<HTMLSelectElement>(null);
   if (value !== undefined && !Array.isArray(value)) {
-    return <p className="fq-editor-hint">La configuration des validateurs importés est conservée dans le JSON.</p>;
+    return <p className="fq-editor-hint">{t('La configuration des validateurs importés est conservée dans le JSON.')}</p>;
   }
 
   const validators: unknown[] = value ?? [];
@@ -137,7 +140,7 @@ export function ValidatorSettings({ value, questionType, multiple = false, legen
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>{legend}</legend>
+      <legend>{t(legend)}</legend>
       {validators.length > 0 && (
         <ul className="fq-validation-list">
           {validators.map((validator, index) => {
@@ -145,28 +148,28 @@ export function ValidatorSettings({ value, questionType, multiple = false, legen
             const label = isValidatorType(kind) ? validatorDefinitions[kind].label : typeof kind === 'string' ? kind : 'Validation importée';
             return (
               <li key={index}>
-                <span>{label}</span>
+                <span>{t(label)}</span>
                 {isEditableValidator(validator) ? (
                   <button
                     className="fq-editor-button"
                     type="button"
-                    aria-label={'Modifier la validation ' + (index + 1) + ' · ' + label}
+                    aria-label={t('Modifier la validation {0} · {1}', index + 1, t(label))}
                     aria-expanded={editing === index}
                     onClick={() => setEditing(index)}
                   >
-                    Modifier
+                    {t('Modifier')}
                   </button>
-                ) : <small className="fq-editor-hint">Conservée dans le JSON</small>}
+                ) : <small className="fq-editor-hint">{t('Conservée dans le JSON')}</small>}
               </li>
             );
           })}
         </ul>
       )}
       <label>
-        Ajouter une validation
+        {t('Ajouter une validation')}
         <select ref={addField} value="" onChange={(event) => setEditing(event.target.value as ValidatorType)}>
-          <option value="" disabled>Choisir un type de validation</option>
-          {types.map((kind) => <option value={kind} key={kind}>{validatorDefinitions[kind].label}</option>)}
+          <option value="" disabled>{t('Choisir un type de validation')}</option>
+          {types.map((kind) => <option value={kind} key={kind}>{t(validatorDefinitions[kind].label)}</option>)}
         </select>
       </label>
       {type && (
@@ -190,6 +193,7 @@ function ValidatorEditor({ type, validator, references, onApply, onCancel }: {
   onApply: (next?: Validator) => void;
   onCancel: () => void;
 }) {
+  const { t } = useEditorLocalization();
   const errorId = useId();
   const initial = Object.fromEntries(validatorFields.map((field) => [
     field, field === 'text' ? getSurveyText(validator?.text) : String(validator?.[field] ?? ''),
@@ -212,37 +216,37 @@ function ValidatorEditor({ type, validator, references, onApply, onCancel }: {
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>{validatorDefinitions[type].label}</legend>
-      {type === 'answercount' && <p className="fq-editor-hint">Pour exiger une sélection, rendez aussi la réponse obligatoire.</p>}
+      <legend>{t(validatorDefinitions[type].label)}</legend>
+      {type === 'answercount' && <p className="fq-editor-hint">{t('Pour exiger une sélection, rendez aussi la réponse obligatoire.')}</p>}
       {fields.map((field) => field === 'expression' ? (
-        <SurveyReferenceField key={field} label={inputLabels[field]} value={draft[field]} rows={2} references={references}
+        <SurveyReferenceField key={field} label={t(inputLabels[field])} value={draft[field]} rows={2} references={references}
           invalid={validation?.fields.includes(field) || undefined} describedBy={validation ? errorId : undefined}
           onChange={(expression) => setDraft({ ...draft, expression })} />
       ) : (
         <label key={field}>
-          {inputLabels[field]}
+          {t(inputLabels[field])}
           <input
             value={draft[field]}
             inputMode={integerFields.includes(field) ? 'numeric' : numericFields.includes(field) ? 'decimal' : undefined}
             readOnly={field === 'text' && !isEditableText(validator?.text)}
             spellCheck={field === 'regex' ? false : undefined}
-            placeholder={field === 'regex' ? 'Ex. ^[A-Z]{2}[0-9]{3}$' : undefined}
+            placeholder={field === 'regex' ? t('Ex. ^[A-Z]{2}[0-9]{3}$') : undefined}
             aria-invalid={validation?.fields.includes(field) || undefined}
             aria-describedby={validation?.fields.includes(field) ? errorId : undefined}
             onChange={(event) => setDraft({ ...draft, [field]: event.target.value })}
           />
-          {field === 'text' && !isEditableText(validator?.text) && <small>Message importé conservé dans le JSON.</small>}
+          {field === 'text' && !isEditableText(validator?.text) && <small>{t('Message importé conservé dans le JSON.')}</small>}
         </label>
       ))}
-      {validation && <p id={errorId} className="fq-field-error" role="status">{validation.message}</p>}
+      {validation && <p id={errorId} className="fq-field-error" role="status">{t(validation.message)}</p>}
       <div className="fq-editor-actions">
         <button className="fq-editor-button" type="button" disabled={Boolean(validation) || !changed} onClick={apply}>
-          Appliquer la validation
+          {t('Appliquer la validation')}
         </button>
-        <button className="fq-editor-button" type="button" onClick={onCancel}>Annuler la saisie</button>
+        <button className="fq-editor-button" type="button" onClick={onCancel}>{t('Annuler la saisie')}</button>
         {validator && (
           <button className="fq-editor-button fq-editor-danger" type="button" onClick={() => onApply()}>
-            Retirer la validation
+            {t('Retirer la validation')}
           </button>
         )}
       </div>

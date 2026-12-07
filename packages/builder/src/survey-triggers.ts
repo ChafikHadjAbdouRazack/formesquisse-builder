@@ -1,3 +1,4 @@
+import { formatEditorMessage } from './editor-message.js';
 import { Serializer, buildTriggerExpression } from 'survey-core';
 import { canReferenceName, createRuleExpression, inspectConditionExpression, isVariableName } from './question-conditions.js';
 import type { ConditionScope, QuestionCondition } from './question-conditions.js';
@@ -123,7 +124,7 @@ export interface SurveyTrigger {
 }
 
 export function inspectSurveyTriggers(
-  list: unknown, questions: TriggerQuestion[], conditionScope: ConditionScope, answers = getTriggerAnswers(questions),
+  list: unknown, questions: TriggerQuestion[], conditionScope: ConditionScope, answers = getTriggerAnswers(questions), t = formatEditorMessage,
 ): SurveyTrigger[] {
   if (!Array.isArray(list)) return [];
   const byAnswer = new Map(answers.map((answer) => [answer.name.toLowerCase(), answer]));
@@ -148,7 +149,7 @@ export function inspectSurveyTriggers(
     const value = definition[property];
     if (!required && (value === undefined || value === '')) return;
     const name = typeof value === 'string' ? value : '';
-    const label = property === 'fromName' ? 'Source' : 'Destination';
+    const label = t(property === 'fromName' ? 'Source' : 'Destination');
     if (!name.trim()) return { property, name, advanced: variable, problem: `${label} à renseigner.` };
     if (variable) return { property, name, advanced: true };
 
@@ -159,7 +160,7 @@ export function inspectSurveyTriggers(
       ? questions.find((option) => option.name.toLowerCase() === normalized)
       : answer && byDefinition.get(answer.owners[0]!);
     const advanced = property === 'fromName' && knownReferences.has(normalized);
-    const problem = question || answer || advanced ? undefined : `${label} introuvable « ${name} ».`;
+    const problem = question || answer || advanced ? undefined : t('{0} introuvable « {1} ».', label, name);
     return { property, name, question, answer, advanced, problem };
   }
 
@@ -167,7 +168,7 @@ export function inspectSurveyTriggers(
     const type = getTriggerType(definition);
     if (!type || !isSurveyObject(definition)) {
       const name = isSurveyObject(definition) && typeof definition.type === 'string' ? definition.type : '';
-      return { index, definition, editable: false, label: name ? `Déclencheur « ${name} »` : 'Déclencheur non reconnu' };
+      return { index, definition, editable: false, label: name ? t('Déclencheur « {0} »', name) : t('Déclencheur non reconnu') };
     }
 
     const legacyCondition = definition.expression === undefined && typeof definition.name === 'string';
@@ -180,7 +181,7 @@ export function inspectSurveyTriggers(
       : type === 'complete' ? undefined
         : inspectReference(definition, 'setToName', type !== 'runexpression', type === 'setvalue' && definition.isVariable === true);
     const source = type === 'copyvalue' ? inspectReference(definition, 'fromName', true) : undefined;
-    const label = [triggerActions[type], destination?.answer?.title ?? destination?.question?.title ?? destination?.name].filter(Boolean).join(' · ');
+    const label = [t(triggerActions[type]), destination?.answer?.title ?? destination?.question?.title ?? destination?.name].filter(Boolean).join(' · ');
     return {
       index, definition, type, condition, result, destination, source, label, legacyCondition,
       editable: (expression === undefined || typeof expression === 'string')

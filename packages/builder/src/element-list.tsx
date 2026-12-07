@@ -1,5 +1,6 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { Ref } from 'react';
+import { useEditorLocalization } from './editor-localization.js';
 import { getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, hasRequiredCondition, isEditableQuestion } from './question-types.js';
 import type { Question, SurveyElement } from './question-types.js';
 import { isDynamicPanel, isPanel } from './survey-document.js';
@@ -11,6 +12,8 @@ interface ElementListSelection {
   selectedId?: number;
   previewQuestions?: SurveyElement[];
   previewCalculations?: unknown;
+  previewLocale: string;
+  previewTheme: unknown;
   selectedRef: Ref<HTMLButtonElement>;
   readOnly: boolean;
   onSelect: (id: number) => void;
@@ -37,6 +40,7 @@ function ElementCard({ entry, index, parentId, selection }: {
   parentId: string;
   selection: ElementListSelection;
 }) {
+  const { t } = useEditorLocalization();
   const { id, definition } = entry;
   const drag = useDraggable({ id, data: { parentId, index }, disabled: selection.readOnly });
   const drop = useDroppable({ id });
@@ -47,16 +51,16 @@ function ElementCard({ entry, index, parentId, selection }: {
   const title = getQuestionTitle(definition);
   const description = getSurveyText(definition.description);
   const panel = isPanel(entry);
-  const panelLabel = isDynamicPanel(entry) ? 'Panneau répétable' : 'Panneau';
+  const panelLabel = t(isDynamicPanel(entry) ? 'Panneau répétable' : 'Panneau');
   const editable = isEditableQuestion(definition);
   const conditionalRequirement = hasRequiredCondition(definition);
   const required = definition.isRequired === true && !conditionalRequirement;
   const selected = id === selection.selectedId;
   let label = title;
-  if (panel) label = `${title}, ${panelLabel.toLowerCase()}`;
-  else if (!editable) label = `${title}, élément en lecture seule`;
-  else if (conditionalRequirement) label = `${title}, obligatoire sous condition`;
-  else if (required) label = `${title}, obligatoire`;
+  if (panel) label = t('{0}, {1}', title, panelLabel.toLowerCase());
+  else if (!editable) label = t('{0}, élément en lecture seule', title);
+  else if (conditionalRequirement) label = t('{0}, obligatoire sous condition', title);
+  else if (required) label = t('{0}, obligatoire', title);
 
   return (
     <div className="fq-question-slot" data-panel={panel || undefined} role="listitem">
@@ -72,7 +76,7 @@ function ElementCard({ entry, index, parentId, selection }: {
           {!selection.readOnly && (
             <span
               className="fq-drag-handle"
-              title={panel ? 'Glisser pour déplacer le panneau' : 'Glisser pour déplacer la question'}
+              title={panel ? t('Glisser pour déplacer le panneau') : t('Glisser pour déplacer la question')}
               aria-hidden="true"
               ref={drag.setActivatorNodeRef}
               {...drag.listeners}
@@ -93,7 +97,7 @@ function ElementCard({ entry, index, parentId, selection }: {
             {description && <span className="fq-editor-hint">{description}</span>}
             {panel ? <span className="fq-editor-hint">{panelLabel}</span> : editable ? <QuestionSummary question={definition} /> : (
               <span className="fq-editor-hint">
-                {definition.name && definition.name !== title && `${definition.name} · `}{definition.type} · Lecture seule
+                {definition.name && definition.name !== title && `${definition.name} · `}{definition.type} {t('· Lecture seule')}
               </span>
             )}
           </button>
@@ -101,28 +105,31 @@ function ElementCard({ entry, index, parentId, selection }: {
       </div>
       {panel && <PanelContents panel={entry} title={title} selection={selection} />}
       {selected && selection.previewQuestions && (
-        <QuestionPreview questions={selection.previewQuestions} calculatedValues={selection.previewCalculations} />
+        <QuestionPreview questions={selection.previewQuestions} calculatedValues={selection.previewCalculations}
+          locale={selection.previewLocale} theme={selection.previewTheme} />
       )}
     </div>
   );
 }
 
 function PanelContents({ panel, title, selection }: { panel: PanelEntry; title: string; selection: ElementListSelection }) {
+  const { t } = useEditorLocalization();
   const { isOver, setNodeRef } = useDroppable({ id: getContainerId(panel) });
   const dynamic = isDynamicPanel(panel);
   return (
-    <div className="fq-panel-contents" ref={setNodeRef} data-drop-target={isOver || undefined} role="group" aria-label={dynamic ? `Modèle de ${title}` : title}>
-      {dynamic && <p className="fq-editor-hint fq-empty-panel">Modèle répété à chaque occurrence</p>}
+    <div className="fq-panel-contents" ref={setNodeRef} data-drop-target={isOver || undefined} role="group" aria-label={dynamic ? t('Modèle de {0}', title) : title}>
+      {dynamic && <p className="fq-editor-hint fq-empty-panel">{t('Modèle répété à chaque occurrence')}</p>}
       {panel.elements.length > 0 ? <ElementList container={panel} selection={selection} /> : (
-        <p className="fq-editor-hint fq-empty-panel">{selection.readOnly ? 'Ce panneau est vide.'
-          : dynamic ? 'Ajoutez une question depuis la palette.'
-          : 'Déposez un élément ici ou ajoutez-le depuis la palette.'}</p>
+        <p className="fq-editor-hint fq-empty-panel">{selection.readOnly ? t('Ce panneau est vide.')
+          : dynamic ? t('Ajoutez une question depuis la palette.')
+          : t('Déposez un élément ici ou ajoutez-le depuis la palette.')}</p>
       )}
     </div>
   );
 }
 
 function QuestionSummary({ question }: { question: Question }) {
+  const { t } = useEditorLocalization();
   if (question.type === 'radiogroup' || question.type === 'checkbox') {
     return (
       <span className="fq-question-options" data-type={question.type} aria-hidden="true">
@@ -158,5 +165,5 @@ function QuestionSummary({ question }: { question: Question }) {
     signaturepad: 'Tracer une signature',
   };
 
-  return <span className="fq-question-input" data-type={type} aria-hidden="true">{placeholders[type] ?? placeholders.text}</span>;
+  return <span className="fq-question-input" data-type={type} aria-hidden="true">{t(placeholders[type] ?? placeholders.text)}</span>;
 }
