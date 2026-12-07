@@ -50,7 +50,7 @@ SurveyJS utilise la première page comme écran de départ à partir de deux pag
 | **Image statique** | Reprenez l’adresse de l’image **Repère de réservation**, changez le texte alternatif et la largeur. | L’image s’affiche aux dimensions réglées avec le texte alternatif fourni. |
 | **Filtre d’enregistrements** | Choisissez **Matériel disponible (stock)** et appliquez `materiel` dans **Champs de recherche**. | Recherchez **Microphone** sur la page **Inventaire du matériel**. La matrice affiche une seule ligne et conserve les données d’origine. |
 
-3. Exportez le JSON, réimportez-le, puis rejouez la recette. Vérifiez que le bloc HTML, l’image et le filtre ne créent pas de réponse. Activez **Revenir à l’éditeur** au clavier et vérifiez que le focus revient au bouton **Aperçu**.
+3. Exportez le JSON, réimportez-le, puis rejouez la recette. Vérifiez que le bloc HTML, l’image et le filtre ne créent pas de réponse. Activez **Revenir à l’éditeur** au clavier et vérifiez que le focus revient à la fiche sélectionnée dans le concepteur.
 
 ## Vérifier les réglages fins des champs enrichis
 
