@@ -42,7 +42,7 @@ export function ChoiceSettings({ question, sources, references, onChange, onAddC
   const remote = isSurveyObject(question.choicesByUrl) ? question.choicesByUrl : {};
   const hasRemote = Boolean(question.choicesByUrl);
   const source = linkedQuestion ? 'question:' + linkedQuestion : hasRemote ? 'api' : 'local';
-  const special = question.type === 'checkbox' ? [...specialChoices, selectAll] : specialChoices;
+  const special = (question.type === 'checkbox' || question.type === 'tagbox') ? [...specialChoices, selectAll] : specialChoices;
 
   function changeSource(value: string) {
     const next = { ...question };

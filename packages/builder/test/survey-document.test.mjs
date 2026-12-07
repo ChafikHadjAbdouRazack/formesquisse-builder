@@ -279,10 +279,10 @@ test('renders localized choices from the questions alias and preserves an unregi
   survey.dispose();
 });
 
-test('editing a label preserves the custom settings, opaque elements and complex expressions', () => {
+test('editing a label preserves custom settings, HTML blocks and complex expressions', () => {
   const json = example('proprietes-supplementaires');
   const draft = parseSurveyDocument(json);
-  assert.deepEqual(describeSurveyDocument(draft), { pages: 2, elements: 4, readOnly: 1 });
+  assert.deepEqual(describeSurveyDocument(draft), { pages: 2, elements: 4, readOnly: 0 });
 
   const question = draft.pages[0].elements[0];
   question.definition = { ...question.definition, title: 'Votre nom complet' };
@@ -313,10 +313,10 @@ test.each([
   assert.deepEqual(toSurveySchema(parseSurveyDocument(exported)), expected);
 });
 
-test('parité Creator : les types absents de la palette restent exploitables par SurveyJS', () => {
+test('parité Creator : les sept types sont éditables et conservent leur rendu SurveyJS', () => {
   const draft = parseSurveyDocument(example('parite-creator-types'));
   const elements = draft.pages.flatMap((page) => page.elements.map(({ definition }) => definition));
-  const missingControls = {
+  const nativeControls = {
     projection: 'boolean',
     equipements: 'tagbox',
     duree: 'slider',
@@ -325,15 +325,15 @@ test('parité Creator : les types absents de la palette restent exploitables par
     repere: 'image',
     filtre: 'filter',
   };
-  assert.equal(describeSurveyDocument(draft).readOnly, Object.keys(missingControls).length);
+  assert.equal(describeSurveyDocument(draft).readOnly, 0);
 
   const survey = new Model(toSurveySchema(draft));
   try {
-    for (const [name, type] of Object.entries(missingControls)) {
+    for (const [name, type] of Object.entries(nativeControls)) {
       const definition = elements.find((element) => element.name === name);
       assert.equal(definition?.type, type);
-      assert.equal(Object.hasOwn(questionTypes, type), false);
-      assert.equal(isEditableQuestion(definition), false);
+      assert.equal(Object.hasOwn(questionTypes, type), true);
+      assert.equal(isEditableQuestion(definition), true);
       assert.equal(survey.getQuestionByName(name)?.getType(), type);
     }
 
@@ -353,6 +353,11 @@ test('parité Creator : les types absents de la palette restent exploitables par
     assert.equal(stock.pageSize, 2);
     assert.deepEqual(stock.visibleRows.map((row) => row.value.materiel), ['Écran', 'Microphone']);
     assert.equal(stock.value[0].materiel, 'Pupitre');
+    survey.getQuestionByName('filtre').searchString = 'Microphone';
+    assert.deepEqual(stock.visibleRows.map((row) => row.value.materiel), ['Microphone']);
+    assert.equal(stock.value.length, 3);
+    const responses = Object.keys(survey.data);
+    for (const name of ['consigne', 'repere', 'filtre']) assert.ok(!responses.includes(name));
   } finally {
     survey.dispose();
   }

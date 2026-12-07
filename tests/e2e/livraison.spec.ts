@@ -26,6 +26,123 @@ async function confirmImport(page: Page, path: string) {
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
 }
 
+test('ajoute et règle les sept types natifs puis rejoue le formulaire réimporté', async ({ page }, testInfo) => {
+  page.setDefaultTimeout(5000);
+  const palette = page.getByRole('complementary', { name: 'Types de questions' });
+  const properties = page.getByRole('complementary', { name: 'Propriétés' });
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  const image = JSON.parse(await readFile('docs/exemples/parite-creator-types.json', 'utf8'))
+    .pages[0].elements.find(({ type }) => type === 'image').imageLink;
+  await page.goto(demo);
+  await confirmImport(page, 'docs/exemples/parite-creator-types.json');
+
+  await addQuestion(page, 'Oui / Non', 'Accès à la régie');
+  await properties.getByLabel('Libellé pour Oui').fill('Accès autorisé');
+  await properties.getByLabel('Affichage du Oui / Non').selectOption('radio');
+  const booleanName = await properties.getByLabel('Nom technique').inputValue();
+
+  await addQuestion(page, 'Liste multisélection', 'Accessoires');
+  await properties.getByLabel('Nombre maximal de choix').fill('1');
+  const tagboxName = await properties.getByLabel('Nom technique').inputValue();
+
+  await addQuestion(page, 'Curseur', 'Nombre d’heures');
+  const sliderName = await properties.getByLabel('Nom technique').inputValue();
+  await properties.getByLabel('Minimum du curseur').fill('2');
+  await properties.getByLabel('Maximum du curseur').fill('1');
+  await expect(properties.getByRole('button', { name: 'Appliquer les bornes du curseur' })).toBeDisabled();
+  await properties.getByLabel('Maximum du curseur').fill('8');
+  await properties.getByLabel('Pas du curseur').fill('2');
+  await properties.getByRole('button', { name: 'Appliquer les bornes du curseur' }).click();
+
+  await addQuestion(page, 'Expression', 'Estimation de la régie');
+  await properties.getByLabel('Expression du résultat', { exact: true }).fill('{' + sliderName + '} * 25');
+  await properties.getByRole('button', { name: 'Appliquer · Expression du résultat' }).click();
+  await properties.getByLabel('Format du résultat').selectOption('currency');
+  await properties.getByLabel('Code de la devise').fill('EUR');
+  const expressionName = await properties.getByLabel('Nom technique').inputValue();
+
+  await palette.getByRole('button', { name: /Bloc HTML/ }).press('Enter');
+  await properties.getByRole('textbox', { name: 'Contenu HTML', exact: true }).fill(
+    '<p><strong>Consigne de la régie</strong></p><script type="application/json" data-bloc-test>{}</script>',
+  );
+  const htmlName = await properties.getByLabel('Nom technique').inputValue();
+
+  await palette.getByText('Image statique', { exact: true }).click();
+  await properties.getByLabel('Adresse de l’image').fill(image);
+  await properties.getByLabel('Texte alternatif').fill('Repère de la régie');
+  await properties.getByLabel('Largeur de l’image').fill('32');
+  const imageName = await properties.getByLabel('Nom technique').inputValue();
+
+  await page.getByRole('button', { name: 'Inventaire du matériel', exact: true }).click();
+  await palette.getByText('Filtre d’enregistrements', { exact: true }).click();
+  await properties.getByLabel('Élément à filtrer').selectOption('stock');
+  await properties.getByLabel('Texte indicatif de la recherche').fill('Trouver du matériel');
+  await properties.getByLabel('Champs de recherche (séparés par des virgules)').fill('materiel');
+  await properties.getByRole('button', { name: 'Appliquer les champs de recherche' }).click();
+  const filterName = await properties.getByLabel('Nom technique').inputValue();
+  await properties.getByRole('group', { name: 'Filtre d’enregistrements' }).screenshot({
+    path: testInfo.outputPath('types-natifs-proprietes.png'),
+  });
+
+  async function verify(capture = false) {
+    await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+    const previewPage = preview.getByLabel('Page de l’aperçu');
+    await previewPage.selectOption({ label: 'Réservation' });
+    await preview.getByText('Accès autorisé', { exact: true }).click();
+    const choices = preview.locator('[data-name="' + tagboxName + '"]');
+    const choiceInput = choices.getByRole('combobox');
+    await choiceInput.scrollIntoViewIfNeeded();
+    await choiceInput.focus();
+    await choiceInput.press('ArrowDown');
+    await expect(choiceInput).toHaveAttribute('aria-expanded', 'true');
+    await expect(choiceInput).toHaveAttribute('aria-activedescendant', /option_1$/);
+    await choiceInput.press('Enter');
+
+    const slider = preview.locator('[data-name="' + sliderName + '"]').getByRole('slider');
+    await slider.press('Home');
+    await slider.press('ArrowRight');
+    await expect(preview.locator('[data-name="' + expressionName + '"]')).toContainText(/100.*€/);
+    await expect(preview.getByText('Consigne de la régie')).toBeVisible();
+    await expect(preview.locator('[data-bloc-test]')).toHaveCount(0);
+    await expect(preview.getByRole('img', { name: 'Repère de la régie' })).toBeVisible();
+    await preview.getByRole('button', { name: 'Réponses de test' }).click();
+    const responses = preview.locator('pre');
+    await expect(responses).toContainText('"' + booleanName + '": true');
+    await expect(responses).toContainText('"' + tagboxName + '": [');
+    await expect(responses).toContainText('"option_1"');
+    await expect(responses).toContainText('"' + sliderName + '": 4');
+    await expect(responses).toContainText('"' + expressionName + '": 100');
+    for (const name of [htmlName, imageName, filterName]) await expect(responses).not.toContainText('"' + name + '":');
+
+    await previewPage.selectOption({ label: 'Inventaire du matériel' });
+    const search = preview.getByPlaceholder('Trouver du matériel');
+    await search.fill('Microphone');
+    const stock = preview.locator('[data-name="stock"]');
+    await expect(stock.getByRole('textbox').first()).toHaveValue('Microphone');
+    await expect(stock.getByRole('textbox')).toHaveCount(1);
+    if (capture) {
+      await preview.getByRole('button', { name: 'Réponses de test' }).click();
+      await preview.screenshot({ path: testInfo.outputPath('types-natifs-apercu.png') });
+    }
+    await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).press('Enter');
+    await expect(page.getByRole('button', { name: 'Aperçu', exact: true })).toBeFocused();
+  }
+
+  await verify(true);
+  const exported = await exportForm(page, testInfo);
+  const elements = exported.definition.pages.flatMap((page) => page.elements);
+  expect(elements.find(({ name }) => name === booleanName)).toMatchObject({ type: 'boolean', labelTrue: 'Accès autorisé' });
+  expect(elements.find(({ name }) => name === tagboxName)).toMatchObject({ type: 'tagbox', maxSelectedChoices: 1 });
+  expect(elements.find(({ name }) => name === sliderName)).toMatchObject({ type: 'slider', min: 2, max: 8, step: 2 });
+  expect(elements.find(({ name }) => name === expressionName)).toMatchObject({ type: 'expression', currency: 'EUR' });
+  expect(elements.find(({ name }) => name === htmlName).html).toContain('data-bloc-test');
+  expect(elements.find(({ name }) => name === imageName)).toMatchObject({ type: 'image', imageLink: image });
+  expect(elements.find(({ name }) => name === filterName)).toMatchObject({ type: 'filter', targetQuestion: 'stock', searchFields: ['materiel'] });
+  await confirmImport(page, exported.path);
+  await page.reload();
+  await verify();
+});
+
 test('configure les choix locaux, dépendants et distants puis les réimporte', async ({ page }, testInfo) => {
   const properties = page.getByRole('complementary', { name: 'Propriétés' });
   const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
@@ -481,7 +598,8 @@ test('personnalise l’éditeur installé et retrouve les modèles après réimp
   await expect(designer).toBeFocused();
 
   const palette = page.getByRole('complementary', { name: 'Types de questions' });
-  await expect(palette.getByRole('button')).toHaveCount(4);
+  await expect(palette.getByRole('button')).toHaveCount(5);
+  await expect(palette.getByRole('button', { name: /^Oui \/ Non/ })).toBeVisible();
   const contactTemplate = palette.getByRole('button', { name: /^Moyen de contact/ });
   const options = page.getByRole('group', { name: 'Options', exact: true });
   const title = page.getByLabel('Libellé', { exact: true });
