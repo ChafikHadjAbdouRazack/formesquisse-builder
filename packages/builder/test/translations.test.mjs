@@ -112,3 +112,77 @@ test('refuse un CSV mal formé ou incompatible sans appliquer ses premières lig
   assert.throws(() => importTranslationCsv(draft, fields, 'champ,en\n/elements/nom/nom/title,Name'), /format conservé/);
   assert.deepEqual(toSurveySchema(draft), source);
 });
+
+test('traduit le HTML, les panneaux dynamiques et les messages avancés sans modifier les expressions', () => {
+  const source = {
+    locale: 'fr',
+    completedHtml: '<p>Merci</p>',
+    completedHtmlOnCondition: [{ expression: '{confirme} = true', html: '<p>Confirmé</p>', meta: 1 }],
+    pages: [{
+      name: 'inscription', navigationTitle: 'Inscription',
+      elements: [
+        { type: 'boolean', name: 'confirme', labelTrue: 'Je confirme' },
+        { type: 'html', name: 'consigne', html: '<p>Bienvenue</p>' },
+        { type: 'paneldynamic', name: 'invites', addPanelText: 'Ajouter un invité', templateElements: [
+          { type: 'text', name: 'nom', validators: [{ type: 'expression', expression: '{panel.nom} != ""', text: 'Nom requis' }] },
+        ] },
+      ],
+    }],
+  };
+  const draft = parseSurveyDocument(JSON.stringify(source));
+  const groups = getTranslationGroups(draft);
+  assert.equal(groups.find(({ id }) => id === '/formulaire').pageId, undefined);
+  assert.ok(groups.filter(({ id }) => id !== '/formulaire').every(({ pageId }) => pageId === draft.pages[0].id));
+  const csv = [
+    'champ,en', '/formulaire/completedHtml,<p>Thank you</p>',
+    '/formulaire/completedHtmlOnCondition/0/html,<p>Confirmed</p>',
+    '/pages/nom/inscription/navigationTitle,Registration',
+    '/elements/nom/confirme/labelTrue,I confirm', '/elements/nom/consigne/html,<p>Welcome</p>',
+    '/elements/nom/invites/addPanelText,Add a guest',
+    '/elements/modele/nom/invites/nom/nom/validators/1/expression/text,Name required',
+  ].join('\n');
+  const next = importTranslationCsv(draft, getFields(draft), csv);
+  const schema = toSurveySchema(next);
+  const [page] = schema.pages;
+  const [boolean, html, panel] = page.elements;
+  assert.deepEqual(schema.completedHtml, { default: '<p>Merci</p>', en: '<p>Thank you</p>' });
+  assert.deepEqual(schema.completedHtmlOnCondition[0], {
+    ...source.completedHtmlOnCondition[0], html: { default: '<p>Confirmé</p>', en: '<p>Confirmed</p>' },
+  });
+  assert.deepEqual(page.navigationTitle, { default: 'Inscription', en: 'Registration' });
+  assert.deepEqual(boolean.labelTrue, { default: 'Je confirme', en: 'I confirm' });
+  assert.deepEqual(html.html, { default: '<p>Bienvenue</p>', en: '<p>Welcome</p>' });
+  assert.deepEqual(panel.addPanelText, { default: 'Ajouter un invité', en: 'Add a guest' });
+  assert.deepEqual(panel.templateElements[0].validators[0], {
+    ...source.pages[0].elements[2].templateElements[0].validators[0], text: { default: 'Nom requis', en: 'Name required' },
+  });
+  const restored = parseSurveyDocument(JSON.stringify(schema));
+  assert.equal(importTranslationCsv(restored, getFields(restored), exportTranslationCsv(getFields(restored), ['fr', 'en'])), restored);
+});
+
+test('échange le libellé et l’image d’une option en préservant sa valeur et ses métadonnées', () => {
+  const draft = parseSurveyDocument(JSON.stringify({
+    locale: 'fr', elements: [{ type: 'imagepicker', name: 'photo', choices: [
+      { value: 1, text: 'Une image', imageLink: 'fr.png', visibleIf: '{ok}' }, { value: '1', text: 'Autre image' },
+    ] }],
+  }));
+  const fields = getFields(draft);
+  const image = fields.find(({ label }) => label === 'Image de l’option · 1');
+  const captions = fields.filter(({ label }) => label === 'Option · 1');
+  assert.notEqual(captions[0].id, captions[1].id);
+  const csv = [
+    'champ,en', `${image.id},en.png`, `${captions[0].id},An image`, `${captions[1].id},Another image`,
+  ].join('\n');
+  const next = importTranslationCsv(draft, fields, csv);
+  assert.deepEqual(toSurveySchema(next).elements[0].choices, [
+    { value: 1, text: { default: 'Une image', en: 'An image' }, imageLink: { default: 'fr.png', en: 'en.png' }, visibleIf: '{ok}' },
+    { value: '1', text: { default: 'Autre image', en: 'Another image' } },
+  ]);
+  assert.equal(importTranslationCsv(next, getFields(next), exportTranslationCsv(getFields(next), ['fr', 'en'])), next);
+});
+
+test('signale le numéro de ligne du fichier après un texte multiligne', () => {
+  const draft = parseSurveyDocument('{"elements":[]}');
+  assert.throws(() => importTranslationCsv(draft, getFields(draft),
+    'champ,en\r\n/formulaire/title,"Line one\r\nLine two"\r\n/absent,Unknown'), /Ligne 4 du CSV/);
+});

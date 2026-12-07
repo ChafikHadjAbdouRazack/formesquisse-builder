@@ -2,13 +2,22 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { surveyLocalization } from 'survey-core';
 import { downloadText } from './json-download.js';
+import { getPageTitle } from './survey-document.js';
 import type { SurveyDraft } from './survey-document.js';
 import { exportTranslationCsv, importTranslationCsv, TranslationCsvError } from './survey-translations-csv.js';
 import {
   canTranslate, configureSurveyLocales, fallbackLocale, getOpeningLocale, getSurveyLocales, getTranslationText,
-  isSurveyLocale, localeLabel, updateSurveyTranslations,
+  hasTranslationSource, isSurveyLocale, localeLabel, updateSurveyTranslations,
 } from './survey-translations.js';
 import type { TranslationField, TranslationGroup } from './survey-translations.js';
+
+type TranslationFilter = 'all' | 'missing' | 'translated';
+type CsvAction = 'check' | 'import';
+
+function isMissing(field: TranslationField, locale: string) {
+  return canTranslate(field, locale) && getTranslationText(field.value, locale) === '' && hasTranslationSource(field)
+    && (locale !== fallbackLocale || !field.implicit);
+}
 
 export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLocale, readOnly }: {
   draft: SurveyDraft;
@@ -21,15 +30,35 @@ export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLoca
   const fileInput = useRef<HTMLInputElement>(null);
   const latestDraft = useRef(draft);
   const importAttempt = useRef(0);
+  const csvAction = useRef<CsvAction>('import');
   const [locale, setLocale] = useState(fallbackLocale);
   const [candidate, setCandidate] = useState('');
   const [groupId, setGroupId] = useState('');
+  const [pageId, setPageId] = useState('');
+  const [filter, setFilter] = useState<TranslationFilter>('all');
+  const [focusedField, setFocusedField] = useState<string>();
   const [feedback, setFeedback] = useState<{ message: string; error?: true }>();
   const fields = useMemo(() => groups.flatMap((group) => group.fields), [groups]);
   const locales = getSurveyLocales(draft, fields);
   const opening = getOpeningLocale(draft.properties);
   const activeLocale = locales.includes(locale) ? locale : fallbackLocale;
-  const activeGroup = groups.find(({ id }) => id === groupId) ?? groups[0];
+  const activePageId = pageId === 'form' || draft.pages.some(({ id }) => String(id) === pageId) ? pageId : '';
+  const pageGroups = groups.filter((group) => (
+    !activePageId || (activePageId === 'form' ? group.pageId === undefined : String(group.pageId) === activePageId)
+  ));
+  const missingCount = pageGroups.reduce((count, group) =>
+    count + group.fields.filter((field) => isMissing(field, activeLocale)).length, 0);
+  const missingLabel = activeLocale === fallbackLocale
+    ? (missingCount === 1 ? 'texte par défaut manquant' : 'textes par défaut manquants')
+    : (missingCount === 1 ? 'traduction manquante' : 'traductions manquantes');
+  const visibleGroups = pageGroups.map((group) => ({
+    ...group,
+    fields: group.fields.filter((field) => (
+      filter === 'all' || field.id === focusedField || (filter === 'missing'
+        ? isMissing(field, activeLocale) : getTranslationText(field.value, activeLocale) !== '')
+    )),
+  })).filter((group) => group.fields.length > 0);
+  const activeGroup = visibleGroups.find(({ id }) => id === groupId) ?? visibleGroups[0];
   const otherLocales = surveyLocalization.getLocales().filter((code) => isSurveyLocale(code) && !locales.includes(code))
     .map((code) => ({ code, label: localeLabel(code) })).sort((a, b) => a.label.localeCompare(b.label, 'fr'));
 
@@ -70,20 +99,32 @@ export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLoca
     setFeedback(undefined);
   }
 
-  async function importCsv(event: ChangeEvent<HTMLInputElement>) {
+  function chooseCsv(action: CsvAction) {
+    csvAction.current = action;
+    fileInput.current?.click();
+  }
+
+  async function readCsv(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file || readOnly) return;
 
     const attempt = ++importAttempt.current;
+    const action = csvAction.current;
     setFeedback(undefined);
     try {
       const text = await file.text();
       if (attempt !== importAttempt.current) return;
-      if (latestDraft.current !== draft) throw new TranslationCsvError('Le brouillon a changé pendant la lecture du CSV. Relancez l’import.');
+      if (latestDraft.current !== draft) throw new TranslationCsvError('Le brouillon a changé pendant la lecture du CSV. Sélectionnez à nouveau le fichier.');
       const next = importTranslationCsv(draft, fields, text);
-      onChange(next);
-      setFeedback({ message: next === draft ? 'Le CSV correspond aux traductions du brouillon.' : `Traductions importées depuis « ${file.name} ».` });
+      if (action === 'import') {
+        onChange(next);
+        setFeedback({ message: next === draft ? 'Le CSV correspond aux traductions du brouillon.' : `Traductions importées depuis « ${file.name} ».` });
+      } else {
+        setFeedback({ message: next === draft
+          ? 'CSV valide. Les traductions correspondent au brouillon.'
+          : 'CSV valide. Cliquez sur « Importer le CSV » pour appliquer ses traductions.' });
+      }
     } catch (error) {
       if (attempt !== importAttempt.current) return;
       const message = error instanceof TranslationCsvError ? error.message : 'Le fichier CSV n’a pas pu être lu.';
@@ -110,9 +151,10 @@ export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLoca
             </select>
           </label>
           <button type="button" className="fq-editor-button" disabled={readOnly || !candidate} onClick={addLocale}>Ajouter la langue</button>
-          <input ref={fileInput} type="file" accept=".csv,text/csv" hidden disabled={readOnly} onChange={importCsv} />
+          <input ref={fileInput} type="file" accept=".csv,text/csv" hidden disabled={readOnly} onChange={readCsv} />
           <div className="fq-editor-actions fq-translation-csv" role="group" aria-label="Échange CSV">
-            <button type="button" className="fq-editor-button" disabled={readOnly} onClick={() => fileInput.current?.click()}>Importer le CSV</button>
+            <button type="button" className="fq-editor-button" disabled={readOnly} onClick={() => chooseCsv('import')}>Importer le CSV</button>
+            <button type="button" className="fq-editor-button" disabled={readOnly} onClick={() => chooseCsv('check')}>Vérifier le CSV</button>
             <button type="button" className="fq-editor-button" disabled={!fields.length} onClick={() => {
               downloadText('traductions.csv', exportTranslationCsv(fields, locales), 'text/csv;charset=utf-8');
               setFeedback({ message: 'Le fichier traductions.csv est prêt à être téléchargé.' });
@@ -134,26 +176,63 @@ export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLoca
                 {locales.map((code) => <option key={code} value={code}>{localeLabel(code)}</option>)}
               </select>
             </label>
+            {!draft.singlePage && (
+              <label>
+                Page
+                <select value={activePageId} onChange={(event) => setPageId(event.currentTarget.value)}>
+                  <option value="">Toutes les pages et le formulaire</option>
+                  <option value="form">Formulaire</option>
+                  {draft.pages.map((page, index) => (
+                    <option key={page.id} value={page.id}>Page {index + 1} · {getPageTitle(page)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
+              État de traduction
+              <select value={filter} onChange={(event) => setFilter(event.currentTarget.value as TranslationFilter)}>
+                <option value="all">Tous les états</option>
+                <option value="missing">{activeLocale === fallbackLocale ? 'Textes par défaut manquants' : 'Traductions manquantes'}</option>
+                <option value="translated">{activeLocale === fallbackLocale ? 'Textes par défaut renseignés' : 'Traductions renseignées'}</option>
+              </select>
+            </label>
+            <label className="fq-translation-content">
               {readOnly ? 'Contenu à consulter' : 'Contenu à traduire'}
               <select value={activeGroup?.id ?? ''} disabled={!activeGroup} onChange={(event) => setGroupId(event.currentTarget.value)}>
-                {groups.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                {visibleGroups.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
               </select>
             </label>
           </div>
-          <p className="fq-editor-hint">Une traduction vide utilise le texte par défaut.</p>
-          {activeGroup?.fields.map((field, index) => {
-            const fallback = getTranslationText(field.value, fallbackLocale) || field.implicit;
+          <p className="fq-editor-hint">
+            {missingCount} {missingLabel}
+          </p>
+          {!activeGroup && <p className="fq-editor-hint">Aucun texte ne correspond aux filtres.</p>}
+          {activeGroup?.fields.map((field) => {
+            const dialect = activeLocale.split('-')[0];
+            const regionalFallback = dialect !== activeLocale && getTranslationText(field.value, dialect);
+            const fallback = regionalFallback || getTranslationText(field.value, fallbackLocale) || field.implicit;
             const editable = canTranslate(field, activeLocale);
             const text = getTranslationText(field.value, activeLocale);
-            const id = `${heading}-text-${index}`;
+            const id = `${heading}-text-${encodeURIComponent(field.id)}`;
             const description = activeLocale !== fallbackLocale && fallback;
+            const missing = isMissing(field, activeLocale);
+            const describedBy = [description && `${id}-fallback`, missing && `${id}-missing`].filter(Boolean).join(' ');
             return (
               <div className="fq-translation-field" key={field.id}>
                 <label htmlFor={id}>{field.label}</label>
-                {description && <small className="fq-editor-hint" id={`${id}-fallback`}>Par défaut · {fallback}</small>}
+                {missing && (
+                  <small className="fq-translation-missing" id={`${id}-missing`}>
+                    {activeLocale === fallbackLocale ? 'Texte par défaut manquant' : 'Traduction manquante'}
+                  </small>
+                )}
+                {description && (
+                  <small className="fq-editor-hint" id={`${id}-fallback`}>
+                    {regionalFallback ? localeLabel(dialect) : 'Par défaut'} · {fallback}
+                  </small>
+                )}
                 <textarea id={id} rows={2} dir="auto" value={text} readOnly={readOnly || !editable}
-                  aria-describedby={description ? `${id}-fallback` : undefined}
+                  aria-describedby={describedBy || undefined}
+                  onFocus={() => setFocusedField(field.id)} onBlur={() => setFocusedField(undefined)}
                   placeholder={activeLocale === fallbackLocale ? field.implicit : undefined}
                   onChange={(event) => changeText(field, event.currentTarget.value)} />
                 {!editable && <small className="fq-editor-hint">Format conservé dans le JSON.</small>}

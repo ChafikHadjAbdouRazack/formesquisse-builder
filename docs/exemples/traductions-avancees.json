@@ -1,0 +1,59 @@
+{
+  "locale": "fr",
+  "formesquisseLocales": ["en"],
+  "title": "Inscription aux visites",
+  "completedHtml": "<p>Merci pour votre inscription.</p>",
+  "completedHtmlOnCondition": [
+    {
+      "expression": "{creneau} = 'matin'",
+      "html": "<p>Vous êtes inscrit à la visite du matin.</p>"
+    }
+  ],
+  "showQuestionNumbers": "off",
+  "pages": [
+    {
+      "name": "visite",
+      "title": { "default": "Votre visite", "en": "Your visit" },
+      "navigationTitle": "Créneau",
+      "elements": [
+        {
+          "type": "html",
+          "name": "consigne",
+          "html": "<p>Présentez-vous dix minutes avant la visite.</p>"
+        },
+        {
+          "type": "radiogroup",
+          "name": "creneau",
+          "title": { "default": "Quel créneau choisissez-vous ?", "en": "Which time slot would you like?" },
+          "choices": [
+            { "value": "matin", "text": "Le matin", "referenceInterne": "V1" },
+            { "value": "apres_midi", "text": "L’après-midi" }
+          ],
+          "isRequired": true
+        }
+      ]
+    },
+    {
+      "name": "coordonnees",
+      "title": { "default": "Vos coordonnées", "en": "Your details" },
+      "elements": [
+        {
+          "type": "paneldynamic",
+          "name": "visiteurs",
+          "title": { "default": "Participants", "en": "Participants" },
+          "panelCount": 1,
+          "templateTitle": "Participant {panelIndex}",
+          "addPanelText": "Ajouter un participant",
+          "templateElements": [
+            {
+              "type": "text",
+              "name": "nom",
+              "title": "Nom du participant",
+              "placeholder": "Nom complet"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

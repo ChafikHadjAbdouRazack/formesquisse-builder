@@ -1,7 +1,6 @@
-import { settings, surveyLocalization } from 'survey-core';
+import { Serializer, settings, surveyLocalization } from 'survey-core';
 import {
-  getChoiceValue, getQuestionTitle, isChoiceQuestion, isEditableChoiceList, isEditableQuestion, isRangeQuestion, isSurveyObject,
-  supportsTextValidators,
+  fileMessages, getChoiceValue, getQuestionTitle, isEditableChoiceList, isSurveyObject,
 } from './question-types.js';
 import type { Choice, SurveyObject } from './question-types.js';
 import { getPageTitle, isPanel, surveyLocalesKey } from './survey-document.js';
@@ -26,6 +25,7 @@ export interface TranslationGroup {
   id: string;
   label: string;
   fields: TranslationField[];
+  pageId?: number;
 }
 
 export interface TranslationUpdate {
@@ -108,43 +108,116 @@ export function getTranslationText(value: unknown, locale: string) {
   return '';
 }
 
+const choiceTexts = {
+  otherText: 'Libellé « Autre »',
+  otherPlaceholder: 'Texte indicatif pour « Autre »',
+  otherErrorText: 'Message pour une réponse « Autre » manquante',
+  noneText: 'Libellé « Aucun »',
+  refuseText: 'Libellé « Je préfère ne pas répondre »',
+  dontKnowText: 'Libellé « Je ne sais pas »',
+  selectAllText: 'Libellé « Tout sélectionner »',
+  createCustomChoiceText: 'Libellé de création d’une option',
+};
+
+const questionTexts: Record<string, Record<string, string>> = {
+  paneldynamic: {
+    templateTitle: 'Titre du modèle', templateTitlePlaceholder: 'Titre indicatif du modèle',
+    templateTabTitle: 'Titre de l’onglet du modèle', tabTitlePlaceholder: 'Titre indicatif de l’onglet',
+    templateDescription: 'Description du modèle', noEntriesText: 'Message sans occurrence',
+    keyDuplicationError: 'Message de doublon', confirmDeleteText: 'Confirmation de suppression',
+    addPanelText: 'Bouton d’ajout d’une occurrence', removePanelText: 'Bouton de retrait d’une occurrence',
+    prevPanelText: 'Bouton Occurrence précédente', nextPanelText: 'Bouton Occurrence suivante',
+  },
+  boolean: { label: 'Libellé du bouton', labelTrue: 'Libellé pour Oui', labelFalse: 'Libellé pour Non', requireTrueErrorText: 'Message si Oui est requis' },
+  html: { html: 'Contenu HTML' },
+  image: { imageLink: 'Adresse de l’image', altText: 'Texte alternatif' },
+  expression: { format: 'Format du résultat' },
+  filter: { searchPlaceholder: 'Texte indicatif de recherche' },
+  file: fileMessages,
+  signaturepad: { placeholderReadOnly: 'Texte indicatif en lecture seule' },
+  matrixdynamic: {
+    confirmDeleteText: 'Confirmation de suppression',
+    addRowText: 'Bouton d’ajout d’une ligne', removeRowText: 'Bouton de retrait d’une ligne', noRowsText: 'Message sans ligne',
+  },
+  matrixdropdown: { totalText: 'Libellé du total' },
+};
+
+export function hasTranslationSource(field: TranslationField) {
+  return Boolean(field.implicit || getTranslationText(field.value, fallbackLocale))
+    || (isSurveyObject(field.value) && Object.keys(field.value).some((locale) =>
+      isSurveyLocale(locale) && getTranslationText(field.value, locale) !== ''));
+}
+
 export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLayout(draft.pages).elements) {
   const groups: TranslationGroup[] = [];
+  const fieldIds = new Set<string>();
 
-  function group(owner: SurveyObject, key: Path, label: string) {
+  function group(owner: SurveyObject, key: Path, label: string, pageId?: number) {
     const fields: TranslationField[] = [];
-    groups.push({ id: translationId(key), label, fields });
+    groups.push({ id: translationId(key), label, fields, pageId });
 
     function add(label: string, value: unknown, path: Path, identity = path, implicit?: string, choice?: Choice) {
-      if (isTranslatable(value)) fields.push({ id: translationId([...key, ...identity]), label, owner, path, value, implicit, choice });
+      if (!isTranslatable(value)) return;
+      // Keep old CSV keys for the first occurrence. A form may have technical values such as 1 and "1".
+      const baseId = translationId([...key, ...identity]);
+      const id = fieldIds.has(baseId) ? translationId(['position', ...key, ...path]) : baseId;
+      fieldIds.add(id);
+      fields.push({ id, label, owner, path, value, implicit, choice });
     }
 
-    function property(key: string, label: string) {
-      add(label, owner[key], [key]);
+    function properties(object: SurveyObject, labels: Record<string, string>, path: Path = [], identity = path, context = '') {
+      for (const [key, label] of Object.entries(labels)) add(label + context, object[key], [...path, key], [...identity, key]);
     }
 
-    function choices(list: unknown, listKey: Path, label: string, identity = listKey) {
-      if (!isEditableChoiceList(list) || !list) return;
-      list.forEach((choice, index) => {
-        const value = String(getChoiceValue(choice));
+    function choices(list: unknown, path: Path, label: string, identity = path, images = false) {
+      if (!Array.isArray(list)) return;
+      list.forEach((choice: unknown, index) => {
+        if (!isEditableChoiceList([choice])) return;
+        const item = choice as Choice;
+        const value = String(getChoiceValue(item));
         const separator = settings.itemValueSeparator;
         const splitAt = separator ? value.indexOf(separator) : -1;
         const implicit = splitAt < 0 ? value : value.slice(splitAt + separator.length) || value.slice(0, splitAt);
-        const text = isSurveyObject(choice) ? choice.text : undefined;
-        add(`${label} · ${value}`, text, [...listKey, index], [...identity, value], implicit, choice);
+        const object = isSurveyObject(item) ? item : undefined;
+        add(`${label} · ${value}`, object?.text, [...path, index], [...identity, value], implicit, item);
+        if (images && object) {
+          add(`Image de l’option · ${value}`, object.imageLink, [...path, index, 'imageLink'], [...identity, value, 'imageLink']);
+        }
       });
     }
 
-    return { add, property, choices };
+    function validators(list: unknown, path: Path, identity = path, context = '') {
+      if (!Array.isArray(list)) return;
+      list.forEach((validator: unknown, index) => {
+        if (!isSurveyObject(validator) || typeof validator.type !== 'string') return;
+        if (validator.text === undefined && !Serializer.findProperty(`${validator.type}validator`, 'text')?.isLocalizable) return;
+        add(`Message de validation ${index + 1} · ${validator.type}${context}`, validator.text,
+          [...path, index, 'text'], [...identity, index + 1, validator.type, 'text']);
+      });
+    }
+
+    function placeholder(object: SurveyObject, path: Path = [], identity = path, context = '') {
+      const key = object.placeholder === undefined && object.placeHolder !== undefined ? 'placeHolder' : 'placeholder';
+      add('Texte indicatif' + context, object[key], [...path, key], [...identity, 'placeholder']);
+    }
+
+    return { add, properties, choices, validators, placeholder };
   }
 
   const form = group(draft.properties, ['formulaire'], 'Formulaire');
-  form.property('title', 'Titre du formulaire');
-  form.property('description', 'Description du formulaire');
-  form.property('startSurveyText', 'Bouton Démarrer');
-  form.property('pagePrevText', 'Bouton Précédent');
-  form.property('pageNextText', 'Bouton Suivant');
-  form.property('completeText', 'Bouton Terminer');
+  form.properties(draft.properties, {
+    title: 'Titre du formulaire', description: 'Description du formulaire', logo: 'Adresse du logo',
+    startSurveyText: 'Bouton Démarrer', pagePrevText: 'Bouton Précédent', pageNextText: 'Bouton Suivant',
+    completeText: 'Bouton Terminer', previewText: 'Bouton de prévisualisation', editText: 'Bouton Modifier',
+    completedHtml: 'Message de fin (HTML)', completedBeforeHtml: 'Message si le formulaire a déjà été rempli (HTML)',
+    loadingHtml: 'Message de chargement (HTML)', questionTitleTemplate: 'Modèle des titres de question',
+  });
+  if (Array.isArray(draft.properties.completedHtmlOnCondition)) {
+    draft.properties.completedHtmlOnCondition.forEach((rule: unknown, index) => {
+      if (isSurveyObject(rule)) form.add(`Message de fin conditionnel ${index + 1} (HTML)`, rule.html,
+        ['completedHtmlOnCondition', index, 'html']);
+    });
+  }
 
   if (!draft.singlePage) {
     const pageNames = new Map<unknown, number>();
@@ -152,69 +225,84 @@ export function getTranslationGroups(draft: SurveyDraft, elements = getSurveyLay
     draft.pages.forEach((page, index) => {
       const { properties, properties: { name } } = page;
       const key = typeof name === 'string' && name && pageNames.get(name) === 1 ? ['nom', name] : ['position', index + 1];
-      const texts = group(properties, ['pages', ...key], `Page ${index + 1} · ${getPageTitle(page)}`);
-      texts.property('title', 'Titre de la page');
-      texts.property('description', 'Description de la page');
-      texts.property('requiredErrorText', 'Message pour une réponse manquante');
+      group(properties, ['pages', ...key], `Page ${index + 1} · ${getPageTitle(page)}`, page.id).properties(properties, {
+        title: 'Titre de la page', description: 'Description de la page',
+        requiredErrorText: 'Message pour une réponse manquante',
+        navigationTitle: 'Titre de navigation', navigationDescription: 'Description de navigation',
+      });
     });
   }
 
   for (const { entry, parent } of elements) {
     const question = entry.definition;
     const panel = isPanel(entry);
-    const editable = isEditableQuestion(question);
-    if (!panel && !editable) continue;
+    const type = question.type;
+    if (!panel && !Serializer.isDescendantOf(type, 'question')) continue;
     const scope = parent.templates.flatMap((template) => ['modele', ...elementKey(template)]);
-    const { property, choices, add } = group(question, ['elements', ...scope, ...elementKey(entry)],
-      `${getContainerPath(parent)} › ${getQuestionTitle(question)}${question.name ? ` (${question.name})` : ''}`);
-    property('title', panel ? 'Titre du panneau' : 'Libellé de la question');
-    property('description', panel ? 'Description du panneau' : 'Texte d’aide');
-    property('requiredErrorText', 'Message pour une réponse manquante');
-    if (!editable) continue;
+    const { properties, choices, add, validators, placeholder } = group(question, ['elements', ...scope, ...elementKey(entry)],
+      `${getContainerPath(parent)} › ${getQuestionTitle(question)}${question.name ? ` (${question.name})` : ''}`, parent.page.id);
+    properties(question, {
+      title: panel ? 'Titre du panneau' : 'Libellé de la question',
+      description: panel ? 'Description du panneau' : 'Texte d’aide',
+      requiredErrorText: 'Message pour une réponse manquante',
+      ...questionTexts[type],
+    });
+    if (type === 'panel') continue;
 
-    if (isChoiceQuestion(question) || question.type === 'matrixdropdown' || question.type === 'matrixdynamic') {
-      choices(question.choices, ['choices'], 'Option');
+    properties(question, {
+      commentText: 'Libellé du commentaire', commentPlaceholder: 'Texte indicatif du commentaire',
+      defaultDisplayValue: 'Texte affiché en l’absence de réponse',
+    });
+    if (Serializer.isDescendantOf(type, 'selectbase')) {
+      for (const [key, label] of Object.entries(choiceTexts)) {
+        if (Serializer.findProperty(type, key)?.isLocalizable) add(label, question[key], [key]);
+      }
     }
-    if (question.type === 'matrix' || question.type === 'matrixdropdown') choices(question.rows, ['rows'], 'Ligne');
-    if (question.type === 'matrix') choices(question.columns, ['columns'], 'Colonne');
-    if (question.type === 'matrixdropdown' || question.type === 'matrixdynamic') {
-      question.columns?.forEach((column, index) => {
+    if (Serializer.isDescendantOf(type, 'selectbase') || type === 'matrixdropdown' || type === 'matrixdynamic') {
+      choices(question.choices, ['choices'], 'Option', ['choices'], type === 'imagepicker');
+    }
+    if (type === 'matrix' || type === 'matrixdropdown') choices(question.rows, ['rows'], 'Ligne');
+    if (type === 'matrix') choices(question.columns, ['columns'], 'Colonne');
+    if (type === 'matrixdropdown' || type === 'matrixdynamic') {
+      properties(question, { keyDuplicationError: 'Message de doublon', singleInputTitleTemplate: 'Modèle des titres de cellule' });
+      if (Array.isArray(question.columns)) question.columns.forEach((column: unknown, index) => {
+        if (!isSurveyObject(column) || typeof column.name !== 'string') return;
         const id = ['columns', column.name];
-        add(`Colonne · ${column.name}`, column.title, ['columns', index, 'title'], [...id, 'title'], column.name);
-        choices(column.choices, ['columns', index, 'choices'], `Option de ${column.name}`, [...id, 'choices']);
+        const path = ['columns', index];
+        const context = ` · ${column.name}`;
+        add(`Colonne${context}`, column.title, [...path, 'title'], [...id, 'title'], column.name);
+        properties(column, {
+          cellHint: 'Aide de cellule', requiredErrorText: 'Message pour une cellule vide',
+          totalFormat: 'Format du total', defaultDisplayValue: 'Texte affiché en l’absence de réponse',
+        }, path, id, context);
+        if (column.placeholder !== undefined || column.placeHolder !== undefined) placeholder(column, path, id, context);
+        choices(column.choices, [...path, 'choices'], `Option de ${column.name}`, [...id, 'choices']);
+        validators(column.validators, [...path, 'validators'], [...id, 'validators'], context);
       });
     }
-    if (question.type === 'rating') {
+    if (type === 'rating') {
       const minimum = question.minRateDescription === undefined && question.mininumRateDescription !== undefined
         ? 'mininumRateDescription' : 'minRateDescription';
       const maximum = question.maxRateDescription === undefined && question.maximumRateDescription !== undefined
         ? 'maximumRateDescription' : 'maxRateDescription';
-      property(minimum, 'Libellé de la note minimale');
-      property(maximum, 'Libellé de la note maximale');
+      properties(question, { [minimum]: 'Libellé de la note minimale', [maximum]: 'Libellé de la note maximale' });
       choices(question.rateValues, ['rateValues'], 'Note');
     }
-    if (question.type === 'multipletext') {
-      question.items?.forEach((item, index) => {
-        const placeholder = item.placeholder === undefined && item.placeHolder !== undefined ? 'placeHolder' : 'placeholder';
-        add(`Libellé · ${item.name}`, item.title, ['items', index, 'title'], ['items', item.name, 'title'], item.name);
-        add(`Texte indicatif · ${item.name}`, item[placeholder], ['items', index, placeholder], ['items', item.name, 'placeholder']);
+    if (type === 'multipletext' && Array.isArray(question.items)) {
+      question.items.forEach((item: unknown, index) => {
+        if (!isSurveyObject(item) || typeof item.name !== 'string') return;
+        const path = ['items', index];
+        const id = ['items', item.name];
+        const context = ` · ${item.name}`;
+        add(`Libellé${context}`, item.title, [...path, 'title'], [...id, 'title'], item.name);
+        placeholder(item, path, id, context);
+        properties(item, { requiredErrorText: 'Message pour un sous-champ vide' }, path, id, context);
+        validators(item.validators, [...path, 'validators'], [...id, 'validators'], context);
       });
     }
-    if (question.type === 'text' || question.type === 'comment') {
-      const placeholder = question.placeholder === undefined && question.placeHolder !== undefined ? 'placeHolder' : 'placeholder';
-      add('Texte indicatif', question[placeholder], [placeholder], ['placeholder']);
-    }
-    if (isRangeQuestion(question)) {
-      property('minErrorText', 'Message sous le minimum');
-      property('maxErrorText', 'Message au-dessus du maximum');
-    }
-    if (supportsTextValidators(question) && Array.isArray(question.validators)) {
-      question.validators.forEach((validator: unknown, index) => {
-        if (!isSurveyObject(validator) || typeof validator.type !== 'string' || !['text', 'regex', 'email'].includes(validator.type)) return;
-        add(`Message de validation ${index + 1} · ${validator.type}`, validator.text,
-          ['validators', index, 'text'], ['validators', index + 1, validator.type, 'text']);
-      });
-    }
+    if (Serializer.findProperty(type, 'placeholder')?.isLocalizable) placeholder(question);
+    if (type === 'text') properties(question, { minErrorText: 'Message sous le minimum', maxErrorText: 'Message au-dessus du maximum' });
+    validators(question.validators, ['validators']);
   }
 
   return groups.filter(({ fields }) => fields.length > 0);
@@ -258,7 +346,8 @@ export function updateSurveyTranslations(draft: SurveyDraft, updates: readonly T
     const key = path.at(-1)!;
     const text = replaceText(field, changes);
     if (choice !== undefined) {
-      const item: SurveyObject = isSurveyObject(choice) ? { ...choice } : { value: choice };
+      const current = parent[key];
+      const item: SurveyObject = isSurveyObject(current) ? { ...current } : { value: choice };
       if (text === undefined) delete item.text;
       else item.text = text;
       parent[key] = item;
