@@ -483,10 +483,20 @@ export function getPreservedQuestionProperties(question: Question) {
     const properties = nativeTypeProperties[question.type as keyof typeof nativeTypeProperties];
     editable.push(...properties);
   }
-  if (question.type === 'ranking') editable.push('selectToRankEnabled', 'selectToRankAreasLayout');
-  if (question.type === 'imagepicker') editable.push('multiSelect', 'showLabel', 'imageFit');
+  if (question.type === 'ranking') {
+    editable.push('selectToRankEnabled', 'selectToRankAreasLayout', 'selectToRankSwapAreas',
+      'minSelectedChoices', 'maxSelectedChoices');
+    for (const key of ['selectToRankEmptyRankedAreaText', 'selectToRankEmptyUnrankedAreaText']) {
+      if (isEditableText(question[key])) editable.push(key);
+    }
+  }
+  if (question.type === 'imagepicker') {
+    editable.push('multiSelect', 'showLabel', 'imageFit', 'contentMode',
+      'imageWidth', 'imageHeight', 'minImageWidth', 'maxImageWidth', 'minImageHeight', 'maxImageHeight');
+  }
   if (question.type === 'rating') {
-    if (question.rateDisplayMode === undefined) editable.push('rateType');
+    editable.push('rateType', 'rateDisplayMode', 'displayMode');
+    if (isEditableChoiceList(question.rateValues)) editable.push('rateValues', 'autoGenerate');
     if (canEditRatingScale(question)) editable.push('rateMin', 'rateMax', 'rateStep');
     if (isEditableText(question.minRateDescription) && question.mininumRateDescription === undefined) editable.push('minRateDescription');
     if (isEditableText(question.maxRateDescription) && question.maximumRateDescription === undefined) editable.push('maxRateDescription');
