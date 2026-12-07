@@ -312,11 +312,20 @@ Chaque saisie dans un même champ forme une étape d’historique jusqu’à la 
 3. Téléchargez `theme.json` avec **Exporter le thème**, cliquez sur **Réinitialiser le thème**, puis rechargez le fichier avec **Importer le thème**. Rouvrez l’aperçu et retrouvez le fond sombre, le bouton violet, la police et les espacements. La barre de la démo, les onglets et les commandes de l’aperçu gardent leurs styles.
 4. Essayez **Importer le thème** avec le JSON du formulaire. Le panneau signale que le fichier doit contenir un thème. Exportez ensuite le formulaire avec **Exporter le JSON** et réimportez-le dans une session neuve pour retrouver le formulaire et son thème. [Exemple de thème autonome](docs/exemples/theme-atelier.json)
 
+### Vérifier un en-tête avancé sur ordinateur et mobile
+
+1. Importez le **Formulaire de contact**, puis chargez le thème d’exemple dans **Thème → Importer le thème**. Dans **Mise en page de l’en-tête avancé**, réglez **Hauteur sur mobile (px)** à `152`. Choisissez `#daeff5` pour **Fond de l’en-tête avancé** et `#efe9fa` pour **Fond des champs de saisie**. Cliquez sur **Appliquer les réglages**. [Formulaire de contact](docs/exemples/formulaire-simple.json) · [Thème avec en-tête avancé](docs/exemples/theme-entete-avance.json)
+2. Ouvrez **Aperçu** et comparez **Bureau** et **Mobile**. Vérifiez l’en-tête bleu, le titre en Georgia, le fond vert pâle des cartes et les champs lilas. Sur ordinateur, le titre est centré dans un en-tête de 224 px. Sur mobile, SurveyJS aligne le titre à gauche et l’en-tête mesure 152 px.
+3. Téléchargez `theme.json` avec **Exporter le thème**, réinitialisez le thème, puis importez le fichier téléchargé. Vérifiez que les réglages et les deux rendus reviennent. L’export JSON du formulaire conserve également le thème sous `formesquisseTheme`.
+4. Chargez le schéma exporté via **JSON → Exporter pour Creator** et le fichier `theme.json` dans un rendu SurveyJS de la même version que le projet. Dans une application SurveyJS, construisez le modèle avec `new Model(schema)`, puis appelez `model.applyTheme(theme)`, où `schema` et `theme` sont les deux objets JSON téléchargés. Comparez à 1440 px et 390 px. [Échange avec SurveyJS Creator](docs/compatibilite-json.md#échange-avec-surveyjs-creator)
+
 ### Format du thème
 
 **Exporter le thème** télécharge un objet SurveyJS `ITheme` autonome nommé `theme.json`. **Importer le thème** charge cet objet et crée une étape dans l’historique du brouillon. Le fichier doit être un objet JSON avec au moins un réglage `ITheme` reconnu. `cssVariables` associe des noms de propriétés CSS personnalisées à des chaînes. Les propriétés supplémentaires sont conservées à l’export. Le rendu utilise les réglages d’apparence reconnus par la Form Library. [Format SurveyJS `ITheme`](https://surveyjs.io/form-library/documentation/api-reference/itheme) · [Variables SurveyJS](https://surveyjs.io/documentation/design-tokens-css-customization)
 
 **Exporter le JSON** inclut le thème appliqué dans la propriété de racine `formesquisseTheme`. Cette propriété accompagne le document reçu par `onChange` et enregistré dans le navigateur par la démo. **Réinitialiser le thème** retire cette propriété et rétablit l’apparence standard de SurveyJS. Choisir un préréglage remplace les réglages du thème courant. **Annuler** permet de les récupérer.
+
+Le titre, la description et le logo appartiennent au schéma du formulaire. Le thème règle leur présentation. L’option **Image fixe** dépend du mode de défilement de SurveyJS. Pour observer cet effet dans un rendu autonome, réglez `fitToContainer` sur `false` dans le schéma.
 
 Pour ouvrir le formulaire dans SurveyJS Creator, téléchargez son schéma avec **JSON → Exporter pour Creator** et le fichier de thème avec **Thème → Exporter le thème**. [Guide d’échange avec Creator](docs/compatibilite-json.md#échange-avec-surveyjs-creator)
 

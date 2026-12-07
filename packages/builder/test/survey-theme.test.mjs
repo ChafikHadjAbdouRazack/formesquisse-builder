@@ -43,3 +43,31 @@ test('keeps additional JSON data and applies only appearance settings to SurveyJ
   assert.deepEqual(parsed, original);
   assert.equal(getRenderableTheme({ cssVariables: [] }), undefined);
 });
+
+test('exchanges the advanced header with SurveyJS and accepts previously saved image modes', () => {
+  const example = readFileSync('docs/exemples/theme-entete-avance.json', 'utf8');
+  const theme = parseFormesquisseTheme(example);
+  const survey = new Model({ title: 'Atelier' });
+  for (const fit of ['fill', 'tile', 'auto', 'repeat']) {
+    const original = { ...theme, header: { ...theme.header, backgroundImage: theme.backgroundImage, backgroundImageFit: fit } };
+    const imported = parseFormesquisseTheme(JSON.stringify(original));
+    const expectedFit = fit === 'repeat' ? 'tile' : fit;
+    assert.deepEqual(imported, original);
+    const applied = getRenderableTheme(imported);
+    assert.equal(applied.header.backgroundImageFit, expectedFit);
+    assert.equal(applied.header.referenceExterne, undefined);
+    survey.applyTheme(applied);
+    assert.equal(survey.headerView, 'advanced');
+    assert.equal(survey.backgroundImageFit, 'cover');
+    assert.equal(survey.backgroundOpacity, 0.08);
+  }
+
+  const native = new Model({ title: 'Atelier' });
+  native.applyTheme(theme);
+  assert.equal(native.headerView, survey.headerView);
+  assert.deepEqual(native.backgroundImageStyle, survey.backgroundImageStyle);
+  assert.deepEqual(native.themeVariables, survey.themeVariables);
+  native.fitToContainer = false;
+  native.applyTheme({ ...theme, backgroundImageAttachment: 'fixed' });
+  assert.equal(native.backgroundImageStyle.backgroundAttachment, 'fixed');
+});

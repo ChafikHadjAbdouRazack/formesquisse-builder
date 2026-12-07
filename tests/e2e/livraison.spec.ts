@@ -1141,7 +1141,7 @@ test('retrouve le rendu après réimport du thème et isole les styles de l’ap
   await expect(apply).toBeDisabled();
   await primary.fill('#7c3aed');
   await panel.getByRole('textbox', { name: 'Couleur de fond' }).fill('#202038');
-  await panel.getByRole('combobox', { name: 'Police' }).selectOption({ label: 'Georgia' });
+  await panel.getByRole('combobox', { name: 'Police', exact: true }).selectOption({ label: 'Georgia' });
   await panel.getByRole('combobox', { name: 'Espacement' }).selectOption({ label: 'Aéré' });
   await apply.click();
   await history.getByRole('button', { name: 'Annuler' }).click();
@@ -1196,6 +1196,90 @@ test('retrouve le rendu après réimport du thème et isole les styles de l’ap
   } finally {
     await demoPage.close();
   }
+});
+
+test('échange indépendamment un en-tête avancé et les styles du formulaire', async ({ page }, testInfo) => {
+  const fixture = 'docs/exemples/theme-entete-avance.json';
+  const original = JSON.parse(await readFile(fixture, 'utf8'));
+  const tab = page.getByRole('tab', { name: 'Thème' });
+  const panel = page.getByRole('tabpanel', { name: 'Thème' });
+  const file = panel.locator('input[type=file]');
+  const apply = panel.getByRole('button', { name: 'Appliquer les réglages' });
+  const height = panel.getByLabel('Hauteur sur mobile (px)', { exact: true });
+  const open = page.getByRole('button', { name: 'Aperçu', exact: true });
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+
+  async function verifyTheme(survey: Locator, headerHeight: number) {
+    const header = survey.locator('.sv-header');
+    await expect(header).toHaveCSS('background-color', 'rgb(218, 239, 245)');
+    await expect(header).toHaveCSS('height', `${headerHeight}px`);
+    await expect(header.locator('.sd-title')).toHaveCSS('font-size', '30px');
+    await expect(header.locator('.sd-title')).toHaveCSS('font-family', /^Georgia, serif(?:,|$)/);
+    await expect(survey.locator('.sd-question').first()).toHaveCSS('background-color', 'rgb(240, 247, 245)');
+    await expect(survey.locator('.sd-formbox').first()).toHaveCSS('background-color', 'rgb(239, 233, 250)');
+    const background = survey.locator('.sd-root_background-image');
+    await expect(background).toHaveCSS('background-size', 'contain');
+    await expect(background).toHaveCSS('background-attachment', 'scroll');
+    await expect(background).toHaveCSS('opacity', '0.16');
+    await expect.poll(() => survey.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  }
+
+  await page.goto('exemple-react/');
+  await confirmImport(page, 'docs/exemples/formulaire-simple.json');
+  const before = (await exportForm(page, testInfo)).definition;
+  await tab.press('Enter');
+  await expect(tab).toBeFocused();
+  await file.setInputFiles(fixture);
+  await expect(panel.getByLabel('Présentation de l’en-tête')).toHaveValue('advanced');
+  await height.fill('-1');
+  await expect(height).toHaveAttribute('aria-invalid', 'true');
+  await expect(apply).toBeDisabled();
+  await height.fill('152');
+  await panel.getByLabel('Fond de l’en-tête avancé').fill('#daeff5');
+  await panel.getByLabel('Fond des champs de saisie').fill('#efe9fa');
+  await panel.getByLabel('Ajustement de l’image de fond').selectOption('contain');
+  await panel.getByLabel('Défilement de l’image de fond').selectOption('fixed');
+  await panel.getByLabel('Opacité de l’image de fond').fill('0.16');
+  await apply.press('Enter');
+  await panel.getByRole('group', { name: 'Mise en page de l’en-tête avancé' }).screenshot({
+    path: testInfo.outputPath('theme-entete-reglages.png'),
+  });
+
+  const downloading = page.waitForEvent('download');
+  await panel.getByRole('button', { name: 'Exporter le thème' }).click();
+  const path = testInfo.outputPath('theme.json');
+  await (await downloading).saveAs(path);
+  const exported = JSON.parse(await readFile(path, 'utf8'));
+  expect(exported).toEqual({
+    ...original, backgroundImageFit: 'contain', backgroundImageAttachment: 'fixed', backgroundOpacity: 0.16,
+    header: { ...original.header, mobileHeight: 152 },
+    cssVariables: {
+      ...original.cssVariables,
+      '--sjs2-color-component-survey-header-default-bg': '#daeff5',
+      '--sjs2-color-component-formbox-default-bg': '#efe9fa',
+    },
+  });
+  expect((await exportForm(page, testInfo)).definition).toEqual({ ...before, formesquisseTheme: exported });
+  await panel.getByRole('button', { name: 'Réinitialiser le thème' }).click();
+  await expect(height).toHaveValue('');
+  await file.setInputFiles(path);
+  await expect(height).toHaveValue('152');
+
+  await open.press('Enter');
+  const survey = preview.locator('.sd-root-modern');
+  await verifyTheme(survey, 224);
+  await survey.screenshot({ path: testInfo.outputPath('theme-entete-bureau.png') });
+  await preview.getByRole('button', { name: 'Mobile' }).press('Enter');
+  await verifyTheme(survey, 152);
+  await survey.screenshot({ path: testInfo.outputPath('theme-entete-mobile.png') });
+  await preview.getByRole('button', { name: 'Revenir à l’éditeur' }).press('Enter');
+  await expect(open).toBeFocused();
+
+  await page.getByRole('button', { name: 'Tester le stockage des pièces en mode public' }).click();
+  const publicSurvey = page.locator('.sd-root-modern');
+  await verifyTheme(publicSurvey, 224);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await verifyTheme(publicSurvey, 152);
 });
 
 async function verifyMobilePreview(page: Page) {

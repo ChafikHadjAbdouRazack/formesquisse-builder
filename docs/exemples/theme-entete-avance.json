@@ -1,0 +1,33 @@
+{
+  "themeName": "atelier",
+  "colorPalette": "light",
+  "backgroundImage": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR4nGNQdiuhCmIYNWjUoFGDRg0aNWjUoIE3CAA7Q/FQSLhE9gAAAABJRU5ErkJggg==",
+  "backgroundImageFit": "cover",
+  "backgroundImageAttachment": "scroll",
+  "backgroundOpacity": 0.08,
+  "headerView": "advanced",
+  "header": {
+    "height": 224,
+    "mobileHeight": 176,
+    "inheritWidthFrom": "container",
+    "textAreaWidth": 480,
+    "overlapEnabled": false,
+    "titlePositionX": "center",
+    "titlePositionY": "middle",
+    "descriptionPositionX": "center",
+    "descriptionPositionY": "middle",
+    "referenceExterne": "ENTETE-ATELIER"
+  },
+  "cssVariables": {
+    "--sjs2-color-project-brand-600": "#145b57",
+    "--sjs2-color-utility-surface-survey": "#f8faf9",
+    "--sjs2-color-component-survey-header-default-bg": "#e0f2ed",
+    "--sjs2-color-component-survey-header-default-title": "#144842",
+    "--sjs2-typography-font-family-component-survey-header-title": "Georgia, serif",
+    "--sjs2-typography-font-size-component-survey-header-title": "30px",
+    "--sjs2-color-component-panel-simple-default-bg": "#f0f7f5",
+    "--sjs2-color-component-formbox-default-bg": "#fff9e8",
+    "--atelier-reference": "atelier"
+  },
+  "referenceExterne": "CHARTE-ATELIER"
+}

@@ -25,7 +25,7 @@ const headerSettings = {
   overlapEnabled: isBoolean,
   backgroundImage: isString,
   backgroundImageOpacity: isOpacity,
-  backgroundImageFit: oneOf('auto', 'cover', 'contain', 'repeat'),
+  backgroundImageFit: oneOf('cover', 'fill', 'contain', 'tile', 'auto', 'repeat'),
   logoPositionX: horizontalAlignment,
   logoPositionY: verticalAlignment,
   titlePositionX: horizontalAlignment,
@@ -78,6 +78,8 @@ export function getRenderableTheme(value: unknown): ITheme | undefined {
   const theme: ITheme = Object.fromEntries(Object.entries(value).filter(([key]) => Object.hasOwn(themeSettings, key)));
   if (theme.header) {
     theme.header = Object.fromEntries(Object.entries(theme.header).filter(([key]) => Object.hasOwn(headerSettings, key)));
+    // Accept the legacy spelling in saved files while giving the renderer the SurveyJS value.
+    if (String(theme.header.backgroundImageFit) === 'repeat') theme.header.backgroundImageFit = 'tile';
   }
   if (theme.isPanelless && !theme.cssVariables) theme.cssVariables = {};
   return theme;

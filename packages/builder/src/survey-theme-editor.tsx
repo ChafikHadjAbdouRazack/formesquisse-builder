@@ -22,16 +22,83 @@ const themeGroups = themeFamilies.map(([family, label]) => ({
 }));
 const presets = themeGroups.flatMap(({ presets }) => presets);
 
-const colors = [
-  { key: '--sjs2-color-project-brand-600', label: 'Couleur principale' },
-  { key: '--sjs2-color-utility-surface-survey', label: 'Couleur de fond' },
-  { key: '--sjs2-color-fg-basic-primary', label: 'Couleur du texte' },
-];
 const fonts = [
   ['system-ui, sans-serif', 'Police système'], ['Arial, sans-serif', 'Arial'],
   ['Georgia, serif', 'Georgia'], ['"Courier New", monospace', 'Courier New'],
 ] as const;
 const spacings = [['6px', 'Compact'], ['8px', 'Standard'], ['10px', 'Aéré'], ['12px', 'Très aéré']] as const;
+const imageFits = [['contain', 'Contenir'], ['cover', 'Couvrir']] as const;
+const horizontal = [['left', 'Gauche'], ['center', 'Centre'], ['right', 'Droite']] as const;
+const vertical = [['top', 'Haut'], ['middle', 'Milieu'], ['bottom', 'Bas']] as const;
+
+type ThemeField = {
+  key: string;
+  label: string;
+} & (
+  | { kind: 'text' | 'color' | 'font-size' }
+  | { kind: 'number'; max?: number; step: number }
+  | { kind: 'select' | 'boolean'; options: readonly (readonly [string, string])[] }
+);
+type ThemeScope = 'theme' | 'cssVariables' | 'header';
+
+const groups: readonly { title: string; scope: ThemeScope; fields: readonly ThemeField[] }[] = [
+  { title: 'Couleurs et typographie', scope: 'cssVariables', fields: [
+    { key: '--sjs2-color-project-brand-600', label: 'Couleur principale', kind: 'color' },
+    { key: '--sjs2-color-utility-surface-survey', label: 'Couleur de fond', kind: 'color' },
+    { key: '--sjs2-color-fg-basic-primary', label: 'Couleur du texte', kind: 'color' },
+    { key: '--sjs2-typography-font-family-text', label: 'Police', kind: 'select', options: fonts },
+    { key: '--sjs2-base-unit-font-size', label: 'Taille de base des caractères', kind: 'font-size' },
+    { key: '--sjs2-base-unit-spacing', label: 'Espacement', kind: 'select', options: spacings },
+  ] },
+  { title: 'Arrière-plan du formulaire', scope: 'theme', fields: [
+    { key: 'backgroundImage', label: 'URL de l’image de fond', kind: 'text' },
+    { key: 'backgroundImageFit', label: 'Ajustement de l’image de fond', kind: 'select', options: [['auto', 'Taille d’origine'], ...imageFits] },
+    { key: 'backgroundImageAttachment', label: 'Défilement de l’image de fond', kind: 'select', options: [['scroll', 'Avec le formulaire'], ['fixed', 'Image fixe']] },
+    { key: 'backgroundOpacity', label: 'Opacité de l’image de fond', kind: 'number', max: 1, step: 0.01 },
+  ] },
+  { title: 'Questions et champs de saisie', scope: 'cssVariables', fields: [
+    { key: '--sjs2-color-component-panel-simple-default-bg', label: 'Fond des cartes de questions', kind: 'color' },
+    { key: '--sjs2-color-component-formbox-default-bg', label: 'Fond des champs de saisie', kind: 'color' },
+  ] },
+  { title: 'Type d’en-tête', scope: 'theme', fields: [
+    { key: 'headerView', label: 'Présentation de l’en-tête', kind: 'select', options: [['basic', 'Simple'], ['advanced', 'Avancée']] },
+  ] },
+  { title: 'Couleurs et typographie de l’en-tête', scope: 'cssVariables', fields: [
+    { key: '--sjs2-color-component-survey-header-default-bg', label: 'Fond de l’en-tête avancé', kind: 'color' },
+    { key: '--sjs2-color-component-survey-header-default-title', label: 'Couleur du titre du formulaire', kind: 'color' },
+    { key: '--sjs2-color-component-survey-header-default-description', label: 'Couleur de la description du formulaire', kind: 'color' },
+    { key: '--sjs2-typography-font-family-component-survey-header-title', label: 'Police du titre', kind: 'select', options: fonts },
+    { key: '--sjs2-typography-font-size-component-survey-header-title', label: 'Taille du titre du formulaire', kind: 'font-size' },
+  ] },
+  { title: 'Mise en page de l’en-tête avancé', scope: 'header', fields: [
+    { key: 'height', label: 'Hauteur sur ordinateur (px)', kind: 'number', step: 1 },
+    { key: 'mobileHeight', label: 'Hauteur sur mobile (px)', kind: 'number', step: 1 },
+    { key: 'inheritWidthFrom', label: 'Largeur de l’en-tête', kind: 'select', options: [['survey', 'Largeur du formulaire'], ['container', 'Largeur du conteneur']] },
+    { key: 'textAreaWidth', label: 'Largeur de la zone de texte (px)', kind: 'number', step: 1 },
+    { key: 'overlapEnabled', label: 'Superposition avec le formulaire', kind: 'boolean', options: [['true', 'Oui'], ['false', 'Non']] },
+    { key: 'backgroundImage', label: 'URL de l’image d’en-tête', kind: 'text' },
+    { key: 'backgroundImageFit', label: 'Ajustement de l’image d’en-tête', kind: 'select', options: [...imageFits, ['fill', 'Étirer'], ['tile', 'Répéter']] },
+    { key: 'backgroundImageOpacity', label: 'Opacité de l’image d’en-tête', kind: 'number', max: 1, step: 0.01 },
+    { key: 'logoPositionX', label: 'Position horizontale du logo', kind: 'select', options: horizontal },
+    { key: 'logoPositionY', label: 'Position verticale du logo', kind: 'select', options: vertical },
+    { key: 'titlePositionX', label: 'Position horizontale du titre', kind: 'select', options: horizontal },
+    { key: 'titlePositionY', label: 'Position verticale du titre', kind: 'select', options: vertical },
+    { key: 'descriptionPositionX', label: 'Position horizontale de la description', kind: 'select', options: horizontal },
+    { key: 'descriptionPositionY', label: 'Position verticale de la description', kind: 'select', options: vertical },
+  ] },
+];
+
+function fieldError(field: ThemeField, text: string) {
+  if (!text) return;
+  if (field.kind === 'color' && !CSS.supports('color', text)) return 'Saisissez une couleur CSS valide.';
+  if (field.kind === 'font-size' && !CSS.supports('font-size', `calc(${text} * 1)`)) return 'Saisissez une taille CSS, par exemple 18px.';
+  if (field.kind === 'number') {
+    const value = Number(text);
+    if (!Number.isFinite(value) || value < 0 || value > (field.max ?? Infinity)) {
+      return field.max === 1 ? 'Saisissez un nombre entre 0 et 1.' : 'Saisissez un nombre positif ou nul.';
+    }
+  }
+}
 
 export function SurveyThemeEditor({ value, onChange, readOnly }: {
   value: unknown;
@@ -53,13 +120,25 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
   const preset = theme && presets.find(({ theme: candidate }) => candidate.themeName === (theme.themeName ?? 'default')
     && candidate.colorPalette === (theme.colorPalette ?? 'light')
     && ('isPanelless' in candidate && candidate.isPanelless === true) === Boolean(theme.isPanelless));
-  const variables = theme?.cssVariables ?? {};
   const edits = readOnly ? {} : edit.values;
-  const changes = Object.entries(edits).filter(([key, text]) => text.trim() !== (variables[key] ?? ''));
-  const invalidColors = colors.filter(({ key }) => {
-    const text = edits[key]?.trim();
-    return text && text !== variables[key] && !globalThis.CSS?.supports('color', text);
-  });
+  const source: Record<ThemeScope, Record<string, unknown> | undefined> = {
+    theme: theme,
+    cssVariables: theme?.cssVariables,
+    header: theme?.header && { ...theme.header },
+  };
+  const settings = groups.map(({ title, scope, fields }) => ({
+    title, scope,
+    fields: fields.map((field) => {
+      const id = `${scope}-${field.key}`;
+      const original = source[scope]?.[field.key];
+      const current = original === undefined ? '' : String(original);
+      const text = edits[id] ?? current;
+      const changed = edits[id] !== undefined && text.trim() !== current;
+      return { field, id, text, changed, error: changed ? fieldError(field, text.trim()) : undefined };
+    }),
+  }));
+  const changed = settings.some(({ fields }) => fields.some((field) => field.changed));
+  const invalid = settings.some(({ fields }) => fields.some((field) => field.error));
 
   function changeTheme(next: FormesquisseTheme | undefined, message: string) {
     importAttempt.current += 1;
@@ -74,14 +153,26 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
   }
 
   function applySettings() {
-    if (!changes.length || invalidColors.length) return;
+    if (!changed || invalid || readOnly) return;
 
-    const cssVariables = { ...variables };
-    for (const [key, text] of changes) {
-      if (text.trim()) cssVariables[key] = text.trim();
-      else delete cssVariables[key];
+    const next = { ...theme };
+    const targets = { theme: next, cssVariables: { ...theme?.cssVariables }, header: { ...theme?.header } };
+    for (const { scope, fields } of settings) {
+      const target: Record<string, unknown> = targets[scope];
+      for (const { field, text, changed } of fields) {
+        if (!changed) continue;
+        const value = text.trim();
+        if (!value) delete target[field.key];
+        else target[field.key] = field.kind === 'number' ? Number(value) : field.kind === 'boolean' ? value === 'true' : value;
+      }
     }
-    changeTheme({ ...theme, cssVariables }, 'Réglages du thème appliqués.');
+    for (const scope of ['cssVariables', 'header'] as const) {
+      if (settings.some((group) => group.scope === scope && group.fields.some((field) => field.changed))) {
+        Object.assign(next, { [scope]: targets[scope] });
+      }
+    }
+    if (!isFormesquisseTheme(next as unknown)) next.cssVariables ??= {};
+    changeTheme(next, 'Réglages du thème appliqués.');
   }
 
   async function importTheme(event: ChangeEvent<HTMLInputElement>) {
@@ -101,8 +192,8 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
     }
   }
 
-  function updateVariable(key: string, text: string) {
-    setEdit({ source: value, values: { ...edit.values, [key]: text } });
+  function updateField(key: string, text: string) {
+    setEdit((previous) => ({ source: value, values: { ...previous.values, [key]: text } }));
   }
 
   return (
@@ -146,36 +237,17 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
       </section>
       <section className="fq-editor-panel" aria-labelledby={`${headingId}-settings`}>
         <h2 id={`${headingId}-settings`}>Réglages d’apparence</h2>
-        <fieldset className="fq-editor-controls fq-editor-fields fq-theme-fields" disabled={readOnly}>
-          {colors.map(({ key, label }) => {
-            const invalid = invalidColors.some((field) => field.key === key);
-            return (
-              <label key={key}>
-                {label}
-                <input
-                  value={edits[key] ?? variables[key] ?? ''}
-                  placeholder="Valeur par défaut"
-                  spellCheck={false}
-                  aria-invalid={invalid || undefined}
-                  aria-describedby={invalid ? `${headingId}-color-error` : `${headingId}-color-help`}
-                  onChange={(event) => updateVariable(key, event.currentTarget.value)}
-                />
-              </label>
-            );
-          })}
-          <ThemeSelect label="Police" options={fonts} variable="--sjs2-typography-font-family-text"
-            variables={variables} edits={edits} onChange={updateVariable} />
-          <ThemeSelect label="Espacement" options={spacings} variable="--sjs2-base-unit-spacing"
-            variables={variables} edits={edits} onChange={updateVariable} />
-        </fieldset>
-        <p className="fq-editor-hint" id={`${headingId}-color-help`}>Saisissez une couleur CSS, par exemple <code>#7c3aed</code>.</p>
-        {invalidColors.length > 0 && (
-          <p className="fq-survey-json-diagnostic" data-error id={`${headingId}-color-error`} role="status">
-            Corrigez {invalidColors.length === 1 ? 'la couleur signalée' : 'les couleurs signalées'} avant d’appliquer les réglages.
-          </p>
-        )}
+        <p className="fq-editor-hint">Saisissez les couleurs au format CSS, par exemple <code>#7c3aed</code>.</p>
+        {settings.map(({ title, fields }) => (
+          <fieldset key={title} className="fq-editor-controls fq-editor-fields fq-theme-fields" disabled={readOnly}>
+            <legend>{title}</legend>
+            {fields.map(({ field, id, text, error }) => (
+              <ThemeControl key={id} field={field} value={text} error={error} onChange={(text) => updateField(id, text)} />
+            ))}
+          </fieldset>
+        ))}
         <button className="fq-editor-button fq-editor-primary" type="button"
-          disabled={!changes.length || invalidColors.length > 0} onClick={applySettings}>
+          disabled={!changed || invalid || readOnly} onClick={applySettings}>
           Appliquer les réglages
         </button>
       </section>
@@ -183,23 +255,39 @@ export function SurveyThemeEditor({ value, onChange, readOnly }: {
   );
 }
 
-function ThemeSelect({ label, options, variable, variables, edits, onChange }: {
-  label: string;
-  options: readonly (readonly [string, string])[];
-  variable: string;
-  variables: Record<string, string>;
-  edits: Record<string, string>;
-  onChange: (key: string, text: string) => void;
+function ThemeControl({ field, value, error, onChange }: {
+  field: ThemeField;
+  value: string;
+  error?: string;
+  onChange: (text: string) => void;
 }) {
-  const original = variables[variable];
+  const labelId = useId();
+  const errorId = `${labelId}-error`;
   return (
     <label>
-      {label}
-      <select value={edits[variable] ?? original ?? ''} onChange={(event) => onChange(variable, event.currentTarget.value)}>
-        <option value="">Par défaut</option>
-        {original && !options.some(([value]) => value === original) && <option value={original}>{original}</option>}
-        {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-      </select>
+      <span id={labelId}>{field.label}</span>
+      {'options' in field ? (
+        <select value={value} onChange={(event) => onChange(event.currentTarget.value)}>
+          <option value="">Par défaut</option>
+          {value && !field.options.some(([option]) => option === value) && <option value={value}>{value}</option>}
+          {field.options.map(([option, text]) => <option key={option} value={option}>{text}</option>)}
+        </select>
+      ) : (
+        <input
+          type={field.kind === 'number' ? 'number' : 'text'}
+          min={field.kind === 'number' ? 0 : undefined}
+          max={field.kind === 'number' ? field.max : undefined}
+          step={field.kind === 'number' ? field.step : undefined}
+          value={value}
+          placeholder="Valeur par défaut"
+          spellCheck={false}
+          aria-labelledby={labelId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(event) => onChange(event.currentTarget.value)}
+        />
+      )}
+      {error && <span id={errorId} className="fq-survey-json-diagnostic" data-error role="status">{error}</span>}
     </label>
   );
 }
