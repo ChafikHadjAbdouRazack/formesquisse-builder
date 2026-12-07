@@ -25,7 +25,9 @@ export function exportTranslationCsv(fields: readonly TranslationField[], locale
 function readCsv(source: string) {
   const text = source.replace(/^\uFEFF/, '');
   const delimiter = /^(?:champ|"champ");/.test(text) ? ';' : ',';
-  const rows: string[][] = [];
+  const rows: { cells: string[]; line: number }[] = [];
+  let line = 1;
+  let rowLine = line;
   let row: string[] = [];
   let field = '';
   let state: 'start' | 'unquoted' | 'quoted' | 'closed' = 'start';
@@ -38,15 +40,17 @@ function readCsv(source: string) {
 
   function endRow() {
     endField();
-    rows.push(row);
+    rows.push({ cells: row, line: rowLine });
     row = [];
   }
 
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index];
     if (state === 'quoted') {
-      if (character !== '"') field += character;
-      else if (text[index + 1] === '"') {
+      if (character !== '"') {
+        field += character;
+        if (character === '\n' || (character === '\r' && text[index + 1] !== '\n')) line += 1;
+      } else if (text[index + 1] === '"') {
         field += '"';
         index += 1;
       } else state = 'closed';
@@ -55,22 +59,25 @@ function readCsv(source: string) {
     } else if (character === '\r' || character === '\n') {
       if (character === '\r' && text[index + 1] === '\n') index += 1;
       endRow();
+      line += 1;
+      rowLine = line;
     } else if (character === '"' && state === 'start') {
       state = 'quoted';
     } else if (character === '"' || state === 'closed') {
-      throw new TranslationCsvError(`Guillemets mal placés dans la ligne ${rows.length + 1} du CSV.`);
+      throw new TranslationCsvError(`Guillemets mal placés dans la ligne ${rowLine} du CSV.`);
     } else {
       field += character;
       state = 'unquoted';
     }
   }
-  if (state === 'quoted') throw new TranslationCsvError(`Guillemets non fermés dans la ligne ${rows.length + 1} du CSV.`);
+  if (state === 'quoted') throw new TranslationCsvError(`Guillemets non fermés dans la ligne ${rowLine} du CSV.`);
   if (row.length || state !== 'start') endRow();
   return rows;
 }
 
 export function importTranslationCsv(draft: SurveyDraft, fields: readonly TranslationField[], source: string) {
-  const [header, ...rows] = readCsv(source);
+  const [firstRow, ...rows] = readCsv(source);
+  const header = firstRow?.cells;
   if (header?.[0] !== 'champ' || header.length < 2) {
     throw new TranslationCsvError('Le CSV doit commencer par la colonne « champ », suivie des langues à importer.');
   }
@@ -82,9 +89,8 @@ export function importTranslationCsv(draft: SurveyDraft, fields: readonly Transl
   const fieldsById = new Map(fields.map((field) => [field.id, field]));
   const seen = new Set<string>();
   const updates: TranslationUpdate[] = [];
-  rows.forEach(([id, ...values], index) => {
-    if (!id && values.length === 0) return;
-    const line = index + 2;
+  for (const { cells: [id, ...values], line } of rows) {
+    if (!id && values.length === 0) continue;
     const field = fieldsById.get(id);
     if (!field) throw new TranslationCsvError(`Ligne ${line} du CSV, le champ « ${id} » est introuvable dans le formulaire.`);
     if (seen.has(id)) throw new TranslationCsvError(`Ligne ${line} du CSV, le champ « ${id} » est présent plusieurs fois.`);
@@ -99,7 +105,7 @@ export function importTranslationCsv(draft: SurveyDraft, fields: readonly Transl
       }
       updates.push({ field, locale, text });
     });
-  });
+  }
 
   const next = updateSurveyTranslations(draft, updates);
   const translatedFields = next === draft ? fields : getTranslationGroups(next).flatMap((group) => group.fields);

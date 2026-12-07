@@ -2806,3 +2806,64 @@ test('intègre le paquet et les styles dans un projet React indépendant', async
   await expect(preview.getByRole('textbox', { name: /^Nom/ })).toHaveCount(2);
   await expect(addContact).toBeHidden();
 });
+
+test('filtre les traductions avancées, contrôle le CSV et vérifie le message final et le repli', async ({ page }, testInfo) => {
+  await page.goto(demo);
+  await confirmImport(page, 'docs/exemples/traductions-avancees.json');
+  await page.getByRole('tab', { name: 'Traductions', exact: true }).click();
+  const translations = page.getByRole('tabpanel', { name: 'Traductions', exact: true });
+  await translations.getByRole('combobox', { name: 'Langue à modifier' }).selectOption('en');
+  const pageFilter = translations.getByRole('combobox', { name: 'Page', exact: true });
+  const group = translations.getByRole('combobox', { name: 'Contenu à traduire' });
+  const state = translations.getByRole('combobox', { name: 'État de traduction' });
+  await pageFilter.selectOption('form');
+  const completion = translations.getByRole('textbox', { name: 'Message de fin (HTML)', exact: true });
+  await expect(completion).toHaveAccessibleDescription(/Merci pour votre inscription.*Traduction manquante/);
+  await completion.fill('<p>Thank you for registering.</p>');
+
+  await pageFilter.selectOption({ label: 'Page 1 · Votre visite' });
+  await group.selectOption('/elements/nom/creneau');
+  await state.selectOption('missing');
+  await expect(translations.getByRole('textbox', { name: 'Libellé de la question' })).toHaveCount(0);
+  const morning = translations.getByRole('textbox', { name: 'Option · matin', exact: true });
+  await morning.pressSequentially('Morning');
+  await expect(morning).toHaveValue('Morning');
+  await expect(morning).toBeFocused();
+  await morning.press('Tab');
+  await expect(morning).toHaveCount(0);
+  await state.selectOption('all');
+  await group.selectOption('/elements/nom/consigne');
+  await translations.getByRole('textbox', { name: 'Contenu HTML', exact: true }).fill('<p>Arrive ten minutes before the visit.</p>');
+
+  const downloadEvent = page.waitForEvent('download');
+  await translations.getByRole('button', { name: 'Exporter le CSV' }).click();
+  const download = await downloadEvent;
+  const csv = await readFile((await download.path())!, 'utf8');
+  const edited = csv.replace('Morning', 'Morning visit');
+  const file = { name: 'traductions-avancees.csv', mimeType: 'text/csv', buffer: Buffer.from(edited) };
+  const checking = page.waitForEvent('filechooser');
+  await translations.getByRole('button', { name: 'Vérifier le CSV' }).click();
+  await (await checking).setFiles(file);
+  await expect(translations.getByRole('status')).toContainText('CSV valide.');
+  await group.selectOption('/elements/nom/creneau');
+  await expect(morning).toHaveValue('Morning');
+  const importing = page.waitForEvent('filechooser');
+  await translations.getByRole('button', { name: 'Importer le CSV' }).click();
+  await (await importing).setFiles(file);
+  await expect(morning).toHaveValue('Morning visit');
+
+  const { path, definition } = await exportForm(page, testInfo);
+  expect(definition.pages[0].elements[1].choices[0]).toEqual({
+    value: 'matin', text: { default: 'Le matin', en: 'Morning visit' }, referenceInterne: 'V1',
+  });
+  await confirmImport(page, path);
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+  await preview.getByRole('combobox', { name: 'Langue de l’aperçu' }).selectOption('en');
+  await expect(preview.getByText('Arrive ten minutes before the visit.')).toBeVisible();
+  await preview.getByText('L’après-midi', { exact: true }).click();
+  await preview.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(preview.getByPlaceholder('Nom complet')).toBeVisible();
+  await preview.getByRole('button', { name: 'Complete', exact: true }).click();
+  await expect(preview.getByText('Thank you for registering.')).toBeVisible();
+});
