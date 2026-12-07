@@ -91,7 +91,7 @@ export function canReferenceName(name: string) {
   return isVariableName(name);
 }
 
-function isVariableName(name: string) {
+export function isVariableName(name: string) {
   const reference = questionReference(name);
   const operand = new ConditionsParser().parseExpression(reference);
   return operand instanceof Variable && operand.variable === name && operand.toString() === reference;

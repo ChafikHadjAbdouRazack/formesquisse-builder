@@ -221,7 +221,14 @@ La comparaison visuelle accepte aussi les lignes de matrices, les cellules compa
 
 Dans le même formulaire, l’action **Attribuer une valeur** peut renseigner **Statut de l’inscription** avec le texte `Confirmée`. L’action **Copier une réponse** peut renseigner **Adresse de contact** à partir d’**Adresse électronique**. Pour vérifier **Exécuter une expression**, saisissez `{places} * 2`, choisissez **Places réservées** pour le résultat et ajoutez le critère **Nombre de places > 0**. Le format **JSON** d’une valeur fixe accepte notamment les nombres, les booléens, les listes et les objets.
 
-Les déclencheurs sont enregistrés dans `triggers` et exécutés par SurveyJS. Le moteur applique le saut quand la condition devient vraie et la fin anticipée lorsque le répondant valide la page. L’éditeur met à jour les destinations et les sources directes lors d’un renommage. Les conditions importées avancées restent modifiables dans **JSON**. [Déclencheurs SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic#conditional-survey-logic-triggers) · [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
+Les déclencheurs sont enregistrés dans `triggers` et exécutés par SurveyJS. Le moteur applique le saut quand la condition devient vraie et la fin anticipée lorsque le répondant valide la page. L’éditeur met à jour les destinations et les sources directes lors d’un renommage. Le mode **Expression SurveyJS** permet d’éditer les conditions avancées, y compris celles qui proviennent d’un import. [Déclencheurs SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic#conditional-survey-logic-triggers) · [Grille de compatibilité](docs/compatibilite-json.md#grille-de-compatibilité)
+
+## Vérifier les déclencheurs et expressions imbriqués
+
+1. Importez **Tarif d’un atelier** et ouvrez **Règles → Déclencheurs → Nouveau déclencheur**. Choisissez **Exécuter une expression**, puis **Remise appliquée** comme réponse pour le résultat (`participants[0].reduction`). Dans **Expression à exécuter**, insérez **Places invitées** et ajoutez ` * 5`. Sélectionnez **Expression SurveyJS** dans **Mode de condition**, insérez **Places réservées**, complétez avec ` >= 3` et appliquez le déclencheur. [Formulaire de départ](docs/exemples/declencheurs-expressions.json)
+2. Dans **Règles → Calculs → Nouveau calcul**, créez `total` avec `({places} + {participants[0].invites}) * 10`. Insérez les deux réponses via le sélecteur. Dans le **Concepteur**, sélectionnez le bloc HTML et insérez `{total}` à la suite du texte « Estimation de l’atelier ».
+3. En **Aperçu**, saisissez **2** places invitées et **1** place réservée. Le montant est de **30** et la remise est vide. Passez à **3** places réservées. Le montant devient **50** et la remise vaut **10**. Exportez puis réimportez le JSON et rejouez le parcours.
+4. Dans le **Concepteur**, supprimez **Remise appliquée** et confirmez. **Règles → Déclencheurs** affiche **Destination introuvable « participants[0].reduction ».** Annulez la suppression ou choisissez une autre destination.
 
 ## Vérifier les calculs et le texte dynamique
 

@@ -58,7 +58,6 @@ export function inspectSurveyConditions(draft: SurveyDraft, elements: ElementLoc
   }
 
   const global = scopes.get(undefined)!;
-  const globalScope = { byName: global, knownReferences };
   const scopesByTemplate = new Map<PanelEntry | undefined, {
     byName: ReadonlyMap<string, SurveyElement>;
     knownReferences: ReadonlySet<string>;
@@ -77,7 +76,7 @@ export function inspectSurveyConditions(draft: SurveyDraft, elements: ElementLoc
     return scope;
   }
 
-  registerScope(global, knownReferences, []);
+  const globalScope = registerScope(global, knownReferences, []);
   const targets: SurveyRuleTarget[] = [];
   const conditions = new Map<SurveyObject, ConditionsByProperty>();
 

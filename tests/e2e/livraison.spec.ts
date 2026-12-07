@@ -2374,9 +2374,10 @@ test('attribue, copie et calcule des réponses avec les déclencheurs natifs', a
   await criterion.getByLabel('Opérateur').selectOption('greater');
   await criterion.getByLabel('Valeur', { exact: true }).fill('0');
   await editor.getByLabel('Réponse pour le résultat').selectOption('places_reservees');
-  await editor.getByLabel('Expression à exécuter').fill('{places} *');
+  const runExpression = editor.getByRole('textbox', { name: 'Expression à exécuter', exact: true });
+  await runExpression.fill('{places} *');
   await expect(apply).toBeDisabled();
-  await editor.getByLabel('Expression à exécuter').fill('{places} * 2');
+  await runExpression.fill('{places} * 2');
   await apply.click();
 
   expected.triggers = [
