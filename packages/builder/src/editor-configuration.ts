@@ -16,7 +16,33 @@ export type FormesquisseEditorTab = (typeof editorTabs)[number]['name'];
 
 export type FormesquisseEditorProperty =
   | 'title' | 'description' | 'name' | 'isRequired' | 'typeSettings' | 'startWithNewLine'
-  | 'validators' | 'visibleIf' | 'enableIf' | 'requiredIf' | 'pageSettings' | 'layout';
+  | 'validators' | 'visibleIf' | 'enableIf' | 'requiredIf' | 'pageSettings' | 'layout' | 'customProperties';
+
+export type FormesquissePropertyValue = null | boolean | number | string
+  | readonly FormesquissePropertyValue[] | { readonly [key: string]: FormesquissePropertyValue };
+
+export interface FormesquissePropertyEditorProps {
+  value: unknown;
+  onChange: (value: FormesquissePropertyValue | undefined) => void;
+  readOnly: boolean;
+  id: string;
+  labelledBy: string;
+  describedBy?: string;
+}
+
+export interface FormesquisseCustomProperty {
+  name: string;
+  label: string;
+  description?: string;
+  editor: ComponentType<FormesquissePropertyEditorProps>;
+}
+
+export interface FormesquissePropertyGroup {
+  id: string;
+  label: string;
+  target: 'survey' | 'page' | { type: string };
+  properties: readonly FormesquisseCustomProperty[];
+}
 
 export interface FormesquisseFieldTemplate {
   id: string;
@@ -92,6 +118,7 @@ export interface FormesquisseEditorConfiguration {
   paletteTypes?: readonly string[];
   palette?: FormesquissePaletteConfiguration;
   designerProperties?: readonly FormesquisseEditorProperty[];
+  propertyGroups?: readonly FormesquissePropertyGroup[];
   fieldTemplates?: readonly FormesquisseFieldTemplate[];
   readOnly?: boolean;
 }

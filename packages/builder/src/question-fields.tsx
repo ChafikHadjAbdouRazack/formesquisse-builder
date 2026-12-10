@@ -18,7 +18,7 @@ import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
 export function QuestionProperties({
   question, references, showProperty, isNameUsed, requiresRenameConfirmation, onChange, onRename,
-  choiceSettings, onAddTextItem, onRemoveTextItem, children,
+  choiceSettings, onAddTextItem, onRemoveTextItem, customPropertyNames, children,
 }: {
   question: Question;
   references: SurveyReferenceOptions;
@@ -30,6 +30,7 @@ export function QuestionProperties({
   choiceSettings?: ReactNode;
   onAddTextItem: () => void;
   onRemoveTextItem: (item: TextItem, restoreFocus: () => void) => void;
+  customPropertyNames: ReadonlySet<string>;
   children?: ReactNode;
 }) {
   const { t } = useEditorLocalization();
@@ -158,7 +159,7 @@ export function QuestionProperties({
         </>
       )}
       <PreservedProperties names={getPreservedQuestionProperties(question).filter((key) =>
-        !layoutProperties.includes(key) && !(editQuizAnswer && key === 'correctAnswer'))} />
+        !customPropertyNames.has(key) && !layoutProperties.includes(key) && !(editQuizAnswer && key === 'correctAnswer'))} />
     </div>
   );
 }

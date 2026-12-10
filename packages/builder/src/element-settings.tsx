@@ -15,12 +15,13 @@ import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 import { applySettings } from './survey-settings.js';
 
-export function PanelProperties({ panel, references, occurrenceReferences, showProperty, onChange }: {
+export function PanelProperties({ panel, references, occurrenceReferences, showProperty, onChange, customPropertyNames }: {
   panel: PanelEntry;
   references: SurveyReferenceOptions;
   occurrenceReferences: SurveyReferenceOptions;
   showProperty: (property: FormesquisseEditorProperty) => boolean;
   onChange: (panel: SurveyElement, fromInput: boolean) => void;
+  customPropertyNames: ReadonlySet<string>;
 }) {
   const { t } = useEditorLocalization();
   const { definition } = panel;
@@ -69,7 +70,7 @@ export function PanelProperties({ panel, references, occurrenceReferences, showP
           </div>
         </details>
       )}
-      <PreservedProperties names={Object.keys(definition).filter((key) => !editable.includes(key))} />
+      <PreservedProperties names={Object.keys(definition).filter((key) => !editable.includes(key) && !customPropertyNames.has(key))} />
     </div>
   );
 }
