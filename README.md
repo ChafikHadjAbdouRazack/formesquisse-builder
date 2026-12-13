@@ -519,6 +519,19 @@ Dans une transaction, `commit` doit respecter cet ordre.
 
 Pour rejouer la [recette à deux clients](packages/builder/test/collaboration.test.mjs) avec le formulaire **Demande de devis**, exécutez `npm run build --workspace formesquisse-builder` puis `npx vitest run packages/builder/test/collaboration.test.mjs --reporter=verbose`.
 
+#### Tester la coédition dans la démo
+
+Lancez `npm run dev` et ouvrez **Tester la coédition** (`?mode=coedition`). Les cartes Aïcha et Benoît permettent de passer au clavier ou à la souris entre deux instances React montées dans la même page. Chaque carte indique la connexion, la révision connue et la sélection par nom technique. Le [transport en mémoire](apps/demo/src/collaboration-demo.tsx) est propre à cette page. Deux onglets distincts ne communiquent pas.
+
+1. Sélectionnez Benoît, puis « Adresse e-mail ». Déconnectez Benoît et saisissez « Courriel professionnel » dans **Libellé**. Sa sélection devient invisible pour Aïcha.
+2. Avec Aïcha, changez « Nom complet » en « Nom et prénom ». Reconnectez Benoît. Les deux libellés doivent apparaître. Si les deux auteurs ont modifié le même libellé, la version déjà partagée reste visible et le chemin écarté s’affiche chez l’auteur qui se reconnecte.
+3. Avec Benoît, sélectionnez « Courriel professionnel » et utilisez **Monter**. Chez Aïcha, vérifiez l’ordre et activez **Lecture seule**. Elle peut sélectionner et recevoir les changements. Elle ne peut ni modifier, ni annuler, ni sauvegarder. Le changement de mode attend la synchronisation des modifications locales.
+4. Chez Benoît, **Annuler** puis **Rétablir** partagent chaque nouvel état. Le remplacement du brouillon par une version distante réinitialise la sélection sur la première page et efface les deux piles d’historique. Aïcha ne peut donc pas annuler le déplacement de Benoît.
+5. Avec Benoît, cliquez sur **Enregistrer la révision partagée**. Rechargez la page et vérifiez les libellés et l’ordre. Seul le JSON partagé est enregistré dans `localStorage`, sous une clé distincte du brouillon ordinaire. La révision repart à zéro. Les changements hors ligne ou non enregistrés sont perdus au rechargement.
+
+La lecture seule simule un rôle dans la démo. L’application hôte reste responsable des autorisations et de la persistance entre utilisateurs.
+
+
 ### Sauvegarde manuelle et automatique
 
 Avec `persistence`, l’éditeur affiche ses propres commandes et états de sauvegarde. Omettez cette propriété pour continuer à piloter `saveStatus`. Le chargement initial ne déclenche aucun envoi. En lecture seule, les commandes et l’envoi automatique sont suspendus.
