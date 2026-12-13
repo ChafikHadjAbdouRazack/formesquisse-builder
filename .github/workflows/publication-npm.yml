@@ -50,7 +50,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run test:package
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright install --with-deps --only-shell chromium firefox webkit
       - run: npm run test:e2e
       - name: Simuler la publication de l’archive
         env:

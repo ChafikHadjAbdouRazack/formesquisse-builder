@@ -28,21 +28,24 @@ const expected = ['dist/index.js', 'dist/index.d.ts', 'editor.css', 'survey.css'
 const missing = expected.filter((name) => !files.some(({ path }) => path === name));
 if (missing.length) throw new Error(`Fichiers manquants dans ${filename} : ${missing.join(', ')}`);
 
-const project = await mkdtemp(join(tmpdir(), 'formesquisse-react-'));
-try {
-  const generated = new Set(['node_modules', 'dist', 'package-lock.json']);
-  await cp(join(root, 'examples', 'react'), project, {
-    recursive: true,
-    filter: (path) => !generated.has(basename(path)),
-  });
-  runNpm(['install', '--no-audit', '--no-fund', join(archives, filename)], project);
-  runNpm(['run', 'build'], project);
+await rm(build, { force: true, recursive: true });
+await mkdir(build);
+await cp(join(root, 'apps', 'demo', 'dist'), join(build, 'formesquisse-builder'), { recursive: true });
 
-  await rm(build, { force: true, recursive: true });
-  await mkdir(build);
-  await cp(join(root, 'apps', 'demo', 'dist'), join(build, 'formesquisse-builder'), { recursive: true });
-  await cp(join(project, 'dist'), join(build, 'exemple-react'), { recursive: true });
-  console.log(`Archive vérifiée : dist/npm/${filename}`);
-} finally {
-  await rm(project, { force: true, recursive: true });
+const generated = new Set(['node_modules', 'dist', 'package-lock.json']);
+for (const example of ['react', 'ssr']) {
+  const project = await mkdtemp(join(tmpdir(), `formesquisse-${example}-`));
+  try {
+    await cp(join(root, 'examples', example), project, {
+      recursive: true,
+      filter: (path) => !generated.has(basename(path)),
+    });
+    runNpm(['install', '--strict-peer-deps', '--no-audit', '--no-fund', join(archives, filename)], project);
+    runNpm(['ls', 'react', 'react-dom', 'formesquisse-builder', 'vite', 'esbuild', '--depth=0'], project);
+    runNpm(['run', 'build'], project);
+    await cp(join(project, 'dist'), join(build, `exemple-${example}`), { recursive: true });
+  } finally {
+    await rm(project, { force: true, recursive: true });
+  }
 }
+console.log(`Archive vérifiée : dist/npm/${filename}`);

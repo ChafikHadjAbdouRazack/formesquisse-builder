@@ -6,7 +6,7 @@
 npm install formesquisse-builder
 ```
 
-Le paquet requiert React et React DOM 19. Il fournit des modules ESM, des déclarations TypeScript et les styles de l’éditeur.
+Le paquet requiert React et React DOM 19. Il fournit des modules ESM, des déclarations TypeScript et les styles de l’éditeur. Avec un rendu serveur, chargez le module dans un effet côté client après hydratation. [Matrice et exemple SSR](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#compatibilité-react-et-navigateurs)
 
 ```tsx
 import { FormesquisseBuilder } from 'formesquisse-builder';
