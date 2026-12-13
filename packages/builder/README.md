@@ -38,3 +38,7 @@ Avec `FormesquissePresetEditor`, modifiez, exportez et importez les réglages d�
 ### Sauvegarde gérée par l’éditeur
 
 Passez `persistence={{ saveDocument, saveTheme, autoSaveDelay: 600, onError }}` pour afficher les commandes de sauvegarde. Omettez `autoSaveDelay` pour le mode manuel et `saveTheme` pour conserver le thème dans le document. Chaque fonction de sauvegarde reçoit une copie de la valeur et un contexte `{ target, revision, signal }`. Retournez une promesse qui rejette en cas d’échec. Avec `saveTheme`, la suppression du thème transmet `undefined`. Le document complet reste disponible dans `onChange`. En présence de `persistence`, l’éditeur gère lui-même l’affichage et ignore `saveStatus`.
+
+### Collaboration
+
+Avec `createFormesquisseCollaboration`, reliez le document contrôlé à un transport fourni par votre application. Appelez `edit(document)` sur les changements locaux et `sync()` à la reconnexion ou sur notification. Consultez `takeConflicts()` pour signaler les propriétés écartées. La révision partagée est indépendante de la sauvegarde durable. [Contrat, exemple et règles de reprise](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#contrat-de-collaboration)

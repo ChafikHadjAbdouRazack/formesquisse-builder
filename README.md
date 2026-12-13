@@ -480,6 +480,45 @@ export function Editeur({ document, onChange, saveStatus }: {
 }
 ```
 
+### Contrat de collaboration
+
+Une session représente un auteur sur un formulaire. L’application fournit le transport et choisit quand appeler `sync()` (après une saisie, sur notification distante, périodiquement et à la reconnexion).
+
+```ts
+import { createFormesquisseCollaboration } from 'formesquisse-builder';
+import type { FormesquisseTransport } from 'formesquisse-builder';
+
+async function ouvrir(transport: FormesquisseTransport) {
+  const session = createFormesquisseCollaboration(await transport.read(), transport);
+  return {
+    session,
+    onChange: session.edit,
+    async actualiser() {
+      await session.sync();
+      return { document: session.document, conflits: session.takeConflicts() };
+    },
+  };
+}
+```
+
+Initialisez l’état React avec `session.document`. Dans `onChange`, appelez `session.edit(document)` et mettez à jour cet état. Après synchronisation, repassez le document obtenu au Builder et signalez les conflits à l’auteur. Une modification distante qui remplace le brouillon réinitialise l’historique local. La présence et la sélection restent hors du document.
+
+**Transport hôte.** Isolez chaque formulaire et vérifiez les droits et le JSON côté serveur. `read()` renvoie la dernière paire cohérente `{ revision, document }`. La révision est un entier croissant à partir de zéro. Une opération `{ id, baseRevision, document }` propose le remplacement complet du JSON, suppressions comprises. Les métadonnées restent hors du JSON SurveyJS. Le troisième argument facultatif de la fabrique fournit des identifiants uniques si `crypto.randomUUID()` est indisponible.
+
+Dans une transaction, `commit` doit respecter cet ordre.
+
+1. Pour un identifiant déjà accepté, vérifier que le contenu est identique et renvoyer `true` sans réécrire. Rejeter la promesse si le contenu diffère.
+2. Si la révision de base est dépassée, renvoyer `false`. Pour toute autre erreur, rejeter la promesse.
+3. Sinon, adopter le document exact, incrémenter la révision de un, mémoriser l’opération pour les reprises et renvoyer `true`. Notifier les autres clients après validation.
+
+**Conflits.** La session compare la base commune, le brouillon et la dernière version acceptée. Les propriétés indépendantes se combinent. Si les deux auteurs ont changé la même propriété différemment, la valeur déjà acceptée prévaut. `takeConflicts()` renvoie puis vide les chemins écartés, par exemple `["pages", "0", "elements", "0", "title"]`. Deux modifications concurrentes d’une liste se combinent uniquement si ses membres gardent les mêmes noms uniques, types et positions. Sinon la liste distante entière prévaut, notamment en cas de déplacement, de renommage ou de liste anonyme. La session vérifie la structure du résultat avant envoi.
+
+**Reprise.** En cas de coupure, gardez la session en mémoire et rappelez `sync()`. Un accusé perdu entraîne le renvoi de la même opération avec le même identifiant. Les saisies ultérieures restent locales jusqu’au prochain envoi. Après cinq refus de révision pendant un appel, relancez la synchronisation après un délai. Vérifiez `hasPendingChanges` et consultez les conflits même après une erreur. Recharger la page perd les changements locaux non transmis.
+
+**Sauvegarde.** La révision de session indique la dernière version partagée connue. La synchronisation ne déclenche ni `saveDocument` ni `saveTheme`. L’hôte décide quand enregistrer durablement le document et comment protéger cette écriture des versions périmées. Seule la confirmation de cette sauvegarde justifie l’état « enregistré ».
+
+Pour rejouer la [recette à deux clients](packages/builder/test/collaboration.test.mjs) avec le formulaire **Demande de devis**, exécutez `npm run build --workspace formesquisse-builder` puis `npx vitest run packages/builder/test/collaboration.test.mjs --reporter=verbose`.
+
 ### Sauvegarde manuelle et automatique
 
 Avec `persistence`, l’éditeur affiche ses propres commandes et états de sauvegarde. Omettez cette propriété pour continuer à piloter `saveStatus`. Le chargement initial ne déclenche aucun envoi. En lecture seule, les commandes et l’envoi automatique sont suspendus.
