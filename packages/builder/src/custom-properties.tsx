@@ -4,11 +4,11 @@ import type {
   FormesquisseCustomProperty, FormesquissePropertyGroup, FormesquissePropertyValue,
 } from './editor-configuration.js';
 import type { SurveyObject } from './question-types.js';
-import { surveyLocalesKey, surveyThemeKey } from './survey-document.js';
+import { surveyDestinationKey, surveyLocalesKey, surveyThemeKey } from './survey-document.js';
 
 const reservedNames = new Set([
   'type', 'name', 'pages', 'elements', 'questions', 'templateElements',
-  '__proto__', 'constructor', 'prototype', surveyThemeKey, surveyLocalesKey,
+  '__proto__', 'constructor', 'prototype', surveyThemeKey, surveyLocalesKey, surveyDestinationKey,
 ]);
 
 export function getPropertyGroups(groups: readonly FormesquissePropertyGroup[] | undefined,

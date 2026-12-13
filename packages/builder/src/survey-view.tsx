@@ -1,13 +1,14 @@
 import DOMPurify from 'dompurify';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Model, Serializer, surveyLocalization } from 'survey-core';
-import type { ClearFilesEvent, DownloadFileEvent, ISurveyOptions, UploadFilesEvent } from 'survey-core';
+import type { CompleteEvent, ClearFilesEvent, DownloadFileEvent, ISurveyOptions, UploadFilesEvent } from 'survey-core';
 import 'survey-core/survey.i18n';
 import { Survey } from 'survey-react-ui';
 import { useEditorLocalization } from './editor-localization.js';
 import type { SurveyElement, SurveyObject } from './question-types.js';
 import { fileMessages } from './question-types.js';
-import { splitSurveyDocument, surveyThemeKey } from './survey-document.js';
+import type { FormesquisseDestination } from './survey-document.js';
+import { isAvailableDestination, splitSurveyDocument, surveyDestinationKey, surveyThemeKey } from './survey-document.js';
 import { getRenderableTheme } from './survey-theme.js';
 import type { FormesquisseTheme } from './survey-theme.js';
 
@@ -91,10 +92,106 @@ export function createPreviewSurveyModel(schema: object) {
   } });
 }
 
-export function SurveyView({ schema, theme, attachmentHandlers, preview = false }: {
+export type FormesquisseSubmitHandler = (
+  answers: Record<string, unknown>, context: { submissionId: string; destinationId?: string },
+) => Promise<void>;
+
+type SubmissionState = 'idle' | 'pending' | 'success' | { retry: () => void; unavailable?: boolean };
+
+export function bindSubmission(
+  model: Model, getHandler: () => FormesquisseSubmitHandler | undefined, setState: (state: SubmissionState) => void,
+  destinationId?: unknown, getDestinations: () => readonly FormesquisseDestination[] = () => [],
+) {
+  let active = true;
+
+  // onComplete receives the final data after hidden values are cleared and calculations run.
+  function complete(sender: Model, event: CompleteEvent) {
+    event.showSaveInProgress();
+    // The host owns delivery. Defer the completion cookie and SurveyJS redirect until success.
+    sender.surveyPostId = '';
+    const cookie = sender.cookieName;
+    sender.cookieName = '';
+    const answers = structuredClone(sender.data);
+    const submissionId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    let submit = getHandler();
+    let sending = false;
+    async function send() {
+      if (!active || sending) return;
+      submit ??= getHandler();
+      if (!submit || (destinationId !== undefined && !isAvailableDestination(destinationId, getDestinations()))) {
+        setState({ retry: send, unavailable: true });
+        return;
+      }
+      sending = true;
+      setState('pending');
+      try {
+        await submit(structuredClone(answers), typeof destinationId === 'string' ? { submissionId, destinationId } : { submissionId });
+      } catch {
+        sending = false;
+        if (active) setState({ retry: send });
+        return;
+      }
+      if (!active) return;
+      sender.cookieName = cookie;
+      sender.setCookie();
+      setState('success');
+      event.showSaveSuccess();
+      event.clearSaveMessages();
+    }
+    void send();
+  }
+
+  model.onComplete.add(complete);
+  return () => {
+    active = false;
+    model.onComplete.remove(complete);
+  };
+}
+
+function SubmittingSurvey({ model, onSubmit, destinationId, destinations = [] }: {
+  model: Model;
+  onSubmit?: FormesquisseSubmitHandler;
+  destinationId?: unknown;
+  destinations?: readonly FormesquisseDestination[];
+}) {
+  const [state, setState] = useState<SubmissionState>('idle');
+  const handler = useRef(onSubmit);
+  const available = useRef(destinations);
+  useLayoutEffect(() => {
+    handler.current = onSubmit;
+    available.current = destinations;
+  }, [onSubmit, destinations]);
+
+  useLayoutEffect(() => {
+    setState('idle');
+    return bindSubmission(model, () => handler.current, setState, destinationId, () => available.current);
+  }, [model, destinationId]);
+
+  const failed = typeof state === 'object';
+  return (
+    <>
+      <div hidden={state === 'pending' || failed}><Survey model={model} /></div>
+      {state === 'pending' && <p role="status">Envoi en cours…</p>}
+      {failed && (
+        <div>
+          <p role="alert">{state.unavailable
+            ? 'Destination des réponses indisponible. Aucun envoi effectué.'
+            : 'L’envoi a échoué. Vos réponses sont conservées pour une nouvelle tentative.'}</p>
+          <button type="button" autoFocus onClick={state.retry}>Réessayer</button>
+        </div>
+      )}
+      {state === 'success' && !model.showCompletePage && <p role="status">Réponses envoyées.</p>}
+    </>
+  );
+}
+
+export function SurveyView({ schema, theme, attachmentHandlers, onSubmit, destinations, preview = false }: {
+  destinations?: readonly FormesquisseDestination[];
   schema: object;
   theme?: FormesquisseTheme;
   attachmentHandlers?: FormesquisseAttachmentHandlers;
+  onSubmit?: FormesquisseSubmitHandler;
   preview?: boolean;
 }) {
   const { onUploadFiles, onDownloadFile, onClearFiles } = attachmentHandlers ?? {};
@@ -102,6 +199,10 @@ export function SurveyView({ schema, theme, attachmentHandlers, preview = false 
     events: { onUploadFiles, onDownloadFile, onClearFiles },
   }), [schema, theme, preview, onUploadFiles, onDownloadFile, onClearFiles]);
 
+  const destinationId = (schema as SurveyObject)[surveyDestinationKey];
+  if (!preview && (onSubmit || destinationId !== undefined)) {
+    return <SubmittingSurvey model={model} onSubmit={onSubmit} destinationId={destinationId} destinations={destinations} />;
+  }
   const survey = <Survey model={model} />;
   return preview ? <div className="fq-survey-scope" dir={model.localeDir ?? 'ltr'} lang={model.rootLang}>{survey}</div> : survey;
 }

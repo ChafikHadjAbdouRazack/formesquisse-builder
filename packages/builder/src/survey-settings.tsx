@@ -6,7 +6,8 @@ import { IntegerSetting, SelectSetting } from './question-settings.js';
 import { isEditableText, isSurveyObject } from './question-types.js';
 import type { SurveyObject } from './question-types.js';
 import { PreservedProperties } from './question-fields.js';
-import type { SurveyDraft } from './survey-document.js';
+import { isAvailableDestination, surveyDestinationKey } from './survey-document.js';
+import type { FormesquisseDestination, SurveyDraft } from './survey-document.js';
 import { SurveyReferenceField } from './survey-reference-field.js';
 import type { SurveyReferenceOptions } from './survey-reference-field.js';
 import { fallbackLocale, getOpeningLocale, getTranslationText, localeLabel } from './survey-translations.js';
@@ -137,7 +138,33 @@ function RedirectSetting({ value, onChange }: { value: string; onChange: Setting
   );
 }
 
-export function SurveySettings({ draft, references, onChange, readOnly, children }: {
+function DestinationSetting({ value, destinations = [], onChange }: {
+  value: unknown;
+  destinations?: readonly FormesquisseDestination[];
+  onChange: SettingsChange;
+}) {
+  const { t } = useEditorLocalization();
+  const id = typeof value === 'string' ? value : '';
+  const unavailable = id && !isAvailableDestination(id, destinations);
+  const options = destinations.filter(({ id }) => isAvailableDestination(id, destinations));
+  return (
+    <fieldset className="fq-editor-panel fq-editor-fields">
+      <legend>{t('Destination des réponses')}</legend>
+      <label>
+        {t('Point de collecte')}
+        <select value={id} onChange={event => onChange({ [surveyDestinationKey]: event.target.value || undefined })}>
+          <option value="">{t('Aucune destination sélectionnée')}</option>
+          {unavailable && <option value={id} disabled>{destinations.find(item => item.id === id)?.label ?? id}</option>}
+          {options.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+      </label>
+      {unavailable && <p role="alert">{t('Destination indisponible ({0}). Remplacez-la ou retirez-la.', id)}</p>}
+    </fieldset>
+  );
+}
+
+export function SurveySettings({ draft, references, onChange, readOnly, destinations, children }: {
+  destinations?: readonly FormesquisseDestination[];
   draft: SurveyDraft;
   references: SurveyReferenceOptions;
   onChange: SettingsChange;
@@ -167,6 +194,9 @@ export function SurveySettings({ draft, references, onChange, readOnly, children
   return (
     <fieldset className="fq-editor-controls" disabled={readOnly}>
       <div className="fq-form-settings">
+        {(destinations || properties[surveyDestinationKey] !== undefined) && (
+          <DestinationSetting value={properties[surveyDestinationKey]} destinations={destinations} onChange={onChange} />
+        )}
         <fieldset className="fq-editor-panel fq-editor-fields">
           <legend>{t('Numérotation et progression')}</legend>
           <SelectSetting label={t('Numérotation des questions')} value={numbering === true ? 'on' : numbering === false ? 'off' : numbering}

@@ -1,6 +1,6 @@
 # Recette de parité React · PR 56
 
-**Fusion bloquée.** Le 13 décembre 2026, la base `c4debe3` contient les PR 30 à 55. La soumission publique (57) et le choix de la destination (58) manquent encore. Après leur fusion, intégrer `main` dans cette branche, compléter les deux lignes et rejouer la recette sur le nouveau commit.
+**Dépendances intégrées le 13 décembre 2026.** La base `64d3e0b` comprend les PR 30 à 55, la [soumission publique 57](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/57) et les [destinations 58](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/58). La validation du propriétaire reste à consigner dans la [PR 56](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/56).
 
 ## Résultats de la grille de la PR 29
 
@@ -8,7 +8,7 @@ Les numéros renvoient aux lignes de [l’inventaire](inventaire-parite-creator.
 
 | PR | Contrôle | Résultat et limites |
 | --- | --- | --- |
-| 30 | Échange Creator | U · Après modification du titre français, les réponses individuelles et de groupe, les deux messages de fin, le thème et les extensions sont conservés. Rendu du type externe conditionné à son enregistrement. Retour dans Creator à confirmer. |
+| 30 | Échange Creator | U · Après modification du titre français, les réponses individuelles et de groupe, les deux messages de fin, le thème et les extensions sont conservés. Le [parcours Chromium](../tests/e2e/creator.spec.ts) vérifie les téléchargements et l’isolation du brouillon. Retour contrôlé localement avec Creator 3.3.0 et les extensions enregistrées. |
 | 31 | Réglages et navigation | C · Fin, redirection et réimport vérifiés. |
 | 32 | Groupes et grille | C · Déplacement clavier, focus et disposition conservés. |
 | 33 | Saisies | C · Masque et bornes calculées rejoués. |
@@ -21,7 +21,7 @@ Les numéros renvoient aux lignes de [l’inventaire](inventaire-parite-creator.
 | 38 | Enregistrements | U · Tri, pagination et filtre préservent les données. Réglages avancés via JSON. |
 | 39 | Validations | C · Erreurs croisées, cellules et sous-champs vérifiés après réimport. |
 | 40 | Déclencheurs et calculs | U/C · Sauts, copies, calculs et références imbriquées contrôlés. |
-| 41 | Quiz | U · Durées conservées et scores de 1/2 et 2/2. Expiration en temps réel à confirmer. |
+| 41 | Quiz | U · Durées conservées et scores de 1/2 et 2/2. Chromium vérifie le score de 1/2 après expiration des 15 secondes de la dernière page du quiz réimporté. |
 | 42 | Fichiers et signatures | C · Limites, retrait et références avec stockage de test. |
 | 43 | Thème | C · En-tête et styles réimportés indépendamment. |
 | 44 | Traductions | C · CSV, filtres, repli et fin localisée contrôlés. |
@@ -36,19 +36,33 @@ Les numéros renvoient aux lignes de [l’inventaire](inventaire-parite-creator.
 | 53 | React 19 et SSR | [Compatibilité](../tests/e2e/compatibilite.spec.ts) · Archive installée hors monorepo, édition et réimport sur Chromium, Firefox et WebKit. |
 | 54–55 | Collaboration et présence | [Chromium](../tests/e2e/coedition.spec.ts) · Déplacements, reprise, conflit, annulation, lecture seule et sauvegarde dans deux instances en mémoire. |
 | 56 | Livraison | C · Devis du MVP et atelier avancé vérifiés dans l’exemple indépendant. Pages et npm à contrôler après livraison. |
-| 57 | API publique | Bloqué · Gestionnaire et relance absents. |
-| 58 | Destination | Bloqué · Sélecteur et résolution par l’hôte absents. |
+| 57 | API publique | [Chromium](../tests/e2e/soumission.spec.ts) · Validation, envoi unique, erreurs HTTP et réseau, relance clavier avec la même clé et la même référence de pièce. Aucun POST en aperçu. |
+| 58 | Destination | [Chromium](../tests/e2e/destinations.spec.ts) · Sélection, sauvegarde, réimport, routes A et B, relance après 503, blocage sans repli, remplacement et retrait vérifiés. |
 
 Angular, Vue et JavaScript natif restent hors du périmètre de cette livraison React.
 
+## Échange avec Creator 3.3.0
+
+Le contrôle local utilise les fichiers téléchargés par le scénario Chromium après modification de la traduction française. Il charge le schéma et le thème dans une instance de `SurveyCreator` avec les extensions enregistrées, compare les deux exports puis réimporte le document dans Builder. Les deux modèles vérifient le nom obligatoire, les parcours individuel et groupe, les réponses, le violet et le message de fin en français et en anglais.
+
+Après la suite Playwright, exécuter depuis la racine du dépôt avec Node 24. L’installation temporaire reste indépendante du paquet livré et de la CI.
+
+```sh
+creator=$(mktemp -d)
+npm install --prefix "$creator" --ignore-scripts --no-audit --no-fund survey-creator-react@3.3.0 survey-creator-core@3.3.0 survey-core@3.3.0 survey-react-ui@3.3.0 react@19.3.1 react-dom@19.3.1
+node scripts/verify-creator.mjs "$creator" test-results/creator-*/formulaire-surveyjs.json test-results/creator-*/theme.json
+```
+
+Les quatre combinaisons doivent afficher `OK`. Ce contrôle utilise les API de Creator. L’inspection visuelle dans son interface reste une étape de la recette manuelle.
+
 ## Condition avant fusion
 
-- [ ] Intégrer 57 puis 58. Vérifier dans le réseau qu’un formulaire invalide et l’aperçu n’envoient rien. Avec une réponse lente, plusieurs clics produisent un seul POST. Après erreur HTTP puis réseau, **Réessayer** au clavier renvoie les mêmes réponses et références sans nouveau téléversement.
-- [ ] Choisir A puis B, sauvegarder, recharger et réimporter. Seul l’identifiant est exporté. Chaque envoi atteint uniquement la destination choisie. Désactiver B bloque tout envoi sans repli. Retirer la sélection rétablit le comportement initial.
-- [ ] Obtenir une [CI](../.github/workflows/ci.yml) verte sur le dernier commit et utiliser son artefact **paquet-npm** pour [le devis et l’atelier](validation-livraison.md). Vérifier également [les deux imports de la grille](inventaire-parite-creator.md#validation-avant-fusion), les champs enrichis et le quiz minuté.
+- [ ] [Soumission publique](validation-livraison.md#soumission-api-du-formulaire-public) · Vérifier dans le réseau qu’un formulaire invalide et l’aperçu n’envoient rien. Avec une réponse lente, plusieurs clics produisent un seul POST. Après erreur HTTP puis réseau, **Réessayer** au clavier renvoie les mêmes réponses et références sans nouveau téléversement.
+- [ ] [Destinations](validation-livraison.md#destination-des-réponses) · Choisir A puis B, sauvegarder, recharger et réimporter. Seul l’identifiant est exporté. Chaque envoi atteint uniquement la destination choisie. Désactiver B bloque tout envoi sans repli. Retirer la sélection rétablit le comportement initial.
+- [ ] Obtenir une [CI](../.github/workflows/ci.yml) verte sur le dernier commit et utiliser son artefact **paquet-npm** pour [le devis et l’atelier](validation-livraison.md). Vérifier également [les deux imports de la grille](inventaire-parite-creator.md#validation-avant-fusion), [les champs enrichis](../README.md#vérifier-les-réglages-fins-des-champs-enrichis) et [le quiz minuté](../README.md#vérifier-un-quiz-minuté).
 - [ ] Dans la démo de branche, ouvrir **Essayer l’exemple Creator**. Modifier le titre français en « Nom du contact ». Exporter séparément le schéma et le thème, puis [les charger dans Creator et revenir](compatibilite-json.md#validation-avant-fusion-de-la-pr-30). Comparer les réponses, le violet, « Full name » et les deux fins. En groupe, seule la réponse supplémentaire `organisation` est attendue.
 - [ ] Dans **Tester la coédition**, déconnecter Benoît, changer son courriel et modifier le nom chez Aïcha. Reconnecter Benoît, monter le courriel, vérifier la même révision et l’annulation locale. Enregistrer et recharger. [Parcours à deux](../README.md#tester-la-coédition-dans-la-démo)
-- [ ] Reporter dans la PR le commit, le lien CI et les résultats manuels avant de sortir du brouillon.
+- [ ] Reporter dans la PR le commit, le lien CI et les résultats manuels avant de fusionner.
 
 Pour reproduire localement avec Node 24, exécuter dans cet ordre les commandes de la CI avec les trois navigateurs Playwright installés.
 

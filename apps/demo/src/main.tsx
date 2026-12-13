@@ -1,4 +1,5 @@
 import { FormesquisseBuilder, parseFormesquisseDocument } from 'formesquisse-builder';
+import { PublicDemo } from './collection-demo';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'formesquisse-builder/editor.css';
@@ -39,7 +40,7 @@ createRoot(document.getElementById('root')!).render(
       </div>
     </header>
     <main className={`demo-container demo-main${respondent ? ' demo-preview' : ''}`}>
-      {schema && <FormesquisseBuilder schema={schema} />}
+      {schema && <PublicDemo schema={schema} />}
       {testing && !schema && <section><h1>Aucun brouillon à tester</h1><p>Créez ou importez un formulaire dans l’éditeur.</p></section>}
       {confirmation && <section><h1>Redirection réussie</h1><p>Le formulaire a ouvert cette page après sa validation.</p></section>}
       {creatorDocument && (
