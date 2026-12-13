@@ -82,3 +82,16 @@ test('préserve un ancien document Formesquisse et sépare ses deux métadonnée
   preview.locale = 'en';
   assert.equal(preview.getQuestionByName('contact').title, 'Contact name');
 });
+
+test('réserve la destination au document Formesquisse et refuse une configuration imbriquée', () => {
+  const definition = JSON.parse(example('formulaire-simple'));
+  const source = { ...definition, formesquisseDestinationId: 'inconnue' };
+  const document = toSurveySchema(parseSurveyDocument(JSON.stringify(source)));
+  assert.deepEqual(document, source);
+  assert.deepEqual(splitSurveyDocument(document).definition, definition);
+  assert.deepEqual(inspectSurveyCompatibility(document), []);
+  for (const invalid of ['', '  ', null, 42, { url: 'https://example.test' }]) {
+    assert.throws(() => parseSurveyDocument(JSON.stringify({ ...definition, formesquisseDestinationId: invalid })),
+      /identifiant texte non vide/);
+  }
+});

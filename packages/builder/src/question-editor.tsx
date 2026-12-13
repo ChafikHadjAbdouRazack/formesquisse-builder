@@ -3,6 +3,7 @@ import type { DragEndEvent } from '@dnd-kit/core';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { EditorLocalization, useEditorLanguage, useEditorLocalization } from './editor-localization.js';
+import type { FormesquisseDestination } from './survey-document.js';
 import { ChoiceSettings } from './choice-settings.js';
 import { ConditionSettings } from './condition-settings.js';
 import { CustomProperties, getPropertyGroups } from './custom-properties.js';
@@ -73,6 +74,7 @@ export type FormesquisseSaveStatus =
   | { state: 'error'; message?: string; onRetry: () => void };
 
 export interface QuestionEditorProps {
+  destinations?: readonly FormesquisseDestination[];
   document?: SurveyObject;
   onChange?: (document: SurveyObject) => void;
   saveStatus?: FormesquisseSaveStatus;
@@ -149,7 +151,7 @@ function createEditorSource(document: SurveyObject | undefined, version = 0) {
   };
 }
 
-export function QuestionEditor({ document, onChange, saveStatus, persistence, configuration }: QuestionEditorProps) {
+export function QuestionEditor({ destinations, document, onChange, saveStatus, persistence, configuration }: QuestionEditorProps) {
   const [source, setSource] = useState(() => createEditorSource(document));
 
   if (document !== source.receivedDocument) {
@@ -167,6 +169,7 @@ export function QuestionEditor({ document, onChange, saveStatus, persistence, co
       <DraftEditor
         key={source.version}
         initialDraft={source.initialDraft}
+        destinations={destinations}
         saveStatus={saveStatus}
         persistence={persistence}
         configuration={configuration}
@@ -180,7 +183,7 @@ export function QuestionEditor({ document, onChange, saveStatus, persistence, co
 }
 
 function DraftEditor({
-  initialDraft, onChange, saveStatus, persistence, configuration = {},
+  initialDraft, onChange, saveStatus, persistence, destinations, configuration = {},
 }: Omit<QuestionEditorProps, 'document'> & { initialDraft: SurveyDraft }) {
   const { locale, t } = useEditorLocalization();
   const headingId = useId();
@@ -1460,7 +1463,7 @@ function DraftEditor({
         </SidePanel>}
       </EditorTabPanel>
       <EditorTabPanel headingId={headingId} name="settings" active={activeTab} visible={showTab('settings')}>
-        <SurveySettings key={fieldsVersion} draft={draft} references={globalReferences} readOnly={readOnly}
+        <SurveySettings destinations={destinations} key={fieldsVersion} draft={draft} references={globalReferences} readOnly={readOnly}
           onChange={(changes, fromInput) => setPages(pages, { properties: applySettings(draft.properties, changes), fromInput })}>
           <CustomProperties definition={draft.properties} groups={getPropertyGroups(propertyGroups, 'survey')}
             readOnly={readOnly} onChange={(name, value) => updateCustomProperty('survey', name, value)} />

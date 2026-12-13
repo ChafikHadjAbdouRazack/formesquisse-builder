@@ -54,3 +54,46 @@ test('ignore un succès tardif après le démontage du formulaire', async () => 
   assert.deepEqual(events, []);
   model.dispose();
 });
+
+test('revérifie la destination avant chaque relance sans modifier la soumission', async () => {
+  const { model, events } = setup();
+  let state;
+  let disabled = false;
+  const attempts = [];
+  const submit = async (answers, context) => {
+    attempts.push({ answers, context });
+    if (attempts.length === 1) throw new Error('HTTP 503');
+  };
+  const dispose = bindSubmission(model, () => submit, next => { state = next; }, 'b', () => [
+    { id: 'a', label: 'API A' }, { id: 'b', label: 'API B', disabled },
+  ]);
+  model.tryComplete();
+  await Promise.resolve();
+  assert.equal(attempts[0].context.destinationId, 'b');
+  disabled = true;
+  await state.retry();
+  assert.equal(state.unavailable, true);
+  assert.equal(attempts.length, 1);
+  assert.deepEqual(events, []);
+  disabled = false;
+  await state.retry();
+  assert.deepEqual(attempts, [attempts[0], attempts[0]]);
+  assert.equal(state, 'success');
+  dispose();
+  model.dispose();
+});
+
+test('refuse une destination inconnue, ambiguë ou invalide et un gestionnaire absent', () => {
+  const a = { id: 'a', label: 'API A' };
+  for (const [id, list, missing] of [['b', [a]], ['a', [a, a]], [null, [a]], ['a', [a], true]]) {
+    const { model, events } = setup();
+    let state;
+    const dispose = bindSubmission(model, () => missing ? undefined : async () => { events.push('post'); },
+      next => { state = next; }, id, () => list);
+    model.tryComplete();
+    assert.equal(state.unavailable, true);
+    assert.deepEqual(events, []);
+    dispose();
+    model.dispose();
+  }
+});
