@@ -31,7 +31,7 @@ import type { QuestionConditionProperty } from './question-conditions.js';
 import { PreservedProperties, QuestionProperties } from './question-fields.js';
 import {
   createChoice, createQuestion, createTextItem, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion, isDisplayElement,
-  isEditableQuestion, isEditableText, isMatrixQuestion, questionTypes,
+  isEditableQuestion, isEditableText, isMatrixQuestion, panelTypes, questionTypes,
 } from './question-types.js';
 import { NativeQuestionSettings } from './native-question-settings.js';
 import type { Choice, ChoiceQuestion, ChoiceValue, MatrixQuestion, Question, QuestionType, SurveyElement, SurveyObject, TextItem } from './question-types.js';
@@ -64,10 +64,6 @@ import { ValidationSettings } from './validation-settings.js';
 
 type AffectedConditions = ReturnType<typeof getAffectedConditions>;
 type SidePanelName = 'palette' | 'properties';
-const panelTypes = {
-  panel: { label: 'Panneau', title: 'Nouveau panneau', description: 'Regrouper des éléments', icon: '▣' },
-  paneldynamic: { label: 'Panneau répétable', title: 'Nouveau panneau répétable', description: 'Répéter un modèle de questions', icon: '⧉' },
-} as const;
 type PanelType = keyof typeof panelTypes;
 
 export type FormesquisseSaveStatus =

@@ -32,3 +32,5 @@ Pour le rendu seul, passez `schema` et importez `formesquisse-builder/survey.css
 [Guide d’intégration et compatibilité](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#intégration-react)
 
 [Licence MIT](LICENSE)
+
+Avec `FormesquissePresetEditor`, modifiez, exportez et importez les réglages d’interface indépendamment du document. Utilisez `createFormesquissePreset()` pour initialiser le profil, `parseFormesquissePreset(texte)` pour lire un fichier et `configurationFromPreset(profil, configurationHôte)` pour appliquer les restrictions locales. [Exemple React et format JSON](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#préréglages-dinterface)
