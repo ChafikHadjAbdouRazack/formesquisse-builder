@@ -552,6 +552,39 @@ Le composant reçoit `value`, `onChange`, `readOnly`, `id`, `labelledBy` et, si 
 
 Enregistrez également la propriété avec `Serializer.addProperty` dans chaque application qui doit l’exploiter sur un modèle SurveyJS. Une clé supplémentaire peut aussi servir uniquement de métadonnée dans le document. Dans l’exemple React indépendant, activez **Utiliser la palette personnalisée**, ajoutez **Coordonnées complètes**, puis sélectionnez un **Canal de suivi**. Le groupe **Intégration** de l’onglet **Réglages** édite la référence du formulaire. [Exemple de configuration et de contrôles](examples/react/src/custom-properties.tsx)
 
+#### Onglets, actions et événements
+
+Passez un objet `FormesquisseExtensions` à `configuration.extensions`. Les onglets de l’hôte suivent les onglets natifs visibles et partagent leur navigation au clavier. Chaque onglet reçoit un composant React. Les actions apparaissent dans la barre supérieure. Utilisez des identifiants uniques et des libellés dans la langue de votre application.
+
+```tsx
+import type { FormesquisseExtensions } from 'formesquisse-builder';
+
+const extensions: FormesquisseExtensions = {
+  tabs: [{ id: 'resume', label: 'Résumé', component: ({ selection }) =>
+    <p>Page {selection.pageIndex + 1}</p> }],
+  actions: [{
+    id: 'inspect', label: 'Inspecter',
+    disabled: ({ selection }) => selection.kind !== 'element',
+    run: ({ selection }) => console.log(selection.properties),
+  }],
+  validate({ operations }) {
+    if (operations.some(({ kind, target }) =>
+      (kind === 'add' || kind === 'move') && target.pageIndex === 0 && target.properties.type === 'boolean'
+    )) return 'Les questions Oui / Non sont réservées aux pages suivantes.';
+  },
+};
+```
+
+Les composants et les actions reçoivent une copie du document, la sélection et `readOnly`. Les actions de consultation restent disponibles en lecture seule. Utilisez `disabled` pour désactiver celles qui écrivent dans votre application.
+
+1. Avant l’écriture dans l’historique, `validate` reçoit les documents `before` et `after`, la source (`editor`, `import`, `json`, `undo` ou `redo`) et les opérations. Renvoyez un message non vide pour refuser tout le changement ou `undefined` pour l’accepter. Vous pouvez adapter la règle à la source. Un refus conserve la sélection, l’historique et la saisie JSON et affiche le motif.
+2. Après validation et rendu, l’éditeur appelle sa prop `onChange(document)`, puis `extensions.onChange(change)`, puis `onSelectionChange(context)` si la sélection a changé. Une simple sélection déclenche uniquement ce dernier événement. Le montage et les refus ne déclenchent aucun de ces événements.
+3. `onPreviewModel(model)` donne accès au modèle SurveyJS de l’aperçu à l’ouverture et à chaque réinitialisation des réponses.
+
+Les opérations décrivent les différences entre les deux états. `target` indique le formulaire, la page ou l’élément, ses propriétés, sa page, les panneaux parents et sa position (indices à partir de zéro). `previous` décrit la cible avant modification. Un ajout ou changement de type produit `add`, chaque clé modifiée ou retirée produit `property`, une suppression produit `remove`. Un changement de position ou de conteneur produit `move`, y compris pour les voisins décalés. Pour les remplacements et l’historique, les noms techniques dans leur portée répétable servent au rapprochement. Un renommage peut donc apparaître comme une suppression et un ajout. Pour une contrainte globale, contrôlez directement `after`. Le document initial ou remplacé par la prop `document` reste sous le contrôle de l’hôte.
+
+Dans [l’exemple React](examples/react/src/extensions.tsx), cochez **Activer les extensions**. Essayez **Oui / Non** sur la première page, puis sur une deuxième page. Utilisez **Marquer la sélection**, tentez de déplacer la question vers la première page et consultez le [Journal](docs/captures/pr-50-extensions.png).
+
 #### Langue et apparence de l’éditeur
 
 Les réglages ci-dessous s’appliquent à chaque instance de l’éditeur. L’interface est en français par défaut. Le questionnaire et son aperçu répondant suivent toujours leur propre propriété `locale`, leurs traductions et leur thème SurveyJS.

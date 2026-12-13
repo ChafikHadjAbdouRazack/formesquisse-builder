@@ -107,6 +107,7 @@ export interface FormesquisseJsonEditorProps {
 }
 
 export interface FormesquisseEditorConfiguration {
+  extensions?: import('./editor-extensions.js').FormesquisseExtensions;
   locale?: string;
   messages?: FormesquisseEditorDictionary;
   direction?: FormesquisseEditorDirection;

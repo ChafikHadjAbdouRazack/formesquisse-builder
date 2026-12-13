@@ -25,6 +25,8 @@ La prop `configuration` permet de choisir les onglets, les types de la palette e
 
 Pour adapter une instance, passez `configuration={{ locale: 'en', messages: { 'Aperçu': 'Test this form' }, direction: 'rtl', appearance: { accentColor: '#632bb0' } }}`. Le dictionnaire utilise les textes sources français comme clés. Le questionnaire conserve sa langue, ses traductions et son thème. [Langue et apparence de l’éditeur](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#langue-et-apparence-de-léditeur)
 
+Avec `configuration.extensions` et le type `FormesquisseExtensions`, ajoutez des onglets et des actions, validez les modifications avant leur inscription dans l’historique et observez la sélection et le modèle d’aperçu. [Onglets, actions et événements](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#onglets-actions-et-événements)
+
 Pour le rendu seul, passez `schema` et importez `formesquisse-builder/survey.css`. Le composant applique à ce formulaire le thème du schéma ou celui passé dans `theme`. `parseFormesquisseTheme` valide un fichier de thème autonome avant son utilisation.
 
 [Guide d’intégration et compatibilité](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#intégration-react)
