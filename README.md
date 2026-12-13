@@ -402,11 +402,11 @@ npm run check
 npm run build
 npm test
 npm run test:package
-npx playwright install chromium
+npx playwright install --only-shell chromium firefox webkit
 npm run test:e2e
 ```
 
-La compilation génère le JavaScript et les déclarations TypeScript dans `packages/builder/dist/`, puis produit la démo dans `apps/demo/dist/`. Vitest vérifie l’historique, les expressions avec le moteur SurveyJS et la conservation du JSON. `npm run test:package` crée l’archive dans `dist/npm/`, l’installe dans une copie de l’exemple React située hors du dépôt et compile cette application. Playwright utilise Chromium pour tester l’aller-retour JSON, le clavier, l’aperçu mobile et l’intégration du paquet.
+La compilation génère le JavaScript et les déclarations TypeScript dans `packages/builder/dist/`, puis produit la démo dans `apps/demo/dist/`. Vitest vérifie l’historique, les expressions avec le moteur SurveyJS et la conservation du JSON. `npm run test:package` crée l’archive dans `dist/npm/`, l’installe dans deux applications isolées hors du dépôt et compile les exemples React et SSR. Playwright utilise Chromium pour tester l’aller-retour JSON, le clavier, l’aperçu mobile et l’intégration du paquet.
 
 Le job **Installation, types et compilation** exécute ces contrôles à chaque PR vers `main`. Une exécution réussie fournit les artefacts `paquet-npm`, `sites-compiles` et `site-github-pages`. `sites-compiles` contient la démo et l’exemple React compilés, avec leurs fichiers `licenses.md`. Pour tester la démo locale seule, lancez `npm run preview` et ouvrez l’adresse affichée.
 
@@ -433,6 +433,30 @@ npm run dev
 ```
 
 Ouvrez l’adresse affichée par Vite. Ajoutez une question, vérifiez **Brouillon enregistré**, puis rechargez la page pour retrouver la question. Vous pouvez aussi télécharger l’archive `paquet-npm` depuis GitHub Actions et installer son `.tgz` dans une application React existante. Après publication sur le registre, utilisez `npm install formesquisse-builder@0.1.0`.
+
+### Compatibilité React et navigateurs
+
+Le paquet ESM déclare `react` et `react-dom` en `^19.0.0`. Installez les deux à la même version. Les deux configurations ci-dessous utilisent le même fichier `.tgz` avec Node.js 24. Chaque ligne correspond à une application testée.
+
+| React et React DOM | Compilation | Rendu | Parcours Playwright |
+| --- | --- | --- | --- |
+| 19.3.1 | [TypeScript et Vite 8](examples/react) | Montage dans le navigateur | Chromium, Firefox, WebKit |
+| 19.0.0 | [esbuild 0.27.0](examples/ssr) | HTML produit dans Node, hydratation puis montage côté client | Chromium, Firefox, WebKit |
+
+La suite complète tourne sous Chromium. Les six parcours ciblés vérifient l’ajout et le renommage d’une question, la saisie dans l’aperçu, l’export et le remplacement du brouillon par réimport. Les moteurs sont ceux de la version de Playwright verrouillée par le dépôt. Ces essais ne couvrent ni les appareils mobiles réels ni toutes les versions intermédiaires de React.
+
+**Rendu côté serveur.** Dans [l’application SSR](examples/ssr/app.mjs), le serveur et le premier rendu client affichent le même texte d’attente. [Le serveur](examples/ssr/build.mjs) utilise `renderToString` à la compilation. [Le client](examples/ssr/client.mjs) importe les feuilles de style et appelle `hydrateRoot`. Seul l’effet exécuté après le montage lance `import('formesquisse-builder')`. Conservez cette séparation dans votre application et accédez au stockage du navigateur uniquement côté client. Le rendu serveur de l’éditeur lui-même reste hors du périmètre testé.
+
+Pour rejouer la matrice après `npm ci` et l’installation des navigateurs indiquée plus haut, lancez ces commandes depuis la racine.
+
+```sh
+npm run build
+npm run test:package
+npm run test:e2e -- compatibilite.spec.ts
+npm run preview -- --outDir ../../dist/verification --host 127.0.0.1 --port 4175
+```
+
+Ouvrez [l’exemple Vite](http://127.0.0.1:4175/exemple-react/) et [l’exemple SSR](http://127.0.0.1:4175/exemple-ssr/). Sur ce dernier, désactivez JavaScript et rechargez la page pour retrouver « Chargement de l’éditeur… ». Réactivez JavaScript et rechargez. Vérifiez que la palette apparaît sans erreur d’hydratation dans la console.
 
 ### API
 
@@ -776,7 +800,7 @@ Les aperçus de l’éditeur utilisent la mémoire du navigateur pour les deux m
 
 ### Compatibilité
 
-- Le paquet ESM déclare `react` et `react-dom` en `peerDependencies` avec la plage `^19.0.0`. Le projet d’exemple est compilé avec Node.js 24, TypeScript et Vite. Les tests en navigateur utilisent Chromium. Dans une application avec rendu serveur, montez le composant côté client.
+- Le paquet ESM déclare `react` et `react-dom` en `peerDependencies` avec la plage `^19.0.0`. Le projet d’exemple est compilé avec Node.js 24, TypeScript et Vite. Le [parcours de compatibilité](#compatibilité-react-et-navigateurs) couvre également Firefox, WebKit et le montage côté client après rendu serveur.
 - L’éditeur prend en charge le texte court, le texte long, le nombre, la date, le choix unique, le choix multiple, la liste déroulante, la notation, le classement, la sélection d’images, le groupe de zones de texte, les matrices, les fichiers et la signature. Les autres types et certains réglages importés sont conservés en lecture seule. L’onglet **Règles** crée des conditions d’affichage, d’obligation et de modification à partir de comparaisons simples ou de groupes ET/OU. Le document d’échange reste le JSON SurveyJS.
 - La grille de compatibilité détaille les réglages éditables, la conservation du JSON et le rendu en aperçu. Elle fournit les fichiers d’exemple et les parcours de validation. [Compatibilité JSON](docs/compatibilite-json.md)
 - La démo conserve le brouillon dans le navigateur. Dans votre application, reliez `onChange` à votre propre stockage. Les modifications en attente peuvent rester dans l’état React pendant que l’application affiche `saving` ou propose `onRetry`.
@@ -809,7 +833,7 @@ git push origin refs/tags/v0.1.0
 gh workflow run publication-npm.yml --ref v0.1.0 -f publier=false
 ```
 
-Le workflow **Publication npm** vérifie le tag, compile le projet, crée l’archive, l’installe dans l’exemple React propre et exécute les tests Chromium. Le résumé contient le tag, le commit, le nom, la version et le SHA-256 de l’archive. Avec `publier=false`, récupérez le `.tgz` dans l’artefact de l’exécution réussie, nommé **paquet-npm-1** au premier essai. [Déclenchement manuel d’un workflow](https://cli.github.com/manual/gh_workflow_run)
+Le workflow **Publication npm** vérifie le tag, compile le projet, crée l’archive, l’installe dans l’exemple React propre et exécute les tests Chromium et les parcours de compatibilité Firefox et WebKit. Le résumé contient le tag, le commit, le nom, la version et le SHA-256 de l’archive. Avec `publier=false`, récupérez le `.tgz` dans l’artefact de l’exécution réussie, nommé **paquet-npm-1** au premier essai. [Déclenchement manuel d’un workflow](https://cli.github.com/manual/gh_workflow_run)
 
 ### Première publication
 
