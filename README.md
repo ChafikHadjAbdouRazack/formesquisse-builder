@@ -13,6 +13,8 @@ npm run dev
 
 Ouvrez l’adresse affichée par Vite. L’éditeur reprend le brouillon de ce navigateur ou s’ouvre sur **Page 1** lors de la première visite. Arrêtez le serveur avec Ctrl+C.
 
+Pour ouvrir un formulaire bilingue avec son thème violet sans remplacer votre brouillon, choisissez **Essayer l’exemple Creator** (`?mode=creator`). Exportez vos changements avant de recharger cette page. [Recette de parité et conditions de livraison](docs/recette-parite.md)
+
 ## Tester l’éditeur
 
 1. Dans **Types de questions**, cliquez sur **Texte**. La question apparaît au centre et son panneau **Propriétés** s’ouvre.
@@ -432,7 +434,7 @@ npm run build
 npm run dev
 ```
 
-Ouvrez l’adresse affichée par Vite. Ajoutez une question, vérifiez **Brouillon enregistré**, puis rechargez la page pour retrouver la question. Vous pouvez aussi télécharger l’archive `paquet-npm` depuis GitHub Actions et installer son `.tgz` dans une application React existante. Après publication sur le registre, utilisez `npm install formesquisse-builder@0.1.0`.
+Ouvrez l’adresse affichée par Vite. Ajoutez une question, vérifiez **Brouillon enregistré**, puis rechargez la page pour retrouver la question. Vous pouvez aussi télécharger l’archive `paquet-npm` depuis GitHub Actions et installer son `.tgz` dans une application React existante. Pour tester les changements de la branche, utilisez son archive de CI. La version 0.1.0 du registre correspond à la première livraison.
 
 ### Compatibilité React et navigateurs
 
@@ -876,25 +878,18 @@ Après fusion, choisissez **Settings → Pages → Build and deployment → Sour
 
 Le manifeste npm identifie le paquet React `formesquisse-builder@0.1.0` sous licence MIT. Pour valider une PR, installez l’archive **paquet-npm** de sa CI dans une application React propre et rejouez les parcours de référence. [Validation de l’archive](docs/validation-livraison.md)
 
-Après fusion et accord de publication, créez le tag correspondant à la version du manifeste sur le commit de `main` validé par la CI. Pour `0.1.0`, si ce commit est la tête de `main`, utilisez les commandes suivantes.
+Après fusion et accord de publication, créez le tag correspondant à la version du manifeste sur le commit de `main` validé par la CI. La version 0.1.0 est déjà publiée. Avant une nouvelle livraison, préparez une version inédite dans le manifeste et le verrou npm. Depuis le commit validé, vérifiez que la version est disponible et que le commit correspond à la tête distante avant de créer le tag.
 
 ```sh
-git fetch origin main
-git tag -a v0.1.0 origin/main -m "formesquisse-builder 0.1.0"
-git push origin refs/tags/v0.1.0
-gh workflow run publication-npm.yml --ref v0.1.0 -f publier=false
+git fetch origin main &&
+version=$(node -p "require('./packages/builder/package.json').version") &&
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" &&
+git tag -a "v$version" HEAD -m "formesquisse-builder $version" &&
+git push origin "refs/tags/v$version" &&
+gh workflow run publication-npm.yml --ref "v$version" -f publier=false
 ```
 
 Le workflow **Publication npm** vérifie le tag, compile le projet, crée l’archive, l’installe dans l’exemple React propre et exécute les tests Chromium et les parcours de compatibilité Firefox et WebKit. Le résumé contient le tag, le commit, le nom, la version et le SHA-256 de l’archive. Avec `publier=false`, récupérez le `.tgz` dans l’artefact de l’exécution réussie, nommé **paquet-npm-1** au premier essai. [Déclenchement manuel d’un workflow](https://cli.github.com/manual/gh_workflow_run)
-
-### Première publication
-
-Pour un nouveau paquet, les réglages de publication de confiance deviennent disponibles après sa première publication. Une fois la release approuvée, comparez le SHA-256 du `.tgz` au résumé du workflow du tag. Publiez ensuite cette archive avec un compte npm autorisé et validez la demande d’authentification à deux facteurs.
-
-```sh
-npm login --registry=https://registry.npmjs.org/
-npm publish ./formesquisse-builder-0.1.0.tgz --registry=https://registry.npmjs.org/ --access public
-```
 
 ### Versions suivantes
 
@@ -904,11 +899,15 @@ Pour chaque version stable validée, lancez le même workflow sur son tag avec `
 
 ### Vérification dans le registre
 
-Ouvrez [la page npm de la version publiée](https://www.npmjs.com/package/formesquisse-builder/v/0.1.0) et vérifiez la version exacte. Dans une nouvelle copie de `examples/react`, installez cette version depuis le registre et compilez l’application.
+Relevez la version du tag approuvé sur [npm](https://www.npmjs.com/package/formesquisse-builder). Depuis la racine du dépôt sur ce tag, installez cette version exacte dans une copie propre de l’exemple React.
 
 ```sh
-npm view formesquisse-builder@0.1.0 version --registry=https://registry.npmjs.org/
-npm install --save-exact formesquisse-builder@0.1.0 --registry=https://registry.npmjs.org/
+version=$(node -p "require('./packages/builder/package.json').version")
+application=$(mktemp -d)
+cp -R examples/react/src examples/react/{index.html,package.json,tsconfig.json,vite.config.ts} "$application/"
+cd "$application"
+npm view "formesquisse-builder@$version" version --registry=https://registry.npmjs.org/
+npm install --save-exact "formesquisse-builder@$version" --registry=https://registry.npmjs.org/
 npm run build
 npm exec -- vite preview
 ```

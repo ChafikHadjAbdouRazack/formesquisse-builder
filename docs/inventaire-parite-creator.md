@@ -1,5 +1,7 @@
 # Inventaire de parité avec SurveyJS Creator
 
+[Résultats par écart et contrôles encore ouverts pour la PR 56](recette-parite.md)
+
 ## Versions de référence
 
 Relevé du 7 décembre 2026 sur `main` après la fusion de la PR 28 (`a010b17`). Le guide et la démo répondaient en HTTP 200. Le registre npm référençait la version 0.1.0 du paquet. [Fusion de la PR 28](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/commit/a010b1720052f82f1e7bcd9a30fbffec29d970a9) · [Guide](https://chafikhadjabdourazack.github.io/formesquisse-builder/) · [Démo](https://chafikhadjabdourazack.github.io/formesquisse-builder/demo/) · [Paquet publié](https://registry.npmjs.org/formesquisse-builder/0.1.0)
@@ -122,4 +124,4 @@ La CI doit réussir sur le dernier commit de la PR. Rejouez les deux imports ci-
    JS
    ```
 
-Les contrôles ciblés se relancent avec `npm test -- -t 'parité Creator'` après `npm run build`. Ils couvrent la conservation des définitions éditées, les types absents de la palette et le calcul du score. [Tests de l’inventaire](../packages/builder/test/survey-document.test.mjs)
+Les contrôles ciblés se relancent avec `npm test -- -t 'parité Creator'` après `npm run build`. Ils couvrent la conservation des définitions éditées, les sept types ajoutés à la palette et le calcul du score. [Tests de l’inventaire](../packages/builder/test/survey-document.test.mjs)

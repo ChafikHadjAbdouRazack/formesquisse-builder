@@ -12,7 +12,7 @@ function example(name) {
   return readFileSync(new URL(`../../../docs/exemples/${name}.json`, import.meta.url), 'utf8');
 }
 
-test('conserve le formulaire et le thème issus de Creator après la modification d’un libellé traduit', () => {
+function editCreatorExample() {
   const source = JSON.parse(example('portabilite-creator'));
   const theme = parseFormesquisseTheme(example('portabilite-creator-theme'));
   const draft = parseSurveyDocument(JSON.stringify({ ...source, formesquisseTheme: theme }));
@@ -21,7 +21,11 @@ test('conserve le formulaire et le thème issus de Creator après la modificatio
   assert.ok(title);
   const edited = updateSurveyTranslations(draft, [{ field: title, locale: 'fr', text: 'Nom du contact' }]);
   const document = toSurveySchema(edited);
+  return { source, theme, document };
+}
 
+test('conserve le formulaire et le thème issus de Creator après la modification d’un libellé traduit', () => {
+  const { source, theme, document } = editCreatorExample();
   const expected = structuredClone(source);
   expected.pages[0].elements[1].title.fr = 'Nom du contact';
   assert.deepEqual(splitSurveyDocument(document), { definition: expected, theme });
@@ -39,6 +43,29 @@ test('conserve le formulaire et le thème issus de Creator après la modificatio
   assert.deepEqual(preview.visiblePages.map(({ name }) => name), ['inscription', 'organisation']);
   assert.equal(preview.getQuestionByName('dossier'), null);
   assert.equal(preview.themeVariables['--sjs2-color-project-brand-600'], '#7c3aed');
+});
+
+test('parité Creator : mêmes réponses et même fin après édition et échange du schéma et du thème', () => {
+  const { source: original, theme, document } = editCreatorExample();
+  const { definition, theme: exportedTheme } = splitSurveyDocument(document);
+  const restored = toSurveySchema(parseSurveyDocument(JSON.stringify({ ...definition, formesquisseTheme: exportedTheme })));
+
+  for (const locale of ['fr', 'en']) {
+    for (const profil of ['individuel', 'groupe']) {
+      const answers = { profil, nom: 'Amina', ...(profil === 'groupe' ? { organisation: 'Atelier' } : {}) };
+      for (const schema of [{ ...original, formesquisseTheme: theme }, restored]) {
+        const model = createPreviewSurveyModel(schema);
+        model.locale = locale;
+        model.data = answers;
+        if (profil === 'groupe') assert.equal(model.nextPage(), true);
+        assert.equal(model.tryComplete(), true);
+        assert.deepEqual(model.data, answers);
+        assert.equal(model.completedHtml, locale === 'fr' ? '<h3>Inscription terminée</h3>' : '<h3>Registration complete</h3>');
+        assert.equal(model.themeVariables['--sjs2-color-project-brand-600'], '#7c3aed');
+        model.dispose();
+      }
+    }
+  }
 });
 
 test('signale les extensions conservées en tenant compte des enregistrements de l’hôte', () => {
