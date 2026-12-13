@@ -1,5 +1,13 @@
 # Notes de version
 
+## En préparation · Édition avancée et collaboration
+
+- Le concepteur propose sept types supplémentaires, les réglages de page et de grille, des choix distants, des masques, des validations croisées, des calculs et des quiz minutés.
+- Le schéma Creator et son thème s’échangent séparément. La démo inclut un exemple bilingue isolé du brouillon. Les extensions inconnues restent dans le JSON et nécessitent leur enregistrement pour le rendu.
+- Les intégrateurs peuvent adapter la palette, les propriétés, les onglets, le style, la langue et la sauvegarde. La démo de coédition simule deux sessions sur un transport en mémoire.
+- Le composant public accepte `onSubmit` et propose une relance au clavier avec les mêmes réponses, références de pièces et clé d’idempotence. L’aperçu reste local.
+- Avec `destinations`, l’auteur choisit un point de collecte dans **Réglages → Destination des réponses**. Le document conserve uniquement son identifiant. Une destination indisponible bloque l’envoi sans repli. [Résultats et conditions de fusion](recette-parite.md)
+
 ## 0.1.0 · Éditeur React
 
 Formesquisse Builder permet de créer, tester et échanger des formulaires SurveyJS. L’archive de validation contient le composant React, ses types TypeScript, les styles de l’éditeur et du rendu et la licence MIT.
