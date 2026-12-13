@@ -57,3 +57,5 @@ function SurveyPreview({ schema, theme, attachmentHandlers }: {
 export { createFormesquissePreset, parseFormesquissePreset, configurationFromPreset } from './editor-preset.js';
 export type { FormesquissePreset } from './editor-preset.js';
 export { FormesquissePresetEditor } from './preset-editor.js';
+export { createFormesquisseCollaboration } from './collaboration.js';
+export type { FormesquisseSnapshot, FormesquisseOperation, FormesquisseTransport } from './collaboration.js';
