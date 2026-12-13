@@ -7,6 +7,7 @@ import 'formesquisse-builder/survey.css';
 import { CodeMirrorJsonEditor } from './code-mirror-json-editor';
 import { customPalette, customTemplates } from './custom-palette';
 import { customPropertyGroups } from './custom-properties';
+import { Journal, createExtensions } from './extensions';
 
 const storageKey = 'exemple-react.formulaire';
 
@@ -109,6 +110,9 @@ function PublicAttachmentTest({ schema }: { schema: FormesquisseDocument }) {
 function App() {
   const [draft, setDraft] = useState(readDraft);
   const [saveStatus, setSaveStatus] = useState<FormesquisseSaveStatus | undefined>(draft && { state: 'saved' });
+  const [enabled, setEnabled] = useState(false);
+  const [events, setEvents] = useState<string[]>([]);
+  const [extensions] = useState(() => createExtensions((message) => setEvents((list) => [...list.slice(-19), message])));
   const [limited, setLimited] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   const [useCodeMirror, setUseCodeMirror] = useState(false);
@@ -137,6 +141,7 @@ function App() {
         padding: '0.75rem 1rem', border: '1px solid #d7e3e4', borderRadius: '0.625rem',
       }}>
         <legend>Configuration de l’application hôte</legend>
+        <label><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Activer les extensions</label>
         <label><input type="checkbox" checked={limited} onChange={(event) => setLimited(event.target.checked)} /> Limiter l’éditeur</label>
         <label><input type="checkbox" checked={readOnly} onChange={(event) => setReadOnly(event.target.checked)} /> Lecture seule</label>
         <label><input type="checkbox" checked={useCodeMirror} onChange={(event) => setUseCodeMirror(event.target.checked)} /> Utiliser CodeMirror pour le JSON</label>
@@ -146,18 +151,21 @@ function App() {
           {publicTest ? 'Revenir au concepteur' : 'Tester le stockage des pièces en mode public'}
         </button>}
       </fieldset>
-      {publicTest && draft ? <PublicAttachmentTest schema={draft} /> : (
-        <FormesquisseBuilder document={draft} onChange={handleChange} saveStatus={saveStatus}
-          configuration={{
-            ...(limited ? limitedConfiguration : undefined), readOnly,
-            jsonEditor: useCodeMirror ? CodeMirrorJsonEditor : undefined,
-            palette: useCustomPalette ? { ...customPalette, compact: compactPalette } : undefined,
-            propertyGroups: useCustomPalette ? customPropertyGroups : undefined,
-            fieldTemplates: useCustomPalette
-              ? [...(limited ? limitedConfiguration.fieldTemplates ?? [] : []), ...customTemplates]
-              : limited ? limitedConfiguration.fieldTemplates : undefined,
-          }} />
-      )}
+      <Journal.Provider value={events}>
+        {publicTest && draft ? <PublicAttachmentTest schema={draft} /> : (
+          <FormesquisseBuilder document={draft} onChange={handleChange} saveStatus={saveStatus}
+            configuration={{
+              extensions: enabled ? extensions : undefined,
+              ...(limited ? limitedConfiguration : undefined), readOnly,
+              jsonEditor: useCodeMirror ? CodeMirrorJsonEditor : undefined,
+              palette: useCustomPalette ? { ...customPalette, compact: compactPalette } : undefined,
+              propertyGroups: useCustomPalette ? customPropertyGroups : undefined,
+              fieldTemplates: useCustomPalette
+                ? [...(limited ? limitedConfiguration.fieldTemplates ?? [] : []), ...customTemplates]
+                : limited ? limitedConfiguration.fieldTemplates : undefined,
+            }} />
+        )}
+      </Journal.Provider>
     </main>
   );
 }

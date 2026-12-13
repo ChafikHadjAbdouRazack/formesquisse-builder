@@ -9,10 +9,12 @@ import { CustomProperties, getPropertyGroups } from './custom-properties.js';
 import type { ConditionSource } from './condition-settings.js';
 import { createDraftHistory, recordDraftChange, restoreDraft } from './draft-history.js';
 import type { EditorSelection, HistoryDirection } from './draft-history.js';
+import { describeChange } from './editor-extensions.js';
+import type { FormesquisseChange, FormesquisseChangeSource, FormesquisseExtensionContext } from './editor-extensions.js';
 import { editorTabs, getFieldTemplates, getPaletteType } from './editor-configuration.js';
 import { QuestionPalette } from './question-palette.js';
 import type {
-  FormesquisseEditorConfiguration, FormesquisseEditorProperty, FormesquisseEditorTab, FormesquisseFieldTemplate,
+  FormesquisseEditorConfiguration, FormesquisseEditorProperty, FormesquisseFieldTemplate,
   FormesquissePropertyValue,
 } from './editor-configuration.js';
 import { ElementList } from './element-list.js';
@@ -197,8 +199,10 @@ function DraftEditor({
     '--fq-workspace-background': appearance.panelBackground && 'color-mix(in srgb, var(--fq-panel-background), #fff 40%)',
     '--fq-panel-radius': appearance.panelRadius,
   } as CSSProperties;
-  const visibleTabs = editorTabs.filter(({ name }) => !tabs || tabs.includes(name));
-  const showTab = (tab: FormesquisseEditorTab) => visibleTabs.some(({ name }) => name === tab);
+  const { extensions } = configuration;
+  const customTabs = extensions?.tabs?.map((tab) => ({ ...tab, name: 'host-' + encodeURIComponent(tab.id) })) ?? [];
+  const visibleTabs = [...editorTabs.filter(({ name }) => !tabs || tabs.includes(name)), ...customTabs];
+  const showTab = (tab: string) => visibleTabs.some(({ name }) => name === tab);
   const showProperty = (property: FormesquisseEditorProperty) => !designerProperties || designerProperties.includes(property);
   const propertyGroups = showProperty('customProperties') ? configuration.propertyGroups : undefined;
   const showType = (type: string) => !paletteTypes || paletteTypes.includes(type);
@@ -209,7 +213,7 @@ function DraftEditor({
   const advancedConditions = (['requiredIf', 'enableIf'] as const).filter(showProperty);
   const editSession = useMemo(() => ({ readOnly }), [readOnly]);
   const currentEditSession = useRef<typeof editSession | undefined>(editSession);
-  const [history, setHistory] = useState(() => createDraftHistory(initialDraft));
+  const [history, renderHistory] = useState(() => createDraftHistory(initialDraft));
   const { draft, document: currentDocument, selection } = history.current;
   const { pages } = draft;
   const { containers, elements } = useMemo(() => getSurveyLayout(pages), [pages]);
@@ -217,7 +221,7 @@ function DraftEditor({
   const reportedDocument = useRef(currentDocument);
   const [fieldsVersion, setFieldsVersion] = useState(0);
   const [announcement, setAnnouncement] = useState('');
-  const [requestedTab, setActiveTab] = useState<FormesquisseEditorTab | undefined>(visibleTabs[0]?.name);
+  const [requestedTab, setActiveTab] = useState<string | undefined>(visibleTabs[0]?.name);
   const activeTab = requestedTab && showTab(requestedTab) ? requestedTab : visibleTabs[0]?.name;
   if (requestedTab !== activeTab) setActiveTab(activeTab);
   const [ruleView, setRuleView] = useState<'conditions' | 'triggers' | 'calculations'>('conditions');
@@ -274,11 +278,66 @@ function DraftEditor({
   const globalReferences = getReferences();
   const selectedReferences = selectedTemplate ? getReferences(selectedTemplate) : globalReferences;
 
+  const context = useMemo<FormesquisseExtensionContext | undefined>(() => {
+    if (!extensions) return;
+    const pageIndex = pages.indexOf(page);
+    return structuredClone({
+      document: currentDocument, readOnly,
+      selection: {
+        kind: selected ? 'element' : 'page', pageIndex,
+        pageName: typeof page.properties.name === 'string' ? page.properties.name : undefined,
+        panels: selected?.parent.panels.map(({ definition }) => definition.name) ?? [],
+        index: selected?.index ?? pageIndex, properties: selectedDefinition ?? page.properties,
+      },
+    });
+  }, [extensions, currentDocument, readOnly, pages, page, selected, selectedDefinition]);
+
+  const latest = useRef(history);
+  const activeExtensions = useRef(extensions);
+  useLayoutEffect(() => { activeExtensions.current = extensions; }, [extensions]);
+  const pendingEvents = useRef<FormesquisseChange[]>([]);
+  const selectionKey = JSON.stringify([selection.pageId, selection.elementId, page.properties.name, selectedDefinition?.name]);
+  const reportedSelection = useRef(selectionKey);
+  const [refusal, setRefusal] = useState<string>();
+
+  // Run host code in the event handler, outside React's replayable state updaters.
+  function setHistory(update: (previous: typeof history) => typeof history, source: FormesquisseChangeSource = 'editor') {
+    const previous = latest.current;
+    const next = update(previous);
+    if (next.current.document !== previous.current.document) {
+      const host = activeExtensions.current;
+      if (host?.validate || host?.onChange) {
+        const change = structuredClone({
+          source, before: previous.current.document, after: next.current.document,
+          operations: describeChange(previous.current.draft, next.current.draft, source),
+        });
+        const reason = host.validate?.(change);
+        if (reason) {
+          setJsonFeedback(undefined);
+          setRefusal(reason);
+          return false;
+        }
+        if (host.onChange) pendingEvents.current.push(change);
+      }
+      setRefusal(undefined);
+    }
+    latest.current = next;
+    renderHistory(next);
+    return true;
+  }
+
   useEffect(() => {
-    if (currentDocument === reportedDocument.current) return;
-    reportedDocument.current = currentDocument;
-    onChange?.(currentDocument);
-  }, [currentDocument, onChange]);
+    if (currentDocument !== reportedDocument.current) {
+      reportedDocument.current = currentDocument;
+      onChange?.(currentDocument);
+    }
+    for (const change of pendingEvents.current.splice(0)) extensions?.onChange?.(change);
+    const previous = reportedSelection.current;
+    reportedSelection.current = selectionKey;
+    if (context && previous !== selectionKey) {
+      extensions?.onSelectionChange?.(context);
+    }
+  }, [currentDocument, onChange, extensions, context, selectionKey]);
 
   useLayoutEffect(() => {
     if (pendingFocus.current === 'page') pageTitleInput.current?.focus();
@@ -338,7 +397,7 @@ function DraftEditor({
     setPreview(undefined);
   }
 
-  function focusTab(tab: FormesquisseEditorTab) {
+  function focusTab(tab: string) {
     if (!showTab(tab)) return;
     setActiveTab(tab);
     editorTabList.current?.querySelector<HTMLButtonElement>('[aria-controls="' + headingId + '-' + tab + '"]')?.focus();
@@ -370,17 +429,16 @@ function DraftEditor({
     focusTab(visibleTabs[nextIndex].name);
   }
 
-  function replaceDraft(next: SurveyDraft, nextSelection: EditorSelection) {
-    if (!canEdit()) return;
+  function replaceDraft(next: SurveyDraft, nextSelection: EditorSelection, source: 'json' | 'import') {
+    if (!canEdit() || !setHistory((previous) => recordDraftChange(previous, next, nextSelection), source)) return false;
     nextPageNumber.current = Math.max(nextPageNumber.current, next.pages.length + 1);
     nextElementNumber.current = Math.max(nextElementNumber.current, describeSurveyDocument(next).elements + 1);
-    setHistory((previous) => recordDraftChange(previous, next, nextSelection));
     setFieldsVersion((previous) => previous + 1);
     setRuleSelection(undefined);
+    return true;
   }
 
   function applyJson(next: SurveyDraft) {
-    if (!canEdit()) return;
     const selectedName = selectedDefinition?.name;
     const selectedScope = selected?.parent.templates.map(({ definition }) => definition.name) ?? [];
     const pageName = page.properties.name;
@@ -391,8 +449,9 @@ function DraftEditor({
     const matchingPage = typeof pageName === 'string' && next.pages.find(({ properties }) => properties.name === pageName);
     const nextPage = (matchingElement && matchingElement.parent.page) || matchingPage || next.pages[pages.indexOf(page)] || next.pages[0];
 
-    replaceDraft(next, { pageId: nextPage.id, elementId: matchingElement ? matchingElement.entry.id : undefined });
+    if (!replaceDraft(next, { pageId: nextPage.id, elementId: matchingElement ? matchingElement.entry.id : undefined }, 'json')) return false;
     setJsonFeedback({ message: t('JSON appliqué au brouillon.') });
+    return true;
   }
 
   async function importJson(event: ChangeEvent<HTMLInputElement>) {
@@ -417,7 +476,7 @@ function DraftEditor({
         label: 'Remplacer le brouillon',
         destructive: true,
         confirm: () => {
-          replaceDraft(imported, { pageId: imported.pages[0].id });
+          if (!replaceDraft(imported, { pageId: imported.pages[0].id }, 'import')) return;
           setOpenPanel(undefined);
           setJsonFeedback({ message: t('Formulaire importé depuis « {0} ».', file.name) });
         },
@@ -444,7 +503,7 @@ function DraftEditor({
   function setPages(next: Page[], { selection, fromInput, properties }: DraftChange = {}) {
     if (!canEdit()) return;
     const group = fromInput ? inputGroup.current : undefined;
-    setHistory((previous) => recordDraftChange(previous, {
+    return setHistory((previous) => recordDraftChange(previous, {
       ...previous.current.draft, properties: properties ?? previous.current.draft.properties, pages: next,
     }, selection, group));
   }
@@ -473,7 +532,7 @@ function DraftEditor({
 
   function changeRuleList(property: 'triggers' | 'calculatedValues', index: number | undefined, definition?: SurveyObject) {
     if (!canEdit()) return;
-    setHistory((previous) => {
+    if (!setHistory((previous) => {
       const { draft: current } = previous.current;
       const list = current.properties[property];
       if (list !== undefined && !Array.isArray(list)) return previous;
@@ -487,7 +546,7 @@ function DraftEditor({
         next.splice(index, 1);
       }
       return recordDraftChange(previous, { ...current, properties: { ...current.properties, [property]: next } });
-    });
+    })) return;
     if (property === 'triggers') setAnnouncement(definition ? t('Déclencheur appliqué.') : t('Déclencheur retiré.'));
     else setAnnouncement(definition ? t('Calcul appliqué.') : t('Calcul retiré.'));
   }
@@ -498,7 +557,7 @@ function DraftEditor({
 
   function changeHistory(direction: HistoryDirection) {
     if (!canEdit() || history[direction].length === 0) return;
-    setHistory((previous) => restoreDraft(previous, direction));
+    if (!setHistory((previous) => restoreDraft(previous, direction), direction)) return;
     setFieldsVersion((previous) => previous + 1);
     setJsonFeedback(undefined);
     setAnnouncement(t(direction === 'undo' ? 'Modification annulée.' : 'Modification rétablie.'));
@@ -510,8 +569,7 @@ function DraftEditor({
     while (names.has(`page${number}`)) number += 1;
     nextPageNumber.current = number + 1;
     const next: Page = { id: number, properties: { name: `page${number}`, title: `Page ${number}` }, elements: [], elementsKey: 'elements' };
-    focusPageTitle();
-    setPages([...pages, next], { selection: { pageId: next.id } });
+    if (setPages([...pages, next], { selection: { pageId: next.id } })) focusPageTitle();
   }
 
   function updatePage(next: Page, options?: DraftChange) {
@@ -904,8 +962,8 @@ function DraftEditor({
     const moved = moveSurveyElement(pages, source, destination, position);
     if (!moved) return false;
 
+    if (!setPages(moved.pages, { selection: { pageId: destination.page.id, elementId: source.entry.id } })) return false;
     if (source.parent !== destination) pendingFocus.current = 'element';
-    setPages(moved.pages, { selection: { pageId: destination.page.id, elementId: source.entry.id } });
     setAnnouncement(t(isPanel(source.entry)
       ? 'Panneau « {0} » déplacé vers « {1} », position {2} sur {3}.'
       : 'Question « {0} » déplacée vers « {1} », position {2} sur {3}.',
@@ -1088,6 +1146,10 @@ function DraftEditor({
               {t('Rétablir')}
             </button>
           </div>
+          {context && extensions?.actions?.map((action) => (
+            <button key={action.id} type="button" className="fq-editor-button"
+              disabled={action.disabled?.(context)} onClick={() => action.run(context)}>{action.label}</button>
+          ))}
           <input ref={fileInput} type="file" accept=".json,application/json" hidden disabled={readOnly} onChange={importJson} />
           <button className="fq-editor-button" type="button" disabled={readOnly} onClick={() => fileInput.current?.click()}>
             {t('Importer le JSON')}
@@ -1104,6 +1166,7 @@ function DraftEditor({
           </button>
         </div>
       </header>
+      {refusal && <p className="fq-json-feedback" data-error="true" role="alert">{refusal}</p>}
       {jsonFeedback && (
         <p className="fq-json-feedback" data-error={jsonFeedback.error || undefined} role={jsonFeedback.error ? 'alert' : 'status'}>
           {jsonFeedback.message}
@@ -1124,7 +1187,7 @@ function DraftEditor({
               tabIndex={activeTab === name ? 0 : -1}
               onClick={() => setActiveTab(name)}
             >
-              {t(label)}
+              {name.startsWith('host-') ? label : t(label)}
             </button>
           ))}
         </div>
@@ -1417,7 +1480,7 @@ function DraftEditor({
             getSources={getRuleSources}
             onSelect={setRuleSelection}
             onChange={({ definition }, property, expression) => {
-              setPages(applySurveyChanges(pages, [{ target: definition, property, expression }]));
+              if (!setPages(applySurveyChanges(pages, [{ target: definition, property, expression }]))) return;
               setFieldsVersion((previous) => previous + 1);
               setAnnouncement(t(expression === undefined ? 'Règle retirée.' : 'Règle appliquée.'));
             }}
@@ -1454,6 +1517,11 @@ function DraftEditor({
         />
       </EditorTabPanel>
 
+      {context && customTabs.map(({ name, component: Component }) => (
+        <EditorTabPanel key={name} headingId={headingId} name={name} active={activeTab} visible>
+          <Component {...context} />
+        </EditorTabPanel>
+      ))}
       <p className="fq-editor-status" role="status">{announcement}</p>
       <dialog
         className="fq-delete-dialog"
@@ -1519,15 +1587,15 @@ function DraftEditor({
           </>
         )}
       </dialog>
-      {preview && <FormPreview {...preview} configuration={configuration.preview} onClose={closePreview} />}
+      {preview && <FormPreview {...preview} onPreviewModel={extensions?.onPreviewModel} configuration={configuration.preview} onClose={closePreview} />}
     </section>
   );
 }
 
 function EditorTabPanel({ headingId, name, active, visible, className, children }: {
   headingId: string;
-  name: FormesquisseEditorTab;
-  active?: FormesquisseEditorTab;
+  name: string;
+  active?: string;
   visible: boolean;
   className?: string;
   children: ReactNode;

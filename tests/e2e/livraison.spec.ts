@@ -3133,3 +3133,86 @@ test('change la langue, le sens et le style de l’éditeur indépendamment du f
   await page.getByLabel('Langue de l’éditeur').selectOption('fr');
   expect((await exportForm(page, testInfo)).definition).toEqual(JSON.parse(edited!));
 });
+
+test('extensions de l’hôte, refus atomiques et ordre des événements', async ({ page }, testInfo) => {
+  await page.goto('exemple-react/');
+  await page.getByLabel('Activer les extensions').check();
+  const palette = page.getByRole('complementary', { name: 'Types de questions' });
+  const boolean = palette.getByText('Oui / Non', { exact: true });
+  await boolean.click();
+  await expect(page.getByRole('alert')).toContainText('editor · Question');
+  await page.getByRole('button', { name: 'Ajouter une page' }).click();
+  await boolean.click();
+  await page.getByRole('combobox', { name: 'Page de destination' }).selectOption({ label: 'Page 1' });
+  await page.getByRole('button', { name: 'Déplacer', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('editor · Question');
+  const { definition } = await exportForm(page, testInfo);
+  expect(definition.pages[1].elements).toHaveLength(1);
+  definition.pages[0].elements = definition.pages[1].elements;
+  definition.pages[1].elements = [];
+  const text = JSON.stringify(definition);
+  const path = testInfo.outputPath('refus.json');
+  await writeFile(path, text);
+  await confirmImport(page, path);
+  await expect(page.getByRole('alert')).toContainText('import · Question');
+  const json = page.getByRole('tab', { name: 'JSON', exact: true });
+  await json.click();
+  const source = page.getByRole('textbox', { name: 'Document SurveyJS' });
+  await source.fill(text);
+  await page.getByRole('button', { name: 'Appliquer le JSON' }).click();
+  await expect(page.getByRole('alert')).toContainText('json · Question');
+  await expect(source).toHaveValue(text);
+  await page.getByRole('button', { name: 'Marquer la sélection' }).click();
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  await page.getByRole('button', { name: 'Réinitialiser les réponses' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Aperçu', exact: true })).toBeFocused();
+  await json.press('End');
+  const journal = page.getByRole('tab', { name: 'Journal' });
+  await expect(journal).toBeFocused();
+  await expect(page.getByRole('tabpanel', { name: 'Journal' }).getByRole('listitem')).toHaveText([
+    'Modification · editor', 'Sélection · page2', 'Modification · editor', /Sélection · question_/,
+    /Repère · question_/, 'Aperçu · 2 page(s)', 'Aperçu · 2 page(s)',
+  ]);
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await page.getByRole('navigation', { name: 'Pages du formulaire' }).getByRole('button', { name: 'Page 1' }).click();
+  await palette.getByText('Texte', { exact: true }).click();
+  const required = page.getByRole('checkbox', { name: 'Réponse obligatoire' });
+  await required.click();
+  await expect(required).not.toBeChecked();
+  await expect(page.getByRole('alert')).toContainText('Champ obligatoire');
+});
+
+test('applique la politique aux ajouts par fichier et JSON sans perdre l’historique', async ({ page }, testInfo) => {
+  await page.goto('exemple-react/');
+  await page.getByLabel('Activer les extensions').check();
+  const document = (type: string) => JSON.stringify({
+    pages: [{ name: 'accueil', elements: [{ type, name: 'accord' }] }],
+  });
+  const path = testInfo.outputPath('ajout.json');
+  await writeFile(path, document('boolean'));
+  await confirmImport(page, path);
+  await expect(page.getByRole('alert')).toContainText('import · Question');
+  await page.getByRole('tab', { name: 'JSON', exact: true }).click();
+  const source = page.getByRole('textbox', { name: 'Document SurveyJS' });
+  const apply = page.getByRole('button', { name: 'Appliquer le JSON' });
+  await source.fill(document('boolean'));
+  await apply.click();
+  await expect(page.getByRole('alert')).toContainText('json · Question');
+  await expect(source).toHaveValue(document('boolean'));
+  const history = page.getByRole('group', { name: 'Historique' });
+  const undo = history.getByRole('button', { name: 'Annuler' });
+  await expect(undo).toBeDisabled();
+  await source.fill(document('text'));
+  await apply.click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await undo.click();
+  await history.getByRole('button', { name: 'Rétablir' }).click();
+  await writeFile(path, document('comment'));
+  await confirmImport(page, path);
+  await page.getByRole('tab', { name: 'Journal' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Journal' }).getByRole('listitem')).toHaveText([
+    'Modification · json', 'Sélection · accueil', 'Modification · undo', 'Sélection · page1',
+    'Modification · redo', 'Sélection · accueil', 'Modification · import',
+  ]);
+});

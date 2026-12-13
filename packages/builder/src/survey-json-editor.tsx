@@ -32,7 +32,7 @@ function JsonTextarea({ id, value, onChange, readOnly, invalid, describedBy }: F
 
 export function SurveyJsonEditor({ document, onApply, onExportForCreator, readOnly, canEdit, Editor = JsonTextarea }: {
   document: SurveyObject;
-  onApply: (draft: SurveyDraft) => void;
+  onApply: (draft: SurveyDraft) => boolean;
   onExportForCreator: () => void;
   readOnly: boolean;
   canEdit: () => boolean;
@@ -66,8 +66,7 @@ export function SurveyJsonEditor({ document, onApply, onExportForCreator, readOn
 
   function apply() {
     if (!validation?.draft) return;
-    onApply(validation.draft);
-    setEdit(undefined);
+    if (onApply(validation.draft)) setEdit(undefined);
   }
 
   return (

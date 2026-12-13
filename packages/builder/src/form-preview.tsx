@@ -21,7 +21,8 @@ const orientations = [
 
 const zoomLevels = [50, 75, 100, 125, 150];
 
-export function FormPreview({ schema, locales, configuration = {}, onClose }: {
+export function FormPreview({ schema, locales, configuration = {}, onPreviewModel, onClose }: {
+  onPreviewModel?: (model: Model) => void;
   schema: SurveyObject;
   locales: string[];
   configuration?: FormesquissePreviewConfiguration;
@@ -44,6 +45,12 @@ export function FormPreview({ schema, locales, configuration = {}, onClose }: {
     initialModel.locale = getOpeningLocale(schema);
     return initialModel;
   });
+  const reportedModel = useRef<Model | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (reportedModel.current === model) return;
+    reportedModel.current = model;
+    onPreviewModel?.(model);
+  }, [model, onPreviewModel]);
   const [, refresh] = useReducer((version: number) => version + 1, 0);
   const previewLocales = useMemo(() => {
     const usedLocales = model.getUsedLocales();
