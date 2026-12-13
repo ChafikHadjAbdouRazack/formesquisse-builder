@@ -52,3 +52,7 @@ function SurveyPreview({ schema, theme, attachmentHandlers }: {
     </section>
   );
 }
+
+export { createFormesquissePreset, parseFormesquissePreset, configurationFromPreset } from './editor-preset.js';
+export type { FormesquissePreset } from './editor-preset.js';
+export { FormesquissePresetEditor } from './preset-editor.js';

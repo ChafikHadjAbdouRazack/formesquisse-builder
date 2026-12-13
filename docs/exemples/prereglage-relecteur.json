@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "name": "Relecteur",
+  "locale": "fr",
+  "direction": "ltr",
+  "tabs": [
+    "designer"
+  ],
+  "paletteTypes": [
+    "text",
+    "comment",
+    "number",
+    "date",
+    "radiogroup",
+    "checkbox",
+    "dropdown",
+    "boolean",
+    "tagbox",
+    "slider",
+    "html",
+    "image",
+    "expression",
+    "filter",
+    "rating",
+    "ranking",
+    "imagepicker",
+    "multipletext",
+    "matrix",
+    "matrixdropdown",
+    "matrixdynamic",
+    "file",
+    "signaturepad",
+    "panel",
+    "paneldynamic"
+  ],
+  "designerProperties": [
+    "title",
+    "description"
+  ],
+  "compact": false,
+  "readOnly": true,
+  "designerNavigation": "buttons",
+  "previewNavigation": "select",
+  "palette": "hidden",
+  "properties": "auto"
+}

@@ -1343,3 +1343,55 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.fq-presets {
+  margin-block-end: 1.25rem;
+  font-size: .875rem;
+  color: #15282d;
+  overflow-wrap: anywhere;
+}
+.fq-presets summary { cursor: pointer; width: fit-content; }
+.fq-preset-body {
+  display: grid;
+  gap: 1rem;
+  margin-block-start: .75rem;
+  padding: 1rem;
+  background: white;
+  border: 1px solid #d7e3e4;
+  border-radius: .875rem;
+}
+.fq-preset-row, .fq-presets fieldset > div, .fq-presets label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+.fq-presets label { gap: .375rem; flex-wrap: nowrap; }
+.fq-preset-fields, .fq-presets fieldset > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .625rem;
+}
+.fq-preset-fields label { display: grid; min-width: 0; }
+.fq-presets fieldset {
+  border: 0;
+  border-block-start: 1px solid #d7e3e4;
+  min-width: 0;
+  margin: 0;
+  padding: .625rem 0 0;
+}
+.fq-presets legend { font-weight: 650; padding-inline-end: .75rem; }
+.fq-presets input { accent-color: #176d61; margin: 0; }
+.fq-presets button, .fq-preset-fields :is(select, input) {
+  font: inherit;
+  color: inherit;
+  background: white;
+  min-width: 0;
+  border: 1px solid #b7cdca;
+  border-radius: .45rem;
+  padding: .5rem;
+}
+.fq-presets button { cursor: pointer; font-weight: 600; color: #135e58; }
+.fq-presets .fq-preset-apply { background: #176d61; color: white; }
+.fq-presets button:disabled { opacity: .55; cursor: default; }
+.fq-presets [role=alert] { color: #a22336; }

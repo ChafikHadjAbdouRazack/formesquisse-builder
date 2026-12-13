@@ -1,7 +1,7 @@
-import { FormesquisseBuilder, parseFormesquisseDocument } from 'formesquisse-builder';
+import { configurationFromPreset, createFormesquissePreset, FormesquissePresetEditor, FormesquisseBuilder, parseFormesquisseDocument } from 'formesquisse-builder';
 import type {
   FormesquisseDesignerConfiguration, FormesquisseDocument, FormesquisseEditorAppearance, FormesquisseEditorDirection,
-  FormesquissePreviewConfiguration, FormesquisseSaveStatus,
+  FormesquissePreset, FormesquisseSaveStatus,
 } from 'formesquisse-builder';
 import { useState } from 'react';
 
@@ -34,14 +34,13 @@ export function readDraft(): StoredDraft {
 
 export function DemoEditor() {
   const [draft, setDraft] = useState(readDraft);
-  const [locale, setLocale] = useState('fr');
-  const [direction, setDirection] = useState<FormesquisseEditorDirection>('ltr');
+  const [preset, setPreset] = useState(() => createFormesquissePreset());
+  const { locale, direction, previewNavigation, designerNavigation, palette, properties } = preset;
+  function update(changes: Partial<FormesquissePreset>) {
+    setPreset(current => ({ ...current, ...changes }));
+  }
   const [customStyle, setCustomStyle] = useState(false);
   const [customMessages, setCustomMessages] = useState(false);
-  const [previewNavigation, setPreviewNavigation] = useState<FormesquissePreviewConfiguration['pageNavigation']>('select');
-  const [designerNavigation, setDesignerNavigation] = useState<FormesquisseDesignerConfiguration['pageNavigation']>('buttons');
-  const [palette, setPalette] = useState<FormesquisseDesignerConfiguration['palette']>('auto');
-  const [properties, setProperties] = useState<FormesquisseDesignerConfiguration['properties']>('auto');
 
   function saveDraft(document: FormesquisseDocument) {
     try {
@@ -72,14 +71,14 @@ export function DemoEditor() {
         <div>
           <label>
             Langue de l’éditeur
-            <select value={locale} onChange={(event) => setLocale(event.currentTarget.value)}>
+            <select value={locale} onChange={(event) => update({ locale: event.currentTarget.value as typeof locale })}>
               <option value="fr">Français</option>
               <option value="en">English</option>
             </select>
           </label>
           <label>
             Sens de lecture de l’éditeur
-            <select value={direction} onChange={(event) => setDirection(event.currentTarget.value === 'rtl' ? 'rtl' : 'ltr')}>
+            <select value={direction} onChange={(event) => update({ direction: event.currentTarget.value as FormesquisseEditorDirection })}>
               <option value="ltr">De gauche à droite</option>
               <option value="rtl">De droite à gauche</option>
             </select>
@@ -101,7 +100,7 @@ export function DemoEditor() {
         <div>
           <label>
             Navigation dans l’aperçu
-            <select value={previewNavigation} onChange={(event) => setPreviewNavigation(event.currentTarget.value as typeof previewNavigation)}>
+            <select value={previewNavigation} onChange={(event) => update({ previewNavigation: event.currentTarget.value as typeof previewNavigation })}>
               <option value="select">Sélecteur de page</option>
               <option value="stepper">Page précédente et suivante</option>
               <option value="form">Navigation du formulaire</option>
@@ -109,20 +108,19 @@ export function DemoEditor() {
           </label>
           <label>
             Navigation dans le concepteur
-            <select value={designerNavigation} onChange={(event) => setDesignerNavigation(event.currentTarget.value as typeof designerNavigation)}>
+            <select value={designerNavigation} onChange={(event) => update({ designerNavigation: event.currentTarget.value as typeof designerNavigation })}>
               <option value="buttons">Boutons de page</option>
               <option value="select">Sélecteur de page</option>
             </select>
           </label>
-          <PanelPreference label="Panneau Types de questions" value={palette} onChange={setPalette} />
-          <PanelPreference label="Panneau Propriétés" value={properties} onChange={setProperties} />
+          <PanelPreference label="Panneau Types de questions" value={palette} onChange={palette => update({ palette })} />
+          <PanelPreference label="Panneau Propriétés" value={properties} onChange={properties => update({ properties })} />
         </div>
       </details>
+      <FormesquissePresetEditor value={preset} onApply={setPreset} />
       <FormesquisseBuilder document={draft.document} onChange={saveDraft} saveStatus={saveStatus} configuration={{
-        locale, direction, appearance: customStyle ? customAppearance : undefined,
+        ...configurationFromPreset(preset), appearance: customStyle ? customAppearance : undefined,
         messages: customMessages && locale === 'en' ? customEnglishMessages : undefined,
-        preview: { pageNavigation: previewNavigation },
-        designer: { pageNavigation: designerNavigation, palette, properties },
       }} />
     </>
   );

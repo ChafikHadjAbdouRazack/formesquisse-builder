@@ -516,6 +516,30 @@ Omettez une liste pour exposer les options habituelles. Une liste vide de types 
 
 Chaque insertion copie la définition du modèle, génère un nom technique et utilise le libellé du modèle si le titre est absent. Préparez les modèles avec des valeurs JSON. Le nom `name` et l’identifiant de réponse `valueName` du modèle cèdent la place au nom généré. Un modèle est visible lorsque son type est autorisé dans la palette et instanciable par la Form Library. Pour un type ajouté par l’application, enregistrez son modèle et son rendu dans les mêmes instances de SurveyJS avant de monter l’éditeur ou le formulaire public. Un type personnalisé utilise les réglages de sa définition pour le rendu et les conserve dans le document. [Types spécialisés SurveyJS](https://surveyjs.io/form-library/documentation/customize-question-types/create-specialized-question-types) · [Champ Oui/Non SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/boolean-question-model)
 
+#### Préréglages d’interface
+
+Dans la démo, ouvrez **Préréglages d’interface**. Choisissez **Auteur** pour partir de tous les outils ou **Relecteur** pour garder le concepteur en lecture seule avec le libellé et la description. Modifiez le nom et les options puis exportez la sélection. Dans une autre instance, importez le fichier, vérifiez les réglages et cliquez sur **Appliquer le préréglage**. Vous pouvez rétablir les réglages actifs avant application. La démo garde le profil en mémoire jusqu’au rechargement.
+
+```tsx
+import { useState } from 'react';
+import {
+  configurationFromPreset, createFormesquissePreset, FormesquisseBuilder, FormesquissePresetEditor,
+} from 'formesquisse-builder';
+import 'formesquisse-builder/editor.css';
+
+function Atelier() {
+  const [profil, appliquer] = useState(() => createFormesquissePreset());
+  return <>
+    <FormesquissePresetEditor value={profil} onApply={appliquer} />
+    <FormesquisseBuilder configuration={configurationFromPreset(profil)} />
+  </>;
+}
+```
+
+Le [fichier Relecteur](docs/exemples/prereglage-relecteur.json) illustre les champs requis de la version 1. `parseFormesquissePreset(texte)` vérifie le nom, la version, la langue (fr ou en), le sens, les onglets natifs (au moins un), les types natifs, les propriétés, la lecture seule, la palette compacte, les panneaux et la navigation. Les clés inconnues et les doublons dans les listes sont refusés. Le formulaire, les réponses et le thème restent séparés.
+
+Passez la configuration de l’hôte en second argument de `configurationFromPreset`. Ses listes autorisées limitent les choix du profil et sa lecture seule reste prioritaire. Les extensions, catégories de palette, composants, dictionnaires et actions personnalisées restent fournis par l’hôte. Celui-ci doit contrôler ses actions et les droits d’écriture. Réservez la gestion des profils aux personnes habilitées. En lecture seule, l’aperçu et l’export du formulaire restent accessibles.
+
 #### Palette et types personnalisés
 
 Passez les catégories dans l’ordre voulu. Chaque catégorie peut contenir des types natifs, des références aux identifiants de `fieldTemplates` et des groupes repliables. Les catégories ont des identifiants distincts. Les groupes ont des identifiants distincts dans leur catégorie.

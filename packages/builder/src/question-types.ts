@@ -653,3 +653,8 @@ export function createQuestion(type: QuestionType, name: string): Question {
 export function getQuestionTitle(question: SurveyElement) {
   return getSurveyText(question.title).trim() || question.name || question.type;
 }
+
+export const panelTypes = {
+  panel: { label: 'Panneau', title: 'Nouveau panneau', description: 'Regrouper des éléments', icon: '▣' },
+  paneldynamic: { label: 'Panneau répétable', title: 'Nouveau panneau répétable', description: 'Répéter un modèle de questions', icon: '⧉' },
+} as const;
