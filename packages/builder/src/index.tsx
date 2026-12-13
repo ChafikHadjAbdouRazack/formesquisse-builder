@@ -7,6 +7,7 @@ import { SurveyView } from './survey-view.js';
 import type { FormesquisseAttachmentHandlers } from './survey-view.js';
 
 export type * from './editor-extensions.js';
+export type { FormesquissePersistence, FormesquisseSaveContext } from './editor-save.js';
 export type { FormesquisseSaveStatus } from './question-editor.js';
 export type {
   FormesquisseEditorAppearance, FormesquisseEditorConfiguration, FormesquisseEditorProperty,

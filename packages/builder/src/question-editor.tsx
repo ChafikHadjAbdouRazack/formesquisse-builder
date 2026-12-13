@@ -51,6 +51,8 @@ import { SurveyRulesEditor } from './survey-rules-editor.js';
 import type { RuleSelection } from './survey-rules-editor.js';
 import { getMemberComparisons } from './survey-rule-sources.js';
 import { applySettings, PageNavigationSettings, pageNavigationProperties, SurveySettings } from './survey-settings.js';
+import { EditorSave } from './editor-save.js';
+import type { FormesquissePersistence } from './editor-save.js';
 import type { FormesquisseTheme } from './survey-theme.js';
 import { SurveyThemeEditor } from './survey-theme-editor.js';
 import { getOpeningLocale, getSurveyLocales, getTranslationGroups, localeLabel } from './survey-translations.js';
@@ -74,6 +76,7 @@ export interface QuestionEditorProps {
   document?: SurveyObject;
   onChange?: (document: SurveyObject) => void;
   saveStatus?: FormesquisseSaveStatus;
+  persistence?: FormesquissePersistence;
   configuration?: FormesquisseEditorConfiguration;
 }
 
@@ -146,7 +149,7 @@ function createEditorSource(document: SurveyObject | undefined, version = 0) {
   };
 }
 
-export function QuestionEditor({ document, onChange, saveStatus, configuration }: QuestionEditorProps) {
+export function QuestionEditor({ document, onChange, saveStatus, persistence, configuration }: QuestionEditorProps) {
   const [source, setSource] = useState(() => createEditorSource(document));
 
   if (document !== source.receivedDocument) {
@@ -165,6 +168,7 @@ export function QuestionEditor({ document, onChange, saveStatus, configuration }
         key={source.version}
         initialDraft={source.initialDraft}
         saveStatus={saveStatus}
+        persistence={persistence}
         configuration={configuration}
         onChange={(currentDocument) => {
           setSource((previous) => ({ ...previous, currentDocument }));
@@ -176,7 +180,7 @@ export function QuestionEditor({ document, onChange, saveStatus, configuration }
 }
 
 function DraftEditor({
-  initialDraft, onChange, saveStatus, configuration = {},
+  initialDraft, onChange, saveStatus, persistence, configuration = {},
 }: Omit<QuestionEditorProps, 'document'> & { initialDraft: SurveyDraft }) {
   const { locale, t } = useEditorLocalization();
   const headingId = useId();
@@ -1101,7 +1105,8 @@ function DraftEditor({
         <div className="fq-editor-heading">
           <h1 id={headingId}>{formTitle.trim() || t('Éditeur de formulaires')}</h1>
           {readOnly && <div className="fq-save-status">{t('Lecture seule')}</div>}
-          {saveStatus && <SaveStatus status={saveStatus} readOnly={readOnly} />}
+          {persistence ? <EditorSave document={currentDocument} persistence={persistence} readOnly={readOnly} />
+            : saveStatus && <SaveStatus status={saveStatus} readOnly={readOnly} />}
         </div>
         <div className="fq-editor-actions">
           {activeTab === 'designer' && (
