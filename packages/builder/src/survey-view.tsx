@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Model, Serializer, surveyLocalization } from 'survey-core';
-import type { ClearFilesEvent, DownloadFileEvent, ISurveyOptions, UploadFilesEvent } from 'survey-core';
+import type { CompleteEvent, ClearFilesEvent, DownloadFileEvent, ISurveyOptions, UploadFilesEvent } from 'survey-core';
 import 'survey-core/survey.i18n';
 import { Survey } from 'survey-react-ui';
 import { useEditorLocalization } from './editor-localization.js';
@@ -91,10 +91,88 @@ export function createPreviewSurveyModel(schema: object) {
   } });
 }
 
-export function SurveyView({ schema, theme, attachmentHandlers, preview = false }: {
+export type FormesquisseSubmitHandler = (
+  answers: Record<string, unknown>, context: { submissionId: string },
+) => Promise<void>;
+
+type SubmissionState = 'idle' | 'pending' | 'success' | { retry: () => void };
+
+export function bindSubmission(
+  model: Model, getHandler: () => FormesquisseSubmitHandler, setState: (state: SubmissionState) => void,
+) {
+  let active = true;
+
+  // onComplete receives the final data after hidden values are cleared and calculations run.
+  function complete(sender: Model, event: CompleteEvent) {
+    event.showSaveInProgress();
+    // The host owns delivery. Defer the completion cookie and SurveyJS redirect until success.
+    sender.surveyPostId = '';
+    const cookie = sender.cookieName;
+    sender.cookieName = '';
+    const answers = structuredClone(sender.data);
+    const submissionId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    const submit = getHandler();
+    let sending = false;
+    async function send() {
+      if (!active || sending) return;
+      sending = true;
+      setState('pending');
+      try {
+        await submit(structuredClone(answers), { submissionId });
+      } catch {
+        sending = false;
+        if (active) setState({ retry: send });
+        return;
+      }
+      if (!active) return;
+      sender.cookieName = cookie;
+      sender.setCookie();
+      setState('success');
+      event.showSaveSuccess();
+      event.clearSaveMessages();
+    }
+    void send();
+  }
+
+  model.onComplete.add(complete);
+  return () => {
+    active = false;
+    model.onComplete.remove(complete);
+  };
+}
+
+function SubmittingSurvey({ model, onSubmit }: { model: Model; onSubmit: FormesquisseSubmitHandler }) {
+  const [state, setState] = useState<SubmissionState>('idle');
+  const handler = useRef(onSubmit);
+  useLayoutEffect(() => { handler.current = onSubmit; }, [onSubmit]);
+
+  useLayoutEffect(() => {
+    setState('idle');
+    return bindSubmission(model, () => handler.current, setState);
+  }, [model]);
+
+  const failed = typeof state === 'object';
+  return (
+    <>
+      <div hidden={state === 'pending' || failed}><Survey model={model} /></div>
+      {state === 'pending' && <p role="status">Envoi en cours…</p>}
+      {failed && (
+        <div>
+          <p role="alert">L’envoi a échoué. Vos réponses sont conservées pour une nouvelle tentative.</p>
+          <button type="button" autoFocus onClick={state.retry}>Réessayer</button>
+        </div>
+      )}
+      {state === 'success' && !model.showCompletePage && <p role="status">Réponses envoyées.</p>}
+    </>
+  );
+}
+
+export function SurveyView({ schema, theme, attachmentHandlers, onSubmit, preview = false }: {
   schema: object;
   theme?: FormesquisseTheme;
   attachmentHandlers?: FormesquisseAttachmentHandlers;
+  onSubmit?: FormesquisseSubmitHandler;
   preview?: boolean;
 }) {
   const { onUploadFiles, onDownloadFile, onClearFiles } = attachmentHandlers ?? {};
@@ -102,6 +180,7 @@ export function SurveyView({ schema, theme, attachmentHandlers, preview = false 
     events: { onUploadFiles, onDownloadFile, onClearFiles },
   }), [schema, theme, preview, onUploadFiles, onDownloadFile, onClearFiles]);
 
+  if (!preview && onSubmit) return <SubmittingSurvey model={model} onSubmit={onSubmit} />;
   const survey = <Survey model={model} />;
   return preview ? <div className="fq-survey-scope" dir={model.localeDir ?? 'ltr'} lang={model.rootLang}>{survey}</div> : survey;
 }

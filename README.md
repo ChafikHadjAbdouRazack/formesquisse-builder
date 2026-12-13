@@ -580,6 +580,36 @@ En mode `schema`, le composant lit `formesquisseTheme` dans un document exporté
 
 Le rendu `schema` suit la propriété `locale` du document et les traductions qu’il contient. Le sélecteur de langue de l’aperçu intégré permet de tester les autres langues tout en conservant les réponses de test. [Formats JSON et CSV](#formats-json-et-csv)
 
+#### Soumission des réponses à une API
+
+En mode `schema`, passez `onSubmit` pour recevoir les réponses finales après validation et calculs. L’application choisit l’URL et l’authentification. L’exemple utilise la session de même origine. Traitez les erreurs HTTP explicitement, car `fetch` peut résoudre sa promesse malgré un refus du serveur.
+
+```tsx
+import { FormesquisseBuilder, type FormesquisseSubmitHandler } from 'formesquisse-builder';
+import 'formesquisse-builder/survey.css';
+import schema from './contact-survey.json';
+
+const envoyer: FormesquisseSubmitHandler = async (reponses, { submissionId }) => {
+  const resultat = await fetch('/api/reponses', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': submissionId },
+    body: JSON.stringify(reponses),
+  });
+  if (!resultat.ok) throw new Error('Soumission refusée');
+};
+
+export function Contact() {
+  return <FormesquisseBuilder schema={schema} onSubmit={envoyer} />;
+}
+```
+
+Pendant **Envoi en cours**, le formulaire ne peut plus être soumis. Une promesse résolue déclenche la confirmation et la redirection éventuelle. Une exception ou une promesse rejetée affiche une alerte et place le focus sur **Réessayer**. Chaque relance utilise le gestionnaire initial, une copie des mêmes réponses et le même `submissionId`. Avec le stockage hôte, activez `waitForUpload` pour attendre les références des pièces. La relance ne téléverse aucun fichier.
+
+L’API peut mémoriser la clé d’idempotence pour le répondant et le formulaire concernés et restituer le résultat d’un envoi déjà traité. Cela évite un doublon si la réponse réseau se perd après enregistrement. L’instantané et la clé restent en mémoire jusqu’au démontage ou au remplacement du formulaire. Gardez le schéma, le thème et les gestionnaires de fichiers stables pendant l’envoi. L’application doit gérer elle-même les délais d’attente réseau.
+
+Avec `onSubmit`, le gestionnaire remplace l’envoi natif `surveyPostId`. Sans gestionnaire, SurveyJS conserve son fonctionnement habituel. L’aperçu interne ignore `onSubmit`. [Recette sur le paquet installé](docs/validation-livraison.md#soumission-api-du-formulaire-public)
+
 ### Configuration de l’intégrateur
 
 Passez `configuration` à chaque instance de l’éditeur. Le choix de l’application hôte reste dans ses props. Le document SurveyJS contient les champs ajoutés à partir des modèles et leurs réglages.

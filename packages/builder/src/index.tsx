@@ -4,7 +4,7 @@ import type { QuestionEditorProps } from './question-editor.js';
 import { parseSurveyDocument, toSurveySchema } from './survey-document.js';
 import type { FormesquisseTheme } from './survey-theme.js';
 import { SurveyView } from './survey-view.js';
-import type { FormesquisseAttachmentHandlers } from './survey-view.js';
+import type { FormesquisseAttachmentHandlers, FormesquisseSubmitHandler } from './survey-view.js';
 
 export type * from './editor-extensions.js';
 export type { FormesquissePersistence, FormesquisseSaveContext } from './editor-save.js';
@@ -21,17 +21,18 @@ export type { FormesquisseEditorDictionary, FormesquisseEditorDirection } from '
 export type { SurveyObject as FormesquisseDocument } from './question-types.js';
 export { parseFormesquisseTheme } from './survey-theme.js';
 export type { FormesquisseTheme } from './survey-theme.js';
-export type { FormesquisseAttachmentHandlers } from './survey-view.js';
+export type { FormesquisseAttachmentHandlers, FormesquisseSubmitHandler } from './survey-view.js';
 
 export interface FormesquisseBuilderProps extends QuestionEditorProps {
   schema?: object;
   theme?: FormesquisseTheme;
   attachmentHandlers?: FormesquisseAttachmentHandlers;
+  onSubmit?: FormesquisseSubmitHandler;
 }
 
-export function FormesquisseBuilder({ schema, theme, attachmentHandlers, ...editorProps }: FormesquisseBuilderProps) {
+export function FormesquisseBuilder({ schema, theme, attachmentHandlers, onSubmit, ...editorProps }: FormesquisseBuilderProps) {
   return schema ? (
-    <SurveyPreview schema={schema} theme={theme} attachmentHandlers={attachmentHandlers} />
+    <SurveyPreview schema={schema} theme={theme} attachmentHandlers={attachmentHandlers} onSubmit={onSubmit} />
   ) : <QuestionEditor {...editorProps} />;
 }
 
@@ -39,17 +40,18 @@ export function parseFormesquisseDocument(text: string) {
   return toSurveySchema(parseSurveyDocument(text));
 }
 
-function SurveyPreview({ schema, theme, attachmentHandlers }: {
+function SurveyPreview({ schema, theme, attachmentHandlers, onSubmit }: {
   schema: object;
   theme?: FormesquisseTheme;
   attachmentHandlers?: FormesquisseAttachmentHandlers;
+  onSubmit?: FormesquisseSubmitHandler;
 }) {
   const headingId = useId();
 
   return (
     <section aria-labelledby={headingId}>
       <h1 id={headingId}>Aperçu du formulaire</h1>
-      <SurveyView schema={schema} theme={theme} attachmentHandlers={attachmentHandlers} />
+      <SurveyView schema={schema} theme={theme} attachmentHandlers={attachmentHandlers} onSubmit={onSubmit} />
     </section>
   );
 }

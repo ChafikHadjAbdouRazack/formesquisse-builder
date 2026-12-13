@@ -1,5 +1,5 @@
 import { FormesquisseBuilder, parseFormesquisseDocument } from 'formesquisse-builder';
-import type { FormesquisseAttachmentHandlers, FormesquisseDocument, FormesquisseEditorConfiguration, FormesquisseSaveStatus } from 'formesquisse-builder';
+import type { FormesquisseAttachmentHandlers, FormesquisseSubmitHandler, FormesquisseDocument, FormesquisseEditorConfiguration, FormesquisseSaveStatus } from 'formesquisse-builder';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'formesquisse-builder/editor.css';
@@ -55,7 +55,16 @@ function readDraft() {
   }
 }
 
-function PublicAttachmentTest({ schema }: { schema: FormesquisseDocument }) {
+const submitAnswers: FormesquisseSubmitHandler = async (answers, { submissionId }) => {
+  const response = await fetch('/api/reponses', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': submissionId },
+    body: JSON.stringify(answers),
+  });
+  if (!response.ok) throw new Error('Échec de la collecte');
+};
+
+function PublicAttachmentTest({ schema, api }: { schema: FormesquisseDocument; api: boolean }) {
   const [answers, setAnswers] = useState<object>();
   const [testSchema] = useState(() => ({
     ...schema, cookieName: undefined, surveyId: undefined, surveyPostId: undefined,
@@ -69,7 +78,7 @@ function PublicAttachmentTest({ schema }: { schema: FormesquisseDocument }) {
     }
     return {
       onUploadFiles(model, { files, callback }) {
-        model.onComplete.add(captureAnswers);
+        if (!api) model.onComplete.add(captureAnswers);
         callback(files.map((file) => {
           const content = `piece-test-${nextReference++}`;
           filesByReference.set(content, file);
@@ -101,7 +110,7 @@ function PublicAttachmentTest({ schema }: { schema: FormesquisseDocument }) {
 
   return (
     <>
-      <FormesquisseBuilder schema={testSchema} attachmentHandlers={attachmentHandlers} />
+      <FormesquisseBuilder schema={testSchema} onSubmit={api ? submitAnswers : undefined} attachmentHandlers={attachmentHandlers} />
       {answers && <pre aria-label="Références des pièces dans les réponses">{JSON.stringify(answers, null, 2)}</pre>}
     </>
   );
@@ -118,6 +127,7 @@ function App() {
   const [useCodeMirror, setUseCodeMirror] = useState(false);
   const [useCustomPalette, setUseCustomPalette] = useState(false);
   const [compactPalette, setCompactPalette] = useState(false);
+  const [api, setApi] = useState(false);
   const [publicTest, setPublicTest] = useState(false);
 
   function save(document: FormesquisseDocument) {
@@ -147,13 +157,14 @@ function App() {
         <label><input type="checkbox" checked={useCodeMirror} onChange={(event) => setUseCodeMirror(event.target.checked)} /> Utiliser CodeMirror pour le JSON</label>
         <label><input type="checkbox" checked={useCustomPalette} onChange={(event) => setUseCustomPalette(event.target.checked)} /> Utiliser la palette personnalisée</label>
         {useCustomPalette && <label><input type="checkbox" checked={compactPalette} onChange={(event) => setCompactPalette(event.target.checked)} /> Palette compacte</label>}
+        {!publicTest && <label><input type="checkbox" checked={api} onChange={event => setApi(event.target.checked)} /> Envoyer les réponses à /api/reponses</label>}
         {draft && <button type="button" onClick={() => setPublicTest(!publicTest)}>
-          {publicTest ? 'Revenir au concepteur' : 'Tester le stockage des pièces en mode public'}
+          {publicTest ? 'Revenir au concepteur' : api ? 'Tester la soumission API' : 'Tester le stockage des pièces en mode public'}
         </button>}
       </fieldset>
       <Journal.Provider value={events}>
-        {publicTest && draft ? <PublicAttachmentTest schema={draft} /> : (
-          <FormesquisseBuilder document={draft} onChange={handleChange} saveStatus={saveStatus}
+        {publicTest && draft ? <PublicAttachmentTest schema={draft} api={api} /> : (
+          <FormesquisseBuilder onSubmit={api ? submitAnswers : undefined} document={draft} onChange={handleChange} saveStatus={saveStatus}
             configuration={{
               extensions: enabled ? extensions : undefined,
               ...(limited ? limitedConfiguration : undefined), readOnly,
