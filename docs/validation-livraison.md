@@ -42,3 +42,13 @@ Ouvrez l’adresse affichée par Vite dans une fenêtre privée. Laissez **Limit
 4. Exportez le formulaire puis réimportez-le. Retrouvez les deux pages, l’obligation de renseigner le nom et les deux branches de la condition.
 
 La validation de la PR repose sur les deux parcours avec l’archive de la CI réussie. Le choix de la date de publication npm intervient après la validation de cette livraison. [Étapes de publication](../README.md#publication)
+
+## Soumission API du formulaire public
+
+Utilisez la copie indépendante de l’exemple React compilée avec l’archive de la PR comme indiqué en début de page. Lancez `npm exec -- vite preview --mode recette` dans cette copie. Ce mode de prévisualisation fournit une API locale sans stockage. Le premier POST reçoit une erreur 503 après 1,5 seconde, les suivants une réponse 204. Redémarrez le serveur pour recommencer.
+
+1. Importez le [formulaire de contact](exemples/formulaire-simple.json). Cochez **Envoyer les réponses à /api/reponses**. Ouvrez l’onglet Réseau du navigateur et filtrez sur `reponses`. Terminez dans **Aperçu** avec un nom fictif. Vérifiez l’absence de POST.
+2. Revenez au concepteur et choisissez **Tester la soumission API**. Terminez sans nom puis renseignez « Amina » et activez plusieurs fois **Terminer**. Attendez un seul POST, après correction, avec `nom` égal à « Amina ». Vérifiez **Envoi en cours**, puis l’alerte après le 503.
+3. Passez le navigateur hors ligne. Appuyez sur Entrée pour activer **Réessayer**. Après l’échec, rétablissez le réseau et réessayez au clavier. Vérifiez le corps et l’en-tête `Idempotency-Key` identiques, puis la confirmation après le 204.
+4. Revenez au concepteur, décochez l’envoi et ouvrez **Tester le stockage des pièces en mode public**. Terminez sans appel API.
+5. Depuis le dépôt, après `npm run build` et `npm run test:package`, exécutez `npm run test:e2e -- soumission`. Le [scénario avec justificatif](../tests/e2e/soumission.spec.ts) intercepte les requêtes et compare la référence `piece-test-1`, le corps et la clé après les deux échecs.
