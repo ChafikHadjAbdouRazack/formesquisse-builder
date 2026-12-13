@@ -52,3 +52,13 @@ Utilisez la copie indépendante de l’exemple React compilée avec l’archive 
 3. Passez le navigateur hors ligne. Appuyez sur Entrée pour activer **Réessayer**. Après l’échec, rétablissez le réseau et réessayez au clavier. Vérifiez le corps et l’en-tête `Idempotency-Key` identiques, puis la confirmation après le 204.
 4. Revenez au concepteur, décochez l’envoi et ouvrez **Tester le stockage des pièces en mode public**. Terminez sans appel API.
 5. Depuis le dépôt, après `npm run build` et `npm run test:package`, exécutez `npm run test:e2e -- soumission`. Le [scénario avec justificatif](../tests/e2e/soumission.spec.ts) intercepte les requêtes et compare la référence `piece-test-1`, le corps et la clé après les deux échecs.
+
+## Destination des réponses
+
+Depuis la branche, lancez `npm run dev`. Utilisez une fenêtre privée et des réponses fictives. Les deux routes locales de test acceptent les POST sans enregistrer les données. Sur GitHub Pages, la simulation reste dans le navigateur. Pour observer les requêtes, utilisez la démo locale et filtrez l’onglet Réseau sur `/api/collecte/`.
+
+1. Importez le [formulaire de contact](exemples/formulaire-simple.json). Dans **Réglages → Destination des réponses → Point de collecte**, choisissez **API A**. Attendez la sauvegarde, rechargez et exportez le JSON. Vérifiez `"formesquisseDestinationId": "api-a"`, sans URL ni secret. Réimportez et retrouvez **API A**.
+2. Terminez dans **Aperçu** avec « Amina ». Vérifiez l’absence d’envoi. Revenez à l’éditeur, cliquez sur **Tester le brouillon** et terminez. Vérifiez un seul POST vers `/api/collecte/a`. Revenez via **Ouvrir l’éditeur**, choisissez **API B** et répétez. Seule la route `/api/collecte/b` reçoit le deuxième envoi.
+3. Dans l’éditeur, ouvrez **Collecte de test** et cochez **Désactiver API B**. Rechargez. Les réglages signalent l’indisponibilité et l’export conserve `api-b`. Dans **Tester le brouillon**, terminez. Vérifiez l’alerte et l’absence de POST vers les deux API.
+4. Réactivez B. Dans **Tester le brouillon**, cochez **Simuler une erreur HTTP 503** et terminez. Décochez la case et cliquez sur **Réessayer**. Comparez la route B, les réponses et la clé `Idempotency-Key` des deux tentatives. Vérifiez la confirmation après le 204.
+5. Choisissez **Aucune destination sélectionnée**. Rechargez et vérifiez que la clé est absente de l’export. Terminez dans **Tester le brouillon** sans POST. Le [test de soumission](../tests/e2e/soumission.spec.ts) vérifie aussi le comportement d’un hôte avec gestionnaire sans destination.

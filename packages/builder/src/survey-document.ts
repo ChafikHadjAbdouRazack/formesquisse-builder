@@ -6,11 +6,25 @@ import {
 import type { MatrixQuestion } from './question-types.js';
 import type { SurveyElement, SurveyObject } from './question-types.js';
 
+export const surveyDestinationKey = 'formesquisseDestinationId';
+
+export interface FormesquisseDestination {
+  id: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export function isAvailableDestination(id: unknown, destinations: readonly FormesquisseDestination[]) {
+  if (typeof id !== 'string' || !id.trim()) return false;
+  const matches = destinations.filter(destination => destination.id === id);
+  return matches.length === 1 && !matches[0].disabled;
+}
+
 export const surveyThemeKey = 'formesquisseTheme';
 export const surveyLocalesKey = 'formesquisseLocales';
 
 export function splitSurveyDocument(document: SurveyObject) {
-  const { [surveyThemeKey]: theme, [surveyLocalesKey]: _locales, ...definition } = document;
+  const { [surveyThemeKey]: theme, [surveyLocalesKey]: _locales, [surveyDestinationKey]: _destination, ...definition } = document;
   return { definition, theme };
 }
 
@@ -126,6 +140,10 @@ export function parseSurveyDocument(text: string, t = formatEditorMessage): Surv
   const json = parseSurveyJson(text, t);
   if (!isSurveyObject(json)) throw new SurveyImportError(t('Le formulaire doit être un objet JSON SurveyJS.'));
 
+  const destination = json[surveyDestinationKey];
+  if (destination !== undefined && (typeof destination !== 'string' || !destination.trim())) {
+    throw new SurveyImportError(t('La destination des réponses doit être un identifiant texte non vide.'));
+  }
   const { pages, ...form } = json;
   const rootElements = getElementList(form, t('Le formulaire'), t);
   if ((pages === undefined) === (rootElements.key === undefined)) {

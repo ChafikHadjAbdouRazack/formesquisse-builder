@@ -3,6 +3,7 @@ import type {
   FormesquisseDesignerConfiguration, FormesquisseDocument, FormesquisseEditorAppearance, FormesquisseEditorDirection,
   FormesquissePreset, FormesquisseSaveStatus,
 } from 'formesquisse-builder';
+import { useDemoDestinations } from './collection-demo';
 import { useState } from 'react';
 
 const customAppearance: FormesquisseEditorAppearance = {
@@ -33,6 +34,7 @@ export function readDraft(): StoredDraft {
 }
 
 export function DemoEditor() {
+  const { destinations, controls } = useDemoDestinations();
   const [draft, setDraft] = useState(readDraft);
   const [preset, setPreset] = useState(() => createFormesquissePreset());
   const { locale, direction, previewNavigation, designerNavigation, palette, properties } = preset;
@@ -117,8 +119,9 @@ export function DemoEditor() {
           <PanelPreference label="Panneau Propriétés" value={properties} onChange={properties => update({ properties })} />
         </div>
       </details>
+      {controls}
       <FormesquissePresetEditor value={preset} onApply={setPreset} />
-      <FormesquisseBuilder document={draft.document} onChange={saveDraft} saveStatus={saveStatus} configuration={{
+      <FormesquisseBuilder destinations={destinations} document={draft.document} onChange={saveDraft} saveStatus={saveStatus} configuration={{
         ...configurationFromPreset(preset), appearance: customStyle ? customAppearance : undefined,
         messages: customMessages && locale === 'en' ? customEnglishMessages : undefined,
       }} />

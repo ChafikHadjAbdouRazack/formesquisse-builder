@@ -1,6 +1,11 @@
 import type { FormesquisseEditorDictionary } from './editor-localization.js';
 
 export const englishMessages: FormesquisseEditorDictionary = Object.freeze(Object.assign(Object.create(null), {
+  'Destination des réponses': 'Response destination',
+  'Point de collecte': 'Collection endpoint',
+  'Aucune destination sélectionnée': 'No destination selected',
+  'Destination indisponible ({0}). Remplacez-la ou retirez-la.': 'Destination unavailable ({0}). Replace or remove it.',
+  'La destination des réponses doit être un identifiant texte non vide.': 'The response destination must be a non-empty string ID.',
   'Téléversement': 'Upload',
   'Source des fichiers': 'File source',
   'Caméra préférée': 'Preferred camera',

@@ -43,6 +43,10 @@ Passez `persistence={{ saveDocument, saveTheme, autoSaveDelay: 600, onError }}` 
 
 En mode `schema`, fournissez `onSubmit={envoyer}` avec le type `FormesquisseSubmitHandler`. La fonction asynchrone reçoit `(reponses, { submissionId })`. Rejetez la promesse sur une erreur HTTP ou réseau pour proposer **Réessayer** avec les mêmes données, références de pièces et clé d’idempotence. L’aperçu interne reste local. [Exemple POST JSON](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#soumission-des-réponses-à-une-api)
 
+### Destination des réponses
+
+Passez `destinations={[{ id: 'api-a', label: 'API A' }]}` à l’éditeur et au rendu public. **Réglages → Destination des réponses** enregistre `formesquisseDestinationId` dans le document transmis par `onChange`. Au rendu public, résolvez `onSubmit(reponses, { destinationId, submissionId })` vers une API autorisée. Les destinations inconnues ou désactivées sont bloquées sans repli. [Exemple d’intégration](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#destination-des-réponses)
+
 ### Collaboration
 
 Avec `createFormesquisseCollaboration`, reliez le document contrôlé à un transport fourni par votre application. Appelez `edit(document)` sur les changements locaux et `sync()` à la reconnexion ou sur notification. Consultez `takeConflicts()` pour signaler les propriétés écartées. La révision partagée est indépendante de la sauvegarde durable. [Contrat, exemple et règles de reprise](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#contrat-de-collaboration)
