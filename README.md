@@ -456,6 +456,38 @@ export function Editeur({ document, onChange, saveStatus }: {
 }
 ```
 
+### Sauvegarde manuelle et automatique
+
+Avec `persistence`, l’éditeur affiche ses propres commandes et états de sauvegarde. Omettez cette propriété pour continuer à piloter `saveStatus`. Le chargement initial ne déclenche aucun envoi. En lecture seule, les commandes et l’envoi automatique sont suspendus.
+
+```tsx
+import type { FormesquissePersistence } from 'formesquisse-builder';
+
+const persistence: FormesquissePersistence = {
+  autoSaveDelay: 600,
+  async saveDocument(document, { signal }) {
+    const response = await fetch('/api/brouillon', {
+      method: 'PUT', signal, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(document),
+    });
+    if (!response.ok) throw new Error('Enregistrement refusé');
+  },
+  onError(error, { target, revision }) {
+    console.error(target, revision, error);
+  },
+};
+```
+
+Passez `persistence={persistence}` au composant. Omettez `autoSaveDelay` pour enregistrer uniquement sur commande. Sinon, indiquez le délai en millisecondes après la dernière modification. Le bouton permet aussi d’enregistrer immédiatement. En cas d’échec, **Réessayer** envoie la version courante.
+
+Par défaut, `saveDocument` reçoit le document complet. Ajoutez `saveTheme(theme, contexte)` pour extraire uniquement `formesquisseTheme` de cette copie et enregistrer le thème indépendamment. La réinitialisation transmet `undefined`. Reconstituez le document complet au chargement. Les exports et `onChange` conservent le thème.
+
+Les deux fonctions peuvent être synchrones ou retourner une promesse. Le contexte `FormesquisseSaveContext` précise la cible (`document` ou `theme`), le numéro d’envoi `revision` propre à la cible et à l’instance, et un `AbortSignal`. Une nouvelle modification de la même cible ou le démontage annule le signal. L’éditeur ignore les réponses obsolètes, y compris pour `onError`. Un serveur peut déjà avoir reçu la requête. Prévoyez un contrôle de version côté stockage pour empêcher une ancienne écriture de remplacer la dernière.
+
+Dans la [démo de sauvegarde](apps/demo/src/save-demo.tsx), lancez `npm run dev` et ajoutez `?mode=sauvegarde` à l’adresse affichée. Le stockage local de test est indépendant du brouillon habituel. Les cases d’échec et de retard s’appliquent au prochain envoi uniquement.
+
+### Rendu du formulaire
+
 Pour afficher un formulaire SurveyJS interactif, importez `formesquisse-builder/survey.css` et passez le schéma JSON à `FormesquisseBuilder`. Gardez le même objet `schema` pendant la saisie. Le remplacer redémarre le formulaire. [Documentation des schémas SurveyJS](https://surveyjs.io/form-library/documentation/get-started-react#create-a-model)
 
 ```tsx

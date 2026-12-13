@@ -3216,3 +3216,70 @@ test('applique la politique aux ajouts par fichier et JSON sans perdre l’histo
     'Modification · redo', 'Sélection · accueil', 'Modification · import',
   ]);
 });
+
+test('réessaie le dernier brouillon au clavier et sauvegarde le thème séparément', async ({ page }, testInfo) => {
+  await page.goto(demo + '?mode=sauvegarde');
+  const save = page.getByRole('button', { name: 'Enregistrer le brouillon' });
+  const theme = page.getByRole('button', { name: 'Enregistrer le thème' });
+  const stored = () => page.evaluate(() => localStorage.getItem('formesquisse.demo.save.document'));
+  await expect(save).toBeDisabled();
+  await addQuestion(page, 'Texte', 'Commune');
+  await page.getByLabel('Faire échouer le prochain envoi').check();
+  await save.press('Enter');
+  const retry = page.getByRole('button', { name: 'Réessayer', exact: true });
+  await expect(retry).toBeFocused();
+  expect(await stored()).toBeNull();
+  await page.screenshot({ path: testInfo.outputPath('pr-52-sauvegarde.png') });
+  await page.getByLabel('Libellé', { exact: true }).fill('Commune de résidence');
+  await retry.press('Space');
+  await expect(page.getByText('Brouillon enregistré', { exact: true })).toBeVisible();
+  const document = await stored();
+  expect(document).toContain('Commune de résidence');
+  await expect(theme).toBeDisabled();
+  await page.getByRole('tab', { name: 'Thème' }).click();
+  await page.getByRole('textbox', { name: 'Couleur principale' }).fill('#7c3aed');
+  await page.getByRole('button', { name: 'Appliquer les réglages' }).click();
+  await expect(save).toBeDisabled();
+  await theme.click();
+  await expect(page.getByText('Thème enregistré', { exact: true })).toBeVisible();
+  expect(await stored()).toBe(document);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Thème' }).click();
+  await expect(page.getByRole('textbox', { name: 'Couleur principale' })).toHaveValue('#7c3aed');
+  await page.getByRole('button', { name: 'Réinitialiser le thème' }).click();
+  await theme.click();
+  await expect(page.getByText('Thème enregistré', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('formesquisse.demo.save.theme'))).toBeNull();
+});
+
+test('regroupe les saisies automatiques et ignore une erreur tardive', async ({ page }) => {
+  await page.goto(demo + '?mode=sauvegarde');
+  await page.getByLabel('Faire échouer le prochain envoi').check();
+  await page.getByLabel('Retarder la prochaine réponse').check();
+  await page.getByLabel('Automatique (600 ms)').check();
+  await addQuestion(page, 'Texte', 'Ancien libellé');
+  await expect(page.getByText('Enregistrement en cours…', { exact: true })).toBeVisible();
+  const title = page.getByLabel('Libellé', { exact: true });
+  await title.fill('Ville');
+  await title.fill('Ville de résidence');
+  await expect(page.locator('fieldset output')).toHaveText('Brouillon n°2 enregistré');
+  await expect(page.locator('fieldset output')).toHaveText('Brouillon n°1 obsolète · Brouillon n°2 enregistré', { timeout: 8000 });
+  await expect(page.getByText('Brouillon enregistré', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Ville de résidence', { exact: true }).first()).toBeVisible();
+});
+
+test('un succès tardif ne masque pas une erreur plus récente', async ({ page }) => {
+  await page.goto(demo + '?mode=sauvegarde');
+  await addQuestion(page, 'Texte', 'Département');
+  const save = page.getByRole('button', { name: 'Enregistrer le brouillon' });
+  await page.getByLabel('Retarder la prochaine réponse').check();
+  await save.click();
+  await page.getByLabel('Libellé', { exact: true }).fill('Département de résidence');
+  await page.getByLabel('Faire échouer le prochain envoi').check();
+  await save.click();
+  await expect(page.locator('fieldset output')).toHaveText('Brouillon n°1 obsolète · Échec du brouillon', { timeout: 8000 });
+  await page.getByRole('button', { name: 'Réessayer', exact: true }).click();
+  await expect(page.getByText('Brouillon enregistré', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('formesquisse.demo.save.document'))).toContain('Département de résidence');
+});
