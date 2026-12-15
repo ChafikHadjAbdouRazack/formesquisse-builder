@@ -1,6 +1,6 @@
 # Livraison de Formesquisse Builder
 
-Avant de préparer un tag, validez les [tests](../CONTRIBUTING.md#vérifications) et la [recette de l’archive](validation-livraison.md) sur le même commit. Mettez à jour le manifeste du paquet, la dépendance de la démo, le verrou npm, les exemples d’installation et les notes de version. Une publication npm est définitive.
+Avant de publier, validez les [tests](../CONTRIBUTING.md#vérifications) et la [recette de l’archive](validation-livraison.md) sur le même commit. Mettez à jour le manifeste du paquet, la dépendance de la démo, le verrou npm, les exemples d’installation et les notes de version. Une publication npm est définitive.
 
 ## Avant de rendre le dépôt public
 
@@ -26,28 +26,27 @@ Après fusion, choisissez **Settings → Pages → Build and deployment → Sour
 
 ## Publication
 
-Le manifeste npm identifie le paquet React `formesquisse-builder@0.2.0` sous licence MIT. Pour valider une PR, installez l’archive **paquet-npm** de sa CI dans une application React propre et rejouez les parcours de référence. [Validation de l’archive](validation-livraison.md)
+Le workflow lit le nom et la version dans le [manifeste du paquet](../packages/builder/package.json). Pour préparer une nouvelle version, actualisez ce manifeste, la dépendance de la démo et le verrou npm dans la PR. Le numéro reste un choix du mainteneur.
 
-Après fusion et accord de publication, créez le tag correspondant à la version du manifeste sur le commit de `main` validé par la CI. La version 0.1.0 est déjà publiée. Depuis le commit validé, vérifiez que la version est disponible et que le commit correspond à la tête distante avant de créer le tag.
+### Vérification automatique
 
-```sh
-git fetch origin main &&
-version=$(node -p "require('./packages/builder/package.json').version") &&
-test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" &&
-versions=$(npm view formesquisse-builder versions --json --registry=https://registry.npmjs.org/) &&
-echo "$versions" | node -e 'if (JSON.parse(require("node:fs").readFileSync(0)).includes(process.argv[1])) process.exit(1)' "$version" &&
-git tag -a "v$version" HEAD -m "formesquisse-builder $version" &&
-git push origin "refs/tags/v$version" &&
-gh workflow run publication-npm.yml --ref "v$version" -f publier=false
-```
+La CI des PR et de `main` simule la publication de l’archive après les tests. Si la version existe déjà sur npm, seule la simulation est ignorée. Le résumé indique le résultat et, pour une version inédite, le tag cible, le commit et le SHA-256 du fichier. Utilisez l’artefact **paquet-npm** pour la [recette manuelle](validation-livraison.md).
 
-Le workflow **Publication npm** vérifie que le tag correspond à la tête de main et à une version inédite, puis compile le projet, crée l’archive, l’installe dans l’exemple React propre et exécute les tests Chromium et les parcours de compatibilité Firefox et WebKit. Le résumé contient le tag, le commit, le nom, la version et le SHA-256 de l’archive. Avec `publier=false`, récupérez le `.tgz` dans l’artefact de l’exécution réussie, nommé **paquet-npm-1** au premier essai. [Déclenchement manuel d’un workflow](https://cli.github.com/manual/gh_workflow_run)
+### Publier depuis main
+
+1. Après fusion et accord de livraison, ouvrez [Actions → Publication npm](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/actions/workflows/publication-npm.yml), puis **Run workflow**. Gardez **main** comme branche.
+2. Cochez **Créer le tag et publier sur npm après vérification**, puis lancez le workflow. Laissez cette case décochée pour une simulation seule, sans écriture Git ni publication.
+3. Retrouvez le résultat dans le résumé. L’artefact **paquet-npm-1** contient l’archive vérifiée lors de la première tentative.
+
+Le workflow contrôle la version et le commit, compile la bibliothèque et le site, teste l’archive dans les applications externes, exécute Playwright puis simule la commande npm. Quand la publication est demandée, il crée ensuite le tag annoté correspondant, par exemple `v0.2.0`, et l’envoie sur GitHub. Le job npm contrôle l’empreinte de l’archive, le tag distant et la tête de `main` avant de publier ce même fichier par OIDC.
+
+**Reprise** — Une nouvelle exécution sur le même commit réutilise le tag existant. Si npm refuse la publication, vérifiez d’abord le registre et la configuration de confiance. Si le tag pointe ailleurs, le workflow s’arrête sans le déplacer. Si `main` a avancé, vérifiez la nouvelle révision et choisissez un numéro libre si nécessaire. Le lancement depuis un tag existant reste accepté pour la version attendue à la tête de `main`.
 
 ### Configurer la publication de confiance
 
 Dans **npmjs.com → formesquisse-builder → Settings → Trusted publishing**, ajoutez **GitHub Actions**. Renseignez `ChafikHadjAbdouRazack` comme propriétaire, `formesquisse-builder` comme dépôt et `publication-npm.yml` comme fichier de workflow. Laissez le champ d’environnement vide et activez **Allow npm publish**. Vérifiez que le rôle et les droits du workflow sont actifs dans le registre. [Publication de confiance npm](https://docs.npmjs.com/trusted-publishers/)
 
-Pour chaque version stable validée, lancez le même workflow sur son tag avec `-f publier=true`. GitHub Actions transmet l’archive testée au job de publication, qui s’authentifie auprès de npm par OIDC.
+Les règles du dépôt doivent autoriser la création des tags de version par GitHub Actions. Seul le job de création du tag demande `contents: write`. Le job de publication utilise `id-token: write` pour npm. Une simulation réussie ne vérifie pas ces deux autorisations.
 
 ### Vérification dans le registre
 

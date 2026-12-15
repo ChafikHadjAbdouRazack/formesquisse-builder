@@ -36,6 +36,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - run: bash scripts/test-npm-release.sh
       - run: npm ci
       - run: npm run check
       - run: npm run build
@@ -44,6 +45,8 @@ jobs:
       - run: npm run test:package
       - run: npx playwright install --with-deps --only-shell chromium firefox webkit
       - run: npm run test:e2e
+      - name: Simuler la publication de l’archive testée
+        run: bash scripts/npm-release.sh ci
       - name: Conserver le diagnostic Playwright
         if: failure()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
