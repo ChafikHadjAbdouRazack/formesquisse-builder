@@ -1,3 +1,4 @@
+import { draftKeys } from './collaboration-structure.js';
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { lazy, Suspense, useImperativeHandle, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -86,6 +87,7 @@ export interface FormesquisseNavigation {
 }
 
 export interface QuestionEditorProps {
+  onSessionEdit?: (document: SurveyObject, previousIndices: number[]) => void;
   navigationRef?: Ref<FormesquisseNavigation>;
   onLocationChange?: (location: FormesquisseLocation | null) => void;
   destinations?: readonly FormesquisseDestination[];
@@ -175,7 +177,7 @@ function structure(draft: SurveyDraft) {
   ]));
 }
 
-export function QuestionEditor({ destinations, document, preserveSelection, navigationRef, onLocationChange, onChange, saveStatus, persistence, configuration }: QuestionEditorProps) {
+export function QuestionEditor({ destinations, document, preserveSelection, navigationRef, onLocationChange, onSessionEdit, onChange, saveStatus, persistence, configuration }: QuestionEditorProps) {
   const [source, setSource] = useState(() => createEditorSource(document));
 
   if (document !== source.receivedDocument) {
@@ -206,6 +208,10 @@ export function QuestionEditor({ destinations, document, preserveSelection, navi
         configuration={configuration}
         onChange={(currentDocument, currentDraft) => {
           setSource((previous) => ({ ...previous, currentDocument, currentDraft }));
+          if (onSessionEdit) {
+            const previous = new Map(draftKeys(source.currentDraft).map((key, index) => [key, index]));
+            onSessionEdit(currentDocument, draftKeys(currentDraft).map(key => previous.get(key) ?? -1));
+          }
           onChange?.(currentDocument);
         }}
       />

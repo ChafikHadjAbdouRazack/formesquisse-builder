@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import type { PreviewServer, ViteDevServer } from 'vite';
-import { parseSurveyDocument } from '../../packages/builder/src/survey-document.ts';
+import { checkStructure, createFormesquisseStructure } from '../../packages/builder/src/collaboration-structure.ts';
 
 const lifetime = 8000;
 interface Client {
@@ -21,7 +21,7 @@ function createRoom(id: string) {
     ] }],
   };
   return {
-    snapshot: { revision: 0, document },
+    snapshot: { revision: 0, document, structure: createFormesquisseStructure(document) },
     accepted: new Map<string, string>(),
     clients: new Map<string, Client>(),
     nextTab: 1,
@@ -118,19 +118,19 @@ export function installSessions(server: PreviewServer | ViteDevServer) {
         return response.end('true');
       }
       if (client.author === 'benoit' && room.locked) return response.writeHead(403).end();
-      const { id, baseRevision, document } = payload;
+      const { id, baseRevision, document, structure } = payload;
       if (typeof id !== 'string' || !id || !Number.isSafeInteger(baseRevision) || baseRevision < 0) {
         return response.writeHead(400).end();
       }
-      const content = JSON.stringify({ baseRevision, document });
+      const content = JSON.stringify({ baseRevision, document, structure });
       if (room.accepted.has(id)) {
         if (room.accepted.get(id) !== content) return response.writeHead(409).end();
         return response.end('true');
       }
       if (baseRevision !== room.snapshot.revision) return response.end('false');
-      parseSurveyDocument(JSON.stringify(document));
+      checkStructure(document, structure);
       const revision = baseRevision + 1;
-      room.snapshot = { revision, document };
+      room.snapshot = { revision, document, structure };
       room.accepted.set(id, content);
       // Exercise duplicate delivery (including the author's own notification).
       for (const { stream } of room.clients.values()) stream.write(('data: ' + revision + '\n\n').repeat(2));

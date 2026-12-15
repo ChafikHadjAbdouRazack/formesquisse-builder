@@ -108,6 +108,32 @@ test('synchronise deux profils avec le paquet installé et isole le second devis
     await expect(other.getByText('Connected · Revision 0')).toBeVisible();
     await expect(other.getByRole('button', { name: 'Nom complet' })).toBeVisible();
     expect(writes).toEqual(Array(3).fill('/api/devis/A'));
+
+    // Keep the same base revision while the two profiles edit independently.
+    await peer.getByRole('button', { name: 'Déconnecter' }).click();
+    await peer.getByRole('button', { name: 'Courriel professionnel', exact: true }).click();
+    await peer.getByRole('textbox', { name: 'Texte d’aide' }).fill('Utilisez votre adresse de travail');
+    await page.getByRole('button', { name: 'Courriel professionnel', exact: true }).click();
+    await page.getByRole('button', { name: 'Monter', exact: true }).click();
+    await expect(page.getByText('Connecté · Révision 4')).toBeVisible();
+    await peer.getByRole('button', { name: 'Reconnecter' }).click();
+    for (const client of [page, peer]) {
+      await expect(client.getByText('Connecté · Révision 5')).toBeVisible();
+      await client.getByRole('button', { name: 'Courriel professionnel', exact: true }).click();
+      await expect(client.getByRole('button', { name: 'Monter', exact: true })).toBeDisabled();
+      await expect(client.getByRole('textbox', { name: 'Texte d’aide' })).toHaveValue('Utilisez votre adresse de travail');
+    }
+
+    await peer.getByRole('button', { name: 'Déconnecter' }).click();
+    for (const client of [peer, page]) {
+      await client.getByRole('button', { name: 'Dupliquer', exact: true }).click();
+    }
+    await expect(page.getByText('Connecté · Révision 6')).toBeVisible();
+    await peer.getByRole('button', { name: 'Reconnecter' }).click();
+    for (const client of [page, peer]) {
+      await expect(client.getByText('Connecté · Révision 7')).toBeVisible();
+      await expect(client.getByRole('button', { name: 'Courriel professionnel (copie)', exact: true })).toHaveCount(2);
+    }
   } finally {
     await Promise.all([peer.close(), other.close()]);
   }

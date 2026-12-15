@@ -457,7 +457,7 @@ Dans une transaction, `commit` doit respecter cet ordre.
 2. Si la révision de base est dépassée, renvoyer `false`. Pour toute autre erreur, rejeter la promesse.
 3. Sinon, adopter le document exact, incrémenter la révision de un, mémoriser l’opération pour les reprises et renvoyer `true`. Notifier les autres clients après validation.
 
-**Conflits.** La session compare la base commune, le brouillon et la dernière version acceptée. Les propriétés indépendantes se combinent. Si les deux auteurs ont changé la même propriété différemment, la valeur déjà acceptée prévaut. `takeConflicts()` renvoie puis vide les chemins écartés, par exemple `["pages", "0", "elements", "0", "title"]`. Deux modifications concurrentes d’une liste se combinent uniquement si ses membres gardent les mêmes noms uniques, types et positions. Sinon la liste distante entière prévaut, notamment en cas de déplacement, de renommage ou de liste anonyme. La session vérifie la structure du résultat avant envoi.
+**Conflits.** La session compare la base commune, le brouillon et la dernière version acceptée. Les propriétés indépendantes se combinent. Si les deux auteurs ont changé la même propriété différemment, la valeur déjà acceptée prévaut. `takeConflicts()` renvoie puis vide les chemins écartés, par exemple `["pages", "0", "elements", "0", "title"]`. Sans identités de session, deux modifications concurrentes d’une liste se combinent uniquement si ses membres gardent les mêmes noms uniques, types et positions. Sinon la liste distante entière prévaut, notamment en cas de déplacement, de renommage ou de liste anonyme. La session vérifie la structure du résultat avant envoi.
 
 **Reprise.** En cas de coupure, gardez la session en mémoire et rappelez `sync()`. Un accusé perdu entraîne le renvoi de la même opération avec le même identifiant. Les saisies ultérieures restent locales jusqu’au prochain envoi. Après cinq refus de révision pendant un appel, relancez la synchronisation après un délai. Vérifiez `hasPendingChanges` et consultez les conflits même après une erreur. Recharger la page perd les changements locaux non transmis.
 
@@ -513,6 +513,25 @@ Le Builder expose deux propriétés facultatives. Passez un callback stable à `
 Le service de démonstration simule des identités choisies par URL. Chaque flux reçoit une clé éphémère privée et un numéro public. Le client signale sa sélection à chaque changement et toutes les deux secondes. Seule Aïcha peut changer le droit de Benoît sur le devis courant. En production, l’hôte doit authentifier chaque auteur, limiter les lectures et abonnements au document autorisé et revérifier le droit d’écriture dans chaque transaction, y compris lors d’une reprise. Appliquez aussi `configuration.readOnly` dans l’interface.
 
 Pour un refus définitif, faites lever `FormesquisseWriteDenied` par `commit`. La session continue de lire les révisions. Récupérez le dernier brouillon refusé avec `session.takeRefusedDraft()` lors de la notification suivante. Cette lecture vide la copie en mémoire. Réservez `false` aux révisions périmées et les autres erreurs aux interruptions, afin de conserver les reprises idempotentes.
+
+### Fusion des modifications de structure
+
+Pour activer ce mode, l’hôte crée une seule fois `structure = createFormesquisseStructure(document)` à l’ouverture du document partagé. Conservez et transmettez ensemble `{ revision, document, structure }`. Chaque `commit` doit contrôler les droits, la révision et l’unicité de l’opération, valider la table et la conserver avec le schéma de façon atomique. Une nouvelle lecture de la même révision doit restituer la même table. Les transports qui omettent toujours `structure` gardent le comportement historique.
+
+`structure` contient un identifiant unique par page, panneau et question, dans l’ordre du parcours en profondeur, parent avant enfants. La page implicite d’un formulaire à liste racine compte aussi. Seul `session.document` est destiné à l’export SurveyJS.
+
+Dans le concepteur, branchez `onSessionEdit={session.edit}` et réservez `onChange` aux autres usages. Pour une intégration sans React, `session.edit(document, indices)` attend pour chaque entrée sa position précédente à partir de zéro ou `-1` pour une création. Par exemple, passer de page, nom, courriel à page, courriel, copie, nom donne `[0, 2, -1, 1]`. Pour une simple saisie, `session.edit(document)` suffit. Lors d’un remplacement JSON complet, fournissez de nouvelles identités si la provenance est inconnue.
+
+Les propriétés suivent leur élément pendant les déplacements et renommages. Deux groupes ajoutés avant le même voisin conservé, ou en fin de liste, se classent selon l’identifiant de leur premier élément par ordre lexical. Un nouvel élément local qui porterait le même nom technique reçoit un suffixe disponible comme `_2`. Les références SurveyJS reconnues suivent leur cible, y compris dans les conditions. Les chaînes littérales et métadonnées personnalisées restent intactes.
+
+`takeConflicts()` indique l’identité et la propriété en concurrence, ou `order` pour un ordre incompatible. En cas d’ambiguïté globale (parent disparu, référence dont la cible a disparu, noms répétés entre modèles dynamiques), la session conserve la version acceptée et signale `structure`. Les expressions propres à une extension hôte ne sont pas interprétées. Conservez une copie locale avant la synchronisation pour pouvoir arbitrer manuellement.
+
+#### Recette avant fusion de la PR 62
+
+1. Avec `npm run dev:coedition`, ouvrez [Aïcha](http://127.0.0.1:5176/?mode=coedition&devis=A) et [Benoît](http://127.0.0.1:5176/?mode=coedition&devis=A&auteur=benoit) dans deux profils. Déconnectez Benoît avec le bouton de la démo, puis saisissez un texte d’aide sur **Adresse e-mail**.
+2. Chez Aïcha, sélectionnez **Adresse e-mail** puis **Monter**. Reconnectez Benoît. Vérifiez dans les deux profils que la question est en tête, avec son aide et la même révision.
+3. Déconnectez à nouveau Benoît. Dans chaque profil, dupliquez la même question et donnez aux copies deux libellés distincts. Reconnectez Benoît. Vérifiez une occurrence de chaque copie, le même ordre et deux noms techniques distincts après rechargement.
+4. Exécutez `npm run build --workspace formesquisse-builder` puis `npx vitest run packages/builder/test/structure.test.mjs --reporter=verbose`. Vérifiez notamment la copie suivie du renommage, la suppression concurrente, les ordres incompatibles et l’absence d’identités dans le schéma.
 
 ### Tester la coédition dans la démo
 

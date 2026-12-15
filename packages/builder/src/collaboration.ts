@@ -1,3 +1,4 @@
+import { checkStructure, mergeStructure, sameLayout } from './collaboration-structure.js';
 import { isSurveyObject } from './question-types.js';
 import type { SurveyObject } from './question-types.js';
 import { parseSurveyDocument } from './survey-document.js';
@@ -5,12 +6,14 @@ import { parseSurveyDocument } from './survey-document.js';
 export interface FormesquisseSnapshot {
   revision: number;
   document: SurveyObject;
+  structure?: string[];
 }
 
 export interface FormesquisseOperation {
   id: string;
   baseRevision: number;
   document: SurveyObject;
+  structure?: string[];
 }
 
 /** The host definitively refused this write. Network failures must use a different error. */
@@ -79,6 +82,8 @@ export function createFormesquisseCollaboration(
 ) {
   let base = checkedSnapshot(initial);
   let local = base.document;
+  let structure = base.structure;
+  const changed = () => !equal(local, base.document) || !equal(structure, base.structure);
   let pending: FormesquisseOperation | undefined;
   let refused: SurveyObject | undefined;
   let running: Promise<void> | undefined;
@@ -103,11 +108,12 @@ export function createFormesquisseCollaboration(
           // Keep the latest draft (including typing during the request) outside the retry queue.
           refused = local;
           local = base.document;
+          structure = base.structure;
           pending = undefined;
           continue;
         }
         signal?.throwIfAborted();
-        if (accepted) base = { revision: pending.baseRevision + 1, document: pending.document };
+        if (accepted) base = { revision: pending.baseRevision + 1, document: pending.document, structure: pending.structure };
         stale = !accepted;
         pending = undefined;
       }
@@ -115,18 +121,33 @@ export function createFormesquisseCollaboration(
       const latest = checkedSnapshot(await transport.read(signal));
       signal?.throwIfAborted();
       if (latest.revision < expected) throw new Error('Révision annoncée indisponible.');
+      if (!!latest.structure !== !!base.structure || (latest.revision === base.revision && !equal(latest.structure, base.structure))) {
+        throw new Error('Structure de session incohérente.');
+      }
       if (latest.revision < base.revision || (latest.revision === base.revision && (stale || !equal(latest.document, base.document)))) {
         throw new Error('Révision de collaboration incohérente.');
       }
       if (latest.revision > base.revision) {
         const discarded: string[][] = [];
-        local = copyDocument(merge(base.document, local, latest.document, [], discarded) as SurveyObject);
+        if (!changed()) {
+          local = latest.document;
+          structure = latest.structure;
+        } else if (base.structure && structure && latest.structure) {
+          const result = mergeStructure(
+            { document: base.document, structure: base.structure }, { document: local, structure },
+            { document: latest.document, structure: latest.structure }, merge, discarded,
+          );
+          local = copyDocument(result.document);
+          structure = result.structure;
+        } else {
+          local = copyDocument(merge(base.document, local, latest.document, [], discarded) as SurveyObject);
+        }
         conflicts.push(...discarded);
         base = latest;
       }
-      if (equal(local, base.document)) return;
+      if (!changed()) return;
       if (stale && ++retries >= 5) throw new Error('Modifications concurrentes répétées. Relancez la synchronisation.');
-      pending = { id: nextId(), baseRevision: base.revision, document: local };
+      pending = { id: nextId(), baseRevision: base.revision, document: local, ...(structure && { structure }) };
     }
   }
 
@@ -139,7 +160,7 @@ export function createFormesquisseCollaboration(
           await synchronize(signal);
           signal?.throwIfAborted();
           // A notification or edit may have arrived while a read was in flight.
-        } while (base.revision < target || !equal(local, base.document));
+        } while (base.revision < target || changed());
       } finally {
         if (!signal?.aborted) running = undefined;
       }
@@ -177,7 +198,7 @@ export function createFormesquisseCollaboration(
       sync().then(() => {
         refreshing = false;
         if (controller.signal.aborted) return;
-        if (base.revision < target || !equal(local, base.document)) refresh();
+        if (base.revision < target || changed()) refresh();
         else onUpdate();
       }, fail);
     }
@@ -204,15 +225,28 @@ export function createFormesquisseCollaboration(
   return {
     get document() { return structuredClone(local); },
     get revision() { return base.revision; },
-    get hasPendingChanges() { return !!pending || !equal(local, base.document); },
+    get hasPendingChanges() { return !!pending || changed(); },
     takeRefusedDraft() {
       const draft = refused;
       refused = undefined;
       return draft && structuredClone(draft);
     },
     takeConflicts() { return conflicts.splice(0); },
-    edit(document: SurveyObject) {
-      local = copyDocument(document);
+    get structure() { return structure?.slice(); },
+    edit(document: SurveyObject, previousIndices?: number[]) {
+      const next = copyDocument(document);
+      if (structure) {
+        if (!previousIndices && !sameLayout(local, next)) throw new Error('Positions de session requises.');
+        const previous = structure;
+        const ids = previousIndices?.map(index => {
+          if (index === -1) return crypto.randomUUID();
+          if (!Number.isInteger(index) || !previous[index]) throw new Error('Position de session invalide.');
+          return previous[index];
+        }) ?? previous;
+        checkStructure(next, ids);
+        structure = ids;
+      }
+      local = next;
       publish?.();
     },
     sync,
@@ -220,7 +254,8 @@ export function createFormesquisseCollaboration(
   };
 }
 
-function checkedSnapshot({ revision, document }: FormesquisseSnapshot): FormesquisseSnapshot {
+function checkedSnapshot({ revision, document, structure }: FormesquisseSnapshot): FormesquisseSnapshot {
   if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Révision de collaboration invalide.');
-  return { revision, document: copyDocument(document) };
+  if (structure !== undefined) checkStructure(document, structure);
+  return { revision, document: copyDocument(document), structure: structure?.slice() };
 }

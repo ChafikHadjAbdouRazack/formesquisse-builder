@@ -15,7 +15,7 @@ export function copyTitle(title: unknown, fallback: string, suffix: string) {
 
 // Only rewrite SurveyJS references. In particular, literal choice values and
 // custom metadata that happen to contain a field name must survive the copy.
-function remap(object: SurveyObject, names: Map<string, string>) {
+export function remap(object: SurveyObject, names: Map<string, string>) {
   function reference(token: string, root: string) {
     const replacement = names.get(root.toLowerCase());
     return replacement ? '{' + replacement : token;
@@ -27,6 +27,10 @@ function remap(object: SurveyObject, names: Map<string, string>) {
     return Object.fromEntries(Object.entries(value).map(([key, child]) => {
       const kind = text ? 'text' : referenceProperty(parent, key);
       if (typeof child === 'string') {
+        if (parent === 'triggers' && (key === 'gotoName' || key === 'fromName' || key === 'name'
+          || (key === 'setToName' && value.isVariable !== true))) {
+          return [key, child.replace(/^[^.[\]]+/, root => names.get(root.toLowerCase()) ?? root)];
+        }
         if (kind === 'name' || (value === object && key === 'valueName')) {
           return [key, names.get(child.toLowerCase()) ?? child];
         }

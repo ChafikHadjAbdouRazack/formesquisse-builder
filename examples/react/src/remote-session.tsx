@@ -174,6 +174,6 @@ export function RemoteSession() {
     {session && snapshot && <FormesquisseBuilder document={snapshot.document} preserveSelection
       navigationRef={navigation} onLocationChange={select}
       configuration={{ readOnly: readOnly || state === 'connecting', tabs: ['designer'], locale: english ? 'en' : 'fr', direction }}
-      onChange={session.edit} />}
+      onSessionEdit={session.edit} />}
   </div>;
 }

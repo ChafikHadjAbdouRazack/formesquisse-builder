@@ -65,5 +65,6 @@ function SurveyPreview(props: Pick<FormesquisseBuilderProps, 'publicHeading' | '
 export { createFormesquissePreset, parseFormesquissePreset, configurationFromPreset } from './editor-preset.js';
 export type { FormesquissePreset } from './editor-preset.js';
 export { FormesquissePresetEditor } from './preset-editor.js';
+export { createFormesquisseStructure } from './collaboration-structure.js';
 export { createFormesquisseCollaboration, FormesquisseWriteDenied } from './collaboration.js';
 export type { FormesquisseSnapshot, FormesquisseOperation, FormesquisseTransport } from './collaboration.js';
