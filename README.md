@@ -2,7 +2,7 @@
 
 Éditeur visuel de formulaires pour **React 19**, distribué sous licence MIT. Créez des questionnaires multipages, définissez des règles et testez les parcours de réponse à partir d’un document JSON SurveyJS.
 
-[Essayer la démo](https://chafikhadjabdourazack.github.io/formesquisse-builder/demo/) · [Guide de conception](docs/guide.md) · [API React](docs/api-react.md) · [npm](https://www.npmjs.com/package/formesquisse-builder) · [Notes de version](docs/notes-de-version.md)
+[Essayer la démo](https://chafikhadjabdourazack.github.io/formesquisse-builder/demo/) · [Documentation en ligne](https://chafikhadjabdourazack.github.io/formesquisse-builder/) · [Guide de conception](docs/guide.md) · [API React](docs/api-react.md) · [npm](https://www.npmjs.com/package/formesquisse-builder) · [Notes de version](docs/notes-de-version.md)
 
 ![Demande de devis dans Formesquisse Builder, avec les types de questions, les deux pages et les propriétés du champ sélectionné](docs/captures/concepteur.png)
 

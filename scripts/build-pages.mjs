@@ -4,7 +4,8 @@ import { Marked, Renderer, marked } from 'marked';
 
 const root = new URL('../', import.meta.url);
 const output = new URL('dist/pages/formesquisse-builder/', root);
-const repository = 'https://github.com/ChafikHadjAbdouRazack/formesquisse-builder';
+const manifest = JSON.parse(await readFile(new URL('packages/builder/package.json', root), 'utf8'));
+const repository = manifest.repository.url.replace(/^git\+/, '').replace(/\.git$/, '');
 const repositoryFiles = new URL(`${repository}/blob/main/`);
 const compatibilityPath = 'docs/compatibilite-json.md';
 const guidePath = 'docs/pages/installation.md';
@@ -12,8 +13,9 @@ const screenshot = 'concepteur.png';
 
 const apiPath = 'docs/api-react.md';
 const authorPath = 'docs/guide.md';
-const [api, guide, compatibility, author] = await Promise.all(
-  [apiPath, guidePath, compatibilityPath, authorPath].map(async path => marked.lexer(await readFile(new URL(path, root), 'utf8'))),
+const securityPath = 'SECURITY.md';
+const [api, guide, compatibility, author, security] = await Promise.all(
+  [apiPath, guidePath, compatibilityPath, authorPath, securityPath].map(async path => marked.lexer(await readFile(new URL(path, root), 'utf8'))),
 );
 
 function renderMarkdown(tokens, source, prefix) {
@@ -39,6 +41,7 @@ function renderMarkdown(tokens, source, prefix) {
     if (path.startsWith('docs/exemples/')) href = `${prefix}${path.slice('docs/'.length)}${url.hash}`;
     if (path === apiPath) href = `${prefix}api/${url.hash}`;
     if (path === authorPath) href = `${prefix}guide/${url.hash}`;
+    if (path === securityPath) href = `${prefix}securite/${url.hash}`;
     if (path === 'README.md' && url.hash === '#installation') href = `${prefix}#installation`;
 
     return Renderer.prototype.link.call(this, { ...token, href });
@@ -107,6 +110,7 @@ function page({ title, path, tokens, source }) {
   <footer class="site-footer">
     <div class="shell footer-content">
       <a href="${repository}">Code source sur GitHub</a>
+      <a href="${prefix}securite/">Signaler une faille</a>
       <a href="${prefix}demo/licenses.md">Licences des dépendances</a>
       <a href="${prefix}licence.txt">Licence MIT</a>
     </div>
@@ -124,6 +128,7 @@ const pages = [
   { title: 'Concevoir un formulaire · Formesquisse Builder', path: 'guide/', tokens: author, source: authorPath },
   { title: 'API React · Formesquisse Builder', path: 'api/', tokens: api, source: apiPath },
   { title: 'Compatibilité JSON · Formesquisse Builder', path: 'compatibilite/', tokens: compatibility, source: compatibilityPath },
+  { title: 'Sécurité · Formesquisse Builder', path: 'securite/', tokens: security, source: securityPath },
 ];
 
 await Promise.all([

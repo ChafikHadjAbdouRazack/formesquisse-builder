@@ -3,6 +3,7 @@
   "version": "0.2.1",
   "description": "Éditeur visuel de formulaires SurveyJS pour React",
   "license": "MIT",
+  "homepage": "https://chafikhadjabdourazack.github.io/formesquisse-builder/",
   "type": "module",
   "repository": {
     "type": "git",
