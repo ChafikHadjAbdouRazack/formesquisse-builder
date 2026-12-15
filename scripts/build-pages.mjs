@@ -19,9 +19,11 @@ const [api, guide, compatibility, author] = await Promise.all(
 function renderMarkdown(tokens, source, prefix) {
   const slugger = new GithubSlugger();
   const renderer = new Renderer();
+  let section;
 
   renderer.heading = function (token) {
     const id = slugger.slug(token.text);
+    section = id;
     return `<h${token.depth} id="${id}">${this.parser.parseInline(token.tokens)}</h${token.depth}>\n`;
   };
 
@@ -44,7 +46,11 @@ function renderMarkdown(tokens, source, prefix) {
 
   renderer.table = function (token) {
     const table = Renderer.prototype.table.call(this, token);
-    return `<div class="table-scroll" role="region" aria-label="Tableau" tabindex="0">${table}</div>\n`;
+    return `<div class="table-scroll" role="region" aria-labelledby="${section}" tabindex="0">${table}</div>\n`;
+  };
+
+  renderer.code = function (token) {
+    return Renderer.prototype.code.call(this, token).replace('<pre>', '<pre tabindex="0">');
   };
 
   return new Marked({ renderer }).parser(tokens);
@@ -79,6 +85,7 @@ function page({ title, path, tokens, source }) {
   <title>${title}</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="${prefix}style.css">
+  <script src="${prefix}defilement.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -126,6 +133,7 @@ await Promise.all([
     await writeFile(new URL('index.html', directory), page(entry));
   }),
   cp(new URL('docs/pages/style.css', root), new URL('style.css', output)),
+  cp(new URL('docs/pages/defilement.js', root), new URL('defilement.js', output)),
   cp(new URL('LICENSE', root), new URL('licence.txt', output)),
   cp(new URL(`docs/captures/${screenshot}`, root), new URL(`media/${screenshot}`, output)),
   cp(new URL('docs/exemples/', root), new URL('exemples/', output), { recursive: true }),

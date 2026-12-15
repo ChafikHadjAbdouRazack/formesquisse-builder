@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { surveyLocalization } from 'survey-core';
+import 'survey-core/survey.i18n';
 import { useEditorLocalization } from './editor-localization.js';
 import { downloadText } from './json-download.js';
 import { getPageTitle } from './survey-document.js';

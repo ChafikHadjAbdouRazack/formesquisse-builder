@@ -6,9 +6,9 @@ export async function addQuestion(page: Page, type: string, label: string) {
   await page.getByLabel('Libellé', { exact: true }).fill(label);
 }
 
-export async function exportForm(page: Page, testInfo: TestInfo) {
+export async function exportForm(page: Page, testInfo: TestInfo, clickOptions?: { delay: number }) {
   const downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Exporter le JSON' }).click();
+  await page.getByRole('button', { name: 'Exporter le JSON' }).click(clickOptions);
   const download = await downloading;
   const path = testInfo.outputPath(download.suggestedFilename());
   await download.saveAs(path);

@@ -6,7 +6,9 @@ Le paquet fournit un module ESM, les déclarations TypeScript et les styles. Uti
 npm install formesquisse-builder
 ```
 
-**Version publiée — 0.1.0.** L’exemple ci-dessous fonctionne avec cette version. La documentation de la branche présente aussi la **0.2.0 en préparation**, dont la soumission par API, les extensions et la coédition. Pour les essayer, ouvrez la [démo](./demo/) ou, avec accès au dépôt, utilisez [l’archive candidate](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/blob/main/docs/validation-livraison.md).
+La [version 0.2.0 sur npm](https://www.npmjs.com/package/formesquisse-builder/v/0.2.0) inclut la soumission par API, les extensions et le contrat de coédition. La commande ci-dessus installe la dernière version disponible.
+
+En 0.2.0, contrôlez les [listes de choix distantes](./guide/#contrôler-les-choix-distants) après avoir dupliqué une page, renommé ou supprimé un champ.
 
 ## Monter l’éditeur
 

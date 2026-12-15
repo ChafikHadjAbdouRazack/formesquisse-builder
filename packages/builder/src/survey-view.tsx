@@ -1,8 +1,9 @@
 import DOMPurify from 'dompurify';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Model, Serializer, surveyLocalization } from 'survey-core';
 import type { CompleteEvent, ClearFilesEvent, DownloadFileEvent, ISurveyOptions, UploadFilesEvent } from 'survey-core';
-import 'survey-core/survey.i18n';
+import 'survey-core/i18n/french';
 import { Survey } from 'survey-react-ui';
 import { useEditorLocalization } from './editor-localization.js';
 import type { SurveyElement, SurveyObject } from './question-types.js';
@@ -10,6 +11,7 @@ import { fileMessages } from './question-types.js';
 import type { FormesquisseDestination } from './survey-document.js';
 import { isAvailableDestination, splitSurveyDocument, surveyDestinationKey, surveyThemeKey } from './survey-document.js';
 import { getRenderableTheme } from './survey-theme.js';
+import { getOpeningLocale } from './survey-translations.js';
 import type { FormesquisseTheme } from './survey-theme.js';
 
 // SurveyJS 3.3 defines these localized captions on the model but omits several from its JSON serializer.
@@ -193,14 +195,36 @@ function SubmittingSurvey({ model, onSubmit, destinationId, destinations = [], e
   );
 }
 
-export function SurveyView({ schema, theme, attachmentHandlers, onSubmit, destinations, preview = false }: {
+const AdditionalLocales = lazy(() => import('./additional-locales.js'));
+
+export function SurveyLocales({ locales, children }: { locales: string[]; children: ReactNode }) {
+  const { t } = useEditorLocalization();
+  if (locales.every(code => code === 'fr' || code === 'en')) return children;
+  return (
+    <Suspense fallback={<p role="status">{t('Chargement…')}</p>}>
+      <AdditionalLocales>{children}</AdditionalLocales>
+    </Suspense>
+  );
+}
+
+interface SurveyViewProps {
   destinations?: readonly FormesquisseDestination[];
   schema: object;
   theme?: FormesquisseTheme;
   attachmentHandlers?: FormesquisseAttachmentHandlers;
   onSubmit?: FormesquisseSubmitHandler;
   preview?: boolean;
-}) {
+}
+
+export function SurveyView(props: SurveyViewProps) {
+  return (
+    <SurveyLocales locales={[getOpeningLocale(props.schema as SurveyObject)]}>
+      <LoadedSurveyView {...props} />
+    </SurveyLocales>
+  );
+}
+
+function LoadedSurveyView({ schema, theme, attachmentHandlers, onSubmit, destinations, preview = false }: SurveyViewProps) {
   const { onUploadFiles, onDownloadFile, onClearFiles } = attachmentHandlers ?? {};
   const model = useMemo(() => preview ? createPreviewSurveyModel(schema) : createSurveyModel(schema, theme),
     [schema, theme, preview]);

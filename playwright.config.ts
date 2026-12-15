@@ -9,7 +9,7 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     { name: 'firefox', use: { browserName: 'firefox' }, testMatch: '**/compatibilite.spec.ts' },
-    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: '**/compatibilite.spec.ts' },
+    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: ['**/compatibilite.spec.ts', '**/documentation.spec.ts'] },
   ],
   webServer: {
     command: 'npm run preview -- --outDir ../../dist/verification --host 127.0.0.1 --port 4175 --strictPort',

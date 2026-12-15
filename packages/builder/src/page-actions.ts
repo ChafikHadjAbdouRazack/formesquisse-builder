@@ -3,6 +3,7 @@ import type { SurveyElement, SurveyObject } from './question-types.js';
 import { getElementNames, isDynamicPanel, isPanel } from './survey-document.js';
 import type { ElementEntry, Page } from './survey-document.js';
 import { getSurveyLayout } from './survey-layout.js';
+import { referenceProperty } from './survey-reference-properties.js';
 
 export function copyTitle(title: unknown, fallback: string, suffix: string) {
   if (!isSurveyObject(title)) return fallback + suffix;
@@ -12,8 +13,6 @@ export function copyTitle(title: unknown, fallback: string, suffix: string) {
   ]));
 }
 
-const dynamicText = new Set(['title', 'description', 'text', 'html', 'placeholder', 'navigationTitle', 'navigationDescription', 'requiredErrorText']);
-
 // Only rewrite SurveyJS references. In particular, literal choice values and
 // custom metadata that happen to contain a field name must survive the copy.
 function remap(object: SurveyObject, names: Map<string, string>) {
@@ -21,23 +20,24 @@ function remap(object: SurveyObject, names: Map<string, string>) {
     const replacement = names.get(root.toLowerCase());
     return replacement ? '{' + replacement : token;
   }
-  function visit(value: unknown, text = false): unknown {
+  function visit(value: unknown, parent = '', text = false): unknown {
     if (typeof value === 'string' && text) return value.replace(/\{([^{}.[\]]+)(?=[.\[}])/g, reference);
-    if (Array.isArray(value)) return value.map(item => visit(item, text));
+    if (Array.isArray(value)) return value.map(item => visit(item, parent, text));
     if (!isSurveyObject(value)) return value;
     return Object.fromEntries(Object.entries(value).map(([key, child]) => {
+      const kind = text ? 'text' : referenceProperty(parent, key);
       if (typeof child === 'string') {
-        if (key === 'choicesFromQuestion' || key === 'targetQuestion' || (value === object && key === 'valueName')) {
+        if (kind === 'name' || (value === object && key === 'valueName')) {
           return [key, names.get(child.toLowerCase()) ?? child];
         }
-        if (key === 'expression' || /(?:If|Expression)$/.test(key)
+        if (kind === 'expression'
           || ((key === 'min' || key === 'max') && child.startsWith('='))) {
           // Quoted constants in conditions are not references.
           return [key, child.replace(/'(?:''|[^'])*'|"(?:""|[^"])*"|\{([^{}.[\]]+)(?=[.\[}])/g,
             (token, root) => root ? reference(token, root) : token)];
         }
       }
-      return [key, visit(child, text || dynamicText.has(key))];
+      return [key, kind === 'text' || kind === 'container' ? visit(child, key, kind === 'text') : child];
     }));
   }
   return visit(object) as SurveyObject;

@@ -10,6 +10,7 @@ import type { ElementLocation } from './survey-layout.js';
 import { getTriggerType } from './survey-triggers.js';
 import { matchesValueReference } from './survey-calculations.js';
 import { getAdditionalRuleSources } from './survey-rule-sources.js';
+import { referenceProperty } from './survey-reference-properties.js';
 
 interface ExpressionContext {
   page?: Page;
@@ -121,7 +122,6 @@ export function inspectSurveyConditions(draft: SurveyDraft, elements: ElementLoc
 }
 
 const templateTextProperties = new Set(['templateTitle', 'templateTabTitle', 'templateDescription']);
-const textProperties = new Set(['title', 'description', 'html', 'completedHtml', 'completedBeforeHtml', 'loadingHtml']);
 
 export function inspectPreservedExpressions(draft: SurveyDraft, conditions: QuestionConditions, elements = getSurveyLayout(draft.pages).elements) {
   const expressions: PreservedExpression[] = [];
@@ -142,24 +142,25 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
     });
   }
 
-  function visit(value: unknown, label: string, path: string, context: ExpressionContext, text = false) {
+  function visit(value: unknown, label: string, path: string, context: ExpressionContext, text = false, parent = '') {
     if (Array.isArray(value)) {
-      value.forEach((item: unknown, index) => visit(item, label, `${path}[${index + 1}]`, context, text));
+      value.forEach((item: unknown, index) => visit(item, label, `${path}[${index + 1}]`, context, text, parent));
     } else if (isSurveyObject(value)) {
       for (const [key, child] of Object.entries(value)) {
         const property = path ? `${path}.${key}` : key;
         const owner = context.element ?? context.page?.properties;
         if (!path && owner && conditions.get(owner)?.[key as QuestionConditionProperty]?.editable) continue;
-        if (typeof child === 'string' && (key === 'expression' || /(?:If|Expression)$/.test(key))) {
+        const kind = text ? 'text' : referenceProperty(parent, key);
+        if (typeof child === 'string' && kind === 'expression') {
           add(label, property, getExpressionReferences(child), context);
-        } else if (typeof child === 'string' && (key === 'choicesFromQuestion' || key === 'targetQuestion' && context.element?.type === 'filter') && child) {
+        } else if (typeof child === 'string' && kind === 'name' && child && (key !== 'targetQuestion' || context.element?.type === 'filter')) {
           const name = child.toLowerCase();
           add(label, property, context.templates.length ? [name, `panel.${name}`] : [name], context);
         } else if (!path && context.element?.type === 'text' && (key === 'min' || key === 'max')
           && typeof child === 'string' && child.startsWith('=')) {
           add(label, property, getExpressionReferences(child.slice(1)), context);
-        } else {
-          visit(child, label, property, context, text || textProperties.has(key));
+        } else if (kind === 'text' || kind === 'container') {
+          visit(child, label, property, context, kind === 'text', key);
         }
       }
     } else if (text && typeof value === 'string') {

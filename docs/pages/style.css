@@ -201,6 +201,11 @@ h1 {
   background: #f4f7f8;
 }
 
+.document :is(pre, .table-scroll):focus-visible {
+  outline-width: 3px;
+  outline-offset: 2px;
+}
+
 .document :not(pre) > code {
   border-radius: 0.25rem;
   padding: 0.12rem 0.25rem;

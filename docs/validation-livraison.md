@@ -1,11 +1,12 @@
-# Valider la version candidate 0.2.0
+# Valider l’archive de la branche
 
-Pour une vérification locale, lancez `npm run build` puis `npm run test:package` et utilisez le fichier dans `dist/npm/`. Pour vérifier la livraison GitHub, téléchargez **paquet-npm** depuis l’exécution réussie de la CI de la PR et extrayez le fichier `formesquisse-builder-0.2.0.tgz`. Conservez cette archive pour tous les parcours de l’application indépendante.
+Pour une vérification locale, lancez `npm run build` puis `npm run test:package`. Pour vérifier la livraison GitHub, téléchargez **paquet-npm** depuis la CI réussie de la PR et extrayez le fichier `.tgz` dans `dist/npm/`. Conservez la même archive pour tous les parcours de l’application indépendante.
 
-Depuis la racine du dépôt, sur la branche de la PR, préparez une application React propre avec Node.js 24. Remplacez le chemin de l’archive par son chemin absolu.
+Exécutez ces commandes depuis la racine de la branche testée, avec Node.js 24.
 
 ```sh
-archive="/chemin/vers/formesquisse-builder-0.2.0.tgz"
+version=$(node -p "require('./packages/builder/package.json').version")
+archive="$PWD/dist/npm/formesquisse-builder-$version.tgz"
 application="$(mktemp -d)"
 cp -R examples/react/src "$application/"
 cp examples/react/index.html examples/react/package.json examples/react/tsconfig.json examples/react/vite.config.ts "$application/"
@@ -22,6 +23,10 @@ Ouvrez l’adresse affichée par Vite dans une fenêtre privée. Laissez **Limit
 Vérifiez le devis, l’atelier et la soumission dans l’application indépendante. Utilisez la démo du même commit pour la destination des réponses, le [quiz minuté](parcours.md#vérifier-un-quiz-minuté), la [coédition à deux sessions](api-react.md#tester-la-coédition-dans-la-démo) et l’[échange avec Creator](compatibilite-json.md#tester-un-aller-retour-avec-creator).
 
 Consignez la version, le SHA Git, le lien de CI, l’empreinte SHA-256 du fichier, le navigateur et le résultat de chaque parcours. Pour toute anomalie, joignez les étapes et le résultat attendu. Gardez les traces contenant des données privées hors du dépôt.
+
+## Choix distants
+
+Rejouez `npm run test:e2e -- choix-distants` sur l’archive installée. Les deux villes doivent produire des listes distinctes après annulation, rétablissement et réimport. Vérifiez aussi que le dialogue empêche la suppression et le renommage du champ lorsque seule l’URL le référence. [Vérification manuelle](guide.md#contrôler-les-choix-distants)
 
 ## Inscription à un atelier
 

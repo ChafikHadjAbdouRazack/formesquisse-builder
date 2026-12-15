@@ -27,6 +27,14 @@ Sélectionnez une question puis utilisez **Monter**, **Descendre** ou **Page de 
 
 **Dupliquer la page** insère une copie immédiatement après la source. La copie utilise de nouveaux noms techniques pour ses champs globaux. Les noms locaux des modèles répétables sont conservés. Vérifiez les expressions spécifiques à votre application et les déclencheurs globaux dans **Règles**. **Annuler** retire la copie en une action.
 
+## Contrôler les choix distants
+
+Lorsqu’une liste utilise l’URL `/salles?ville={ville}`, le champ `ville` détermine les options proposées. Dans l’onglet **JSON**, vérifiez la propriété `choicesByUrl.url`. Après duplication, si le champ de la copie s’appelle `question_3`, son URL doit contenir `{question_3}`. Gardez `{ville}` uniquement si la liste doit réellement dépendre de la première page.
+
+En 0.2.0, faites cette vérification après chaque copie, renommage ou suppression. Enregistrez une sauvegarde avant toute correction. Dans **Aperçu**, saisissez Cotonou puis Parakou sur les deux pages et vérifiez que chaque liste affiche les bonnes salles.
+
+Le correctif 0.2.1 adapte les références lors des nouvelles copies. Si un champ est utilisé par une URL, l’éditeur signale la liste concernée. Modifiez **URL de l’API** avant de retirer le champ. Pour le renommer, modifiez son nom et la référence ensemble dans **JSON**. Revoyez les formulaires antérieurs manuellement, car une ancienne référence peut toujours désigner un champ valide.
+
 ## Tester les deux parcours
 
 Ouvrez **Aperçu** et choisissez **Mobile**. Laissez le nom vide et essayez de passer à la page suivante. Renseignez ensuite un nom fictif et testez les deux profils.

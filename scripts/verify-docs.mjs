@@ -7,6 +7,17 @@ import { marked } from 'marked';
 const site = 'dist/pages';
 const links = [];
 const anchors = new Map();
+const notes = readFileSync('docs/notes-de-version.md', 'utf8');
+const released = /^## (\d+\.\d+\.\d+) · (?!En préparation)/m.exec(notes)?.[1];
+const { version } = JSON.parse(readFileSync('packages/builder/package.json', 'utf8'));
+if (!released || !notes.startsWith('# Notes de version\n\n## ' + version + ' · ')) {
+  throw new Error('Vérifiez la version du paquet et les notes de version.');
+}
+for (const file of ['README.md', 'docs/pages/installation.md', 'docs/api-react.md']) {
+  if (!readFileSync(file, 'utf8').includes('https://www.npmjs.com/package/formesquisse-builder/v/' + released + ')')) {
+    throw new Error(`${file} doit référencer la version publiée ${released} sur npm.`);
+  }
+}
 for (const file of globSync(['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/*.md', 'packages/builder/README.md'])) {
   const ids = new Set();
   const slugger = new GithubSlugger();

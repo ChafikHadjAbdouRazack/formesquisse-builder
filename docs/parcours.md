@@ -387,7 +387,8 @@ npm run preview -- --outDir ../../dist/verification --host 127.0.0.1 --port 4175
 Après `npm run build` et `npm run test:package`, essayez l’archive dans un projet React indépendant. Exécutez ces commandes depuis la racine du dépôt avec Node.js 24.
 
 ```sh
-archive="$PWD/dist/npm/formesquisse-builder-0.2.0.tgz"
+version=$(node -p "require('./packages/builder/package.json').version")
+archive="$PWD/dist/npm/formesquisse-builder-$version.tgz"
 exemple="$(mktemp -d)"
 cp -R examples/react/. "$exemple/"
 cd "$exemple"
@@ -396,7 +397,7 @@ npm run build
 npm run dev
 ```
 
-Ouvrez l’adresse affichée par Vite. Ajoutez une question, vérifiez **Brouillon enregistré**, puis rechargez la page pour retrouver la question. Vous pouvez aussi télécharger l’archive `paquet-npm` depuis GitHub Actions et installer son `.tgz` dans une application React existante. Pour tester les changements de la branche, utilisez son archive de CI. La version 0.1.0 du registre correspond à la première livraison.
+Ouvrez l’adresse affichée par Vite. Ajoutez une question, vérifiez **Brouillon enregistré**, puis rechargez la page pour retrouver la question. Vous pouvez aussi télécharger l’archive `paquet-npm` depuis GitHub Actions et installer son `.tgz` dans une application React existante. Pour tester les changements de la branche, utilisez son archive de CI.
 
 Pour rejouer la matrice après `npm ci` et l’installation des navigateurs indiquée plus haut, lancez ces commandes depuis la racine.
 

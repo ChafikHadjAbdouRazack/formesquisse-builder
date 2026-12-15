@@ -1,6 +1,16 @@
 # Notes de version
 
-## 0.2.0 · En préparation
+## 0.2.1 · En préparation
+
+- La duplication d’une page adapte les références de `choicesByUrl.url` aux nouveaux noms et préserve les métadonnées d’extension. Le renommage et la suppression signalent les URL à corriger avant de poursuivre.
+- La démo charge les thèmes, les traductions et les modes de sauvegarde et de coédition à la demande. Les langues supplémentaires sont chargées avant l’affichage du formulaire concerné.
+- Le guide distingue les tableaux par leur titre et permet de parcourir au clavier les extraits de code qui dépassent la largeur disponible.
+
+Les formulaires déjà enregistrés conservent leurs références. [Vérifier les choix distants](guide.md#contrôler-les-choix-distants) · [Tester l’archive de la branche](validation-livraison.md)
+
+## 0.2.0 · 15 décembre 2026
+
+[Installer la version 0.2.0 depuis npm](https://www.npmjs.com/package/formesquisse-builder/v/0.2.0)
 
 - La palette permet de rechercher un type et de le déposer directement dans une page ou un panneau. L’auteur peut dupliquer et réordonner les pages.
 - Les copies de questions conservent les traductions des titres. Le retour clavier depuis l’aperçu est synchronisé avec la fermeture du dialogue.
