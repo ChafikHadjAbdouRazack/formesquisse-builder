@@ -15,9 +15,11 @@ export interface FormesquisseOperation {
 
 /** One transport per document. Commits must be atomic and idempotent by id. */
 export interface FormesquisseTransport {
-  read(): Promise<FormesquisseSnapshot>;
+  read(signal?: AbortSignal): Promise<FormesquisseSnapshot>;
   /** True for an accepted operation (including retries), false for a stale base. */
-  commit(operation: FormesquisseOperation): Promise<boolean>;
+  commit(operation: FormesquisseOperation, signal?: AbortSignal): Promise<boolean>;
+  /** Announce the current revision on stream open, then each committed revision. */
+  subscribe?(notify: (revision: number) => void, onError: (error: unknown) => void): () => void;
 }
 
 function copyDocument(document: SurveyObject): SurveyObject {
@@ -78,18 +80,26 @@ export function createFormesquisseCollaboration(
   let running: Promise<void> | undefined;
   const conflicts: string[][] = [];
 
-  async function synchronize() {
+  let target = base.revision;
+  let connection: AbortController | undefined;
+  let publish: (() => void) | undefined;
+
+  async function synchronize(signal?: AbortSignal) {
     // Retry an uncertain commit before reading: it may already have been applied.
     let retries = 0;
     for (;;) {
       let stale = false;
       if (pending) {
-        const accepted = await transport.commit(structuredClone(pending));
+        const accepted = await transport.commit(structuredClone(pending), signal);
+        signal?.throwIfAborted();
         if (accepted) base = { revision: pending.baseRevision + 1, document: pending.document };
         stale = !accepted;
         pending = undefined;
       }
-      const latest = checkedSnapshot(await transport.read());
+      const expected = target;
+      const latest = checkedSnapshot(await transport.read(signal));
+      signal?.throwIfAborted();
+      if (latest.revision < expected) throw new Error('Révision annoncée indisponible.');
       if (latest.revision < base.revision || (latest.revision === base.revision && (stale || !equal(latest.document, base.document)))) {
         throw new Error('Révision de collaboration incohérente.');
       }
@@ -105,16 +115,88 @@ export function createFormesquisseCollaboration(
     }
   }
 
+  function sync() {
+    if (running) return running;
+    const signal = connection?.signal;
+    async function drain() {
+      try {
+        do {
+          await synchronize(signal);
+          signal?.throwIfAborted();
+          // A notification or edit may have arrived while a read was in flight.
+        } while (base.revision < target || !equal(local, base.document));
+      } finally {
+        if (!signal?.aborted) running = undefined;
+      }
+    }
+    running = drain();
+    return running;
+  }
+
+  function connect(onUpdate: () => void, onError: (error: unknown) => void) {
+    if (connection || running) throw new Error('Session de collaboration déjà active.');
+    const controller = new AbortController();
+    connection = controller;
+    let unsubscribe: (() => void) | undefined;
+    let refreshing = false;
+
+    function disconnect() {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      running = undefined;
+      connection = undefined;
+      publish = undefined;
+      target = base.revision;
+      unsubscribe?.();
+    }
+
+    function fail(error: unknown) {
+      if (controller.signal.aborted) return;
+      disconnect();
+      onError(error);
+    }
+
+    function refresh() {
+      if (refreshing || controller.signal.aborted) return;
+      refreshing = true;
+      sync().then(() => {
+        refreshing = false;
+        if (controller.signal.aborted) return;
+        if (base.revision < target || !equal(local, base.document)) refresh();
+        else onUpdate();
+      }, fail);
+    }
+
+    try {
+      publish = refresh;
+      unsubscribe = transport.subscribe?.(revision => {
+        if (controller.signal.aborted) return;
+        if (!Number.isSafeInteger(revision) || revision < 0) {
+          fail(new Error('Révision de collaboration invalide.'));
+        } else if (revision > Math.max(base.revision, target)) {
+          target = revision;
+          refresh();
+        }
+      }, fail);
+      if (controller.signal.aborted) unsubscribe?.();
+      else refresh();
+    } catch (error) {
+      fail(error);
+    }
+    return disconnect;
+  }
+
   return {
     get document() { return structuredClone(local); },
     get revision() { return base.revision; },
     get hasPendingChanges() { return !!pending || !equal(local, base.document); },
     takeConflicts() { return conflicts.splice(0); },
-    edit(document: SurveyObject) { local = copyDocument(document); },
-    sync() {
-      running ??= synchronize().finally(() => { running = undefined; });
-      return running;
+    edit(document: SurveyObject) {
+      local = copyDocument(document);
+      publish?.();
     },
+    sync,
+    connect,
   };
 }
 

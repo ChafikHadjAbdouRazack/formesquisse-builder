@@ -12,7 +12,7 @@ export default defineConfig({
     { name: 'webkit', use: { browserName: 'webkit' }, testMatch: ['**/compatibilite.spec.ts', '**/documentation.spec.ts'] },
   ],
   webServer: {
-    command: 'npm run preview -- --outDir ../../dist/verification --host 127.0.0.1 --port 4175 --strictPort',
+    command: 'npm run preview -- --mode coedition --outDir ../../dist/verification --host 127.0.0.1 --port 4175 --strictPort',
     url: `${baseURL}formesquisse-builder/`,
   },
 });

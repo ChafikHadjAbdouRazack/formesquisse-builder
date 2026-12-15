@@ -128,3 +128,186 @@ test('Document invalide ou retour en arrière, la copie locale reste intacte', a
   await assert.rejects(a.sync(), /incohérente/);
   assert.deepEqual(a.document, before);
 });
+
+test('abonnement avant lecture, saut de révision pendant une lecture et doublons tardifs', async () => {
+  const { a, b, transport, attempts } = room();
+  let notify;
+  let reads = 0;
+  const read = transport.read;
+  const delayed = Promise.withResolvers();
+  const done = Promise.withResolvers();
+  transport.subscribe = listener => {
+    notify = listener;
+    return () => {};
+  };
+  transport.read = async signal => {
+    if (!signal) return read(); // auteur sans abonnement
+    assert.ok(notify);
+    const snapshot = await read();
+    if (++reads === 1) await delayed.promise;
+    return snapshot;
+  };
+  let updates = 0;
+  const stop = a.connect(() => { updates++; done.resolve(); }, done.reject);
+  change(b, 0, 'Identité');
+  await b.sync();
+  change(b, 1, 'Profil');
+  await b.sync();
+  notify(2);
+  notify(2);
+  delayed.resolve();
+  await done.promise;
+  notify(1);
+  notify(2);
+  assert.equal(reads, 2);
+  assert.equal(updates, 1);
+  assert.equal(a.revision, 2);
+  assert.deepEqual(a.document, b.document);
+  assert.equal(attempts.length, 2);
+  assert.equal(a.hasPendingChanges, false);
+  stop();
+});
+
+test('désabonnement idempotent, réponse tardive ignorée et relecture à la reconnexion', async () => {
+  const { a, b, transport } = room();
+  let oldNotify, oldSignal;
+  let closed = 0;
+  const delayed = Promise.withResolvers();
+  const read = transport.read;
+  transport.subscribe = notify => {
+    oldNotify = notify;
+    return () => { closed++; };
+  };
+  transport.read = signal => {
+    oldSignal = signal;
+    return delayed.promise;
+  };
+  let callbacks = 0;
+  const count = () => callbacks++;
+  const stop = a.connect(count, count);
+  const obsolete = a.sync();
+  stop();
+  stop();
+  assert.equal(closed, 1);
+  assert.ok(oldSignal.aborted);
+  transport.read = read;
+  change(b, 0, 'Dernière version');
+  await b.sync();
+  oldNotify(9);
+  delayed.resolve({ revision: 8, document: a.document });
+  await assert.rejects(obsolete, { name: 'AbortError' });
+  assert.equal(a.revision, 0);
+  assert.equal(callbacks, 0);
+  const done = Promise.withResolvers();
+  const close = a.connect(done.resolve, done.reject);
+  await done.promise;
+  assert.equal(a.revision, 1);
+  assert.deepEqual(a.document, b.document);
+  close();
+});
+
+test('une annonce incohérente ferme le flux sans écraser le brouillon', async () => {
+  const { a, transport } = room();
+  let notify;
+  let closed = false;
+  transport.subscribe = listener => {
+    notify = listener;
+    return () => { closed = true; };
+  };
+  const ready = Promise.withResolvers();
+  const failed = Promise.withResolvers();
+  a.connect(ready.resolve, failed.resolve);
+  await ready.promise;
+  notify(3);
+  assert.match((await failed.promise).message, /indisponible/);
+  assert.ok(closed);
+  assert.equal(a.revision, 0);
+});
+
+for (const order of [[0, 1], [1, 0]]) {
+  test('reprise des deux clients dans l’ordre ' + order.join(' puis '), async () => {
+    const { transport, attempts } = room();
+    const initial = await transport.read();
+    initial.document.pages[0].elements.push({
+      type: 'paneldynamic', name: 'produits', templateElements: [{ type: 'text', name: 'reference' }],
+    });
+    const seed = createFormesquisseCollaboration(await transport.read(), transport);
+    seed.edit(initial.document);
+    await seed.sync();
+    const listeners = new Set();
+    transport.subscribe = listener => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    };
+    const commit = transport.commit;
+    transport.commit = async op => {
+      const accepted = await commit(op);
+      if (accepted) for (const notify of listeners) notify(op.baseRevision + 1);
+      return accepted;
+    };
+    const base = await transport.read();
+    const clients = order.map(() => createFormesquisseCollaboration(base, transport));
+    const first = clients[0].document;
+    first.title = { default: 'Devis', en: 'Quote' };
+    first.formesquisseTheme = { themeName: 'default' };
+    clients[0].edit(first);
+    const second = clients[1].document;
+    second.pages[0].elements.at(-1).templateElements[0].visibleIf = '{panelIndex} > 0';
+    clients[1].edit(second);
+    const complete = Promise.withResolvers();
+    const ready = Promise.withResolvers();
+    function connect(index) {
+      return clients[index].connect(() => {
+        ready.resolve();
+        if (clients.every(client => client.revision === 3)) complete.resolve();
+      }, error => { ready.reject(error); complete.reject(error); });
+    }
+    const stopFirst = connect(order[0]);
+    await ready.promise;
+    const stopSecond = connect(order[1]);
+    await complete.promise;
+    stopFirst();
+    stopSecond();
+    assert.equal(listeners.size, 0);
+    assert.equal(attempts.length, 3);
+    const expected = { ...second, title: first.title, formesquisseTheme: first.formesquisseTheme };
+    for (const client of clients) {
+      assert.equal(client.revision, 3);
+      assert.deepEqual(client.document, expected);
+      assert.equal(client.hasPendingChanges, false);
+      assert.deepEqual(client.takeConflicts(), []);
+    }
+  });
+}
+
+test('coupure pendant une écriture automatique, même opération à la reprise', async () => {
+  const { a, transport, attempts } = room();
+  const commit = transport.commit;
+  const ready = Promise.withResolvers();
+  const sent = Promise.withResolvers();
+  const ack = Promise.withResolvers();
+  transport.commit = async (operation, signal) => {
+    await commit(operation);
+    sent.resolve(signal);
+    return ack.promise;
+  };
+  const stop = a.connect(ready.resolve, ready.reject);
+  await ready.promise;
+  change(a, 0, 'Identité');
+  const signal = await sent.promise;
+  stop();
+  assert.ok(signal.aborted);
+  assert.equal(a.hasPendingChanges, true);
+  transport.commit = commit;
+  const done = Promise.withResolvers();
+  const close = a.connect(done.resolve, done.reject);
+  await done.promise;
+  ack.resolve(true);
+  await ack.promise;
+  assert.equal(a.revision, 1);
+  assert.equal(a.hasPendingChanges, false);
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(attempts[0], attempts[1]);
+  assert.deepEqual(a.document, (await transport.read()).document);
+  close();
+});

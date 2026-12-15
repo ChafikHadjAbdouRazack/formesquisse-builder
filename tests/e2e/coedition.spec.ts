@@ -68,3 +68,47 @@ test('signale le libellé écarté à la reconnexion', async ({ page }) => {
   await expect(button('Identité')).toBeVisible();
   await expect(button('Annuler')).toBeDisabled();
 });
+
+test('synchronise deux profils avec le paquet installé et isole le second devis', async ({ browser, page }) => {
+  const peer = await browser.newPage();
+  const other = await browser.newPage();
+  try {
+    const writes: string[] = [];
+    for (const client of [page, peer, other]) {
+      client.on('request', request => {
+        if (request.method() === 'POST') writes.push(new URL(request.url()).pathname);
+      });
+    }
+    await Promise.all([
+      page.goto('formesquisse-builder/?mode=coedition&devis=A'),
+      peer.goto('exemple-react/?mode=coedition&devis=A'),
+      other.goto('formesquisse-builder/?mode=coedition&devis=B&lang=en&dir=rtl'),
+    ]);
+    const label = { name: 'Libellé', exact: true };
+    await expect(other.getByText('Connected · Revision 0')).toBeVisible();
+    await peer.getByRole('button', { name: 'Adresse e-mail' }).click();
+    const field = peer.getByRole('textbox', label);
+    await field.focus();
+    await page.getByRole('button', { name: 'Nom complet' }).click();
+    await page.getByRole('textbox', label).fill('Nom et prénom');
+    await expect(peer.getByRole('button', { name: 'Nom et prénom' })).toBeVisible();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('Adresse e-mail');
+    await peer.getByRole('button', { name: 'Déconnecter' }).press('Enter');
+    await page.getByRole('textbox', label).fill('Identité');
+    await expect(page.getByText('Connecté · Révision 2')).toBeVisible();
+    await expect(peer.getByRole('button', { name: 'Nom et prénom' })).toBeVisible();
+    await field.fill('Courriel professionnel');
+    await peer.getByRole('button', { name: 'Reconnecter' }).press('Enter');
+    for (const client of [page, peer]) {
+      await expect(client.getByText('Connecté · Révision 3')).toBeVisible();
+      await expect(client.getByRole('button', { name: 'Identité' })).toBeVisible();
+      await expect(client.getByRole('button', { name: 'Courriel professionnel' })).toBeVisible();
+    }
+    await expect(other.getByText('Connected · Revision 0')).toBeVisible();
+    await expect(other.getByRole('button', { name: 'Nom complet' })).toBeVisible();
+    expect(writes).toEqual(Array(3).fill('/api/devis/A'));
+  } finally {
+    await Promise.all([peer.close(), other.close()]);
+  }
+});

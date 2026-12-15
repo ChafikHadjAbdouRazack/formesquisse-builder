@@ -79,6 +79,8 @@ const SurveyTranslationsEditor = lazy(async () => ({ default: (await import('./s
 export interface QuestionEditorProps {
   destinations?: readonly FormesquisseDestination[];
   document?: SurveyObject;
+  /** Keep designer focus on independent updates to the same document. */
+  preserveSelection?: boolean;
   onChange?: (document: SurveyObject) => void;
   saveStatus?: FormesquisseSaveStatus;
   persistence?: FormesquissePersistence;
@@ -146,23 +148,36 @@ function applySurveyChanges(
 }
 
 function createEditorSource(document: SurveyObject | undefined, version = 0) {
+  const initialDraft = document === undefined ? emptyDraft : parseSurveyDocument(JSON.stringify(document));
   return {
     receivedDocument: document,
     currentDocument: document,
-    initialDraft: document === undefined ? emptyDraft : parseSurveyDocument(JSON.stringify(document)),
+    initialDraft, currentDraft: initialDraft,
     version,
   };
 }
 
-export function QuestionEditor({ destinations, document, onChange, saveStatus, persistence, configuration }: QuestionEditorProps) {
+function structure(draft: SurveyDraft) {
+  return JSON.stringify(getSurveyLayout(draft.pages).containers.map(({ container }) => [
+    container.id, 'properties' in container ? container.properties.name : container.definition.name,
+    container.elements.map(({ id, definition }) => [id, definition.type, definition.name]),
+  ]));
+}
+
+export function QuestionEditor({ destinations, document, preserveSelection, onChange, saveStatus, persistence, configuration }: QuestionEditorProps) {
   const [source, setSource] = useState(() => createEditorSource(document));
 
   if (document !== source.receivedDocument) {
     const matchesDraft = document === source.currentDocument
       || JSON.stringify(document) === JSON.stringify(source.currentDocument);
-    setSource(matchesDraft
-      ? { ...source, receivedDocument: document }
-      : createEditorSource(document, source.version + 1));
+    if (matchesDraft) setSource({ ...source, receivedDocument: document });
+    else {
+      const next = createEditorSource(document, source.version + 1);
+      if (preserveSelection && structure(source.currentDraft) === structure(next.initialDraft)) {
+        next.version = source.version;
+      }
+      setSource(next);
+    }
   }
 
   const language = useEditorLanguage(configuration?.locale, configuration?.messages);
@@ -176,8 +191,8 @@ export function QuestionEditor({ destinations, document, onChange, saveStatus, p
         saveStatus={saveStatus}
         persistence={persistence}
         configuration={configuration}
-        onChange={(currentDocument) => {
-          setSource((previous) => ({ ...previous, currentDocument }));
+        onChange={(currentDocument, currentDraft) => {
+          setSource((previous) => ({ ...previous, currentDocument, currentDraft }));
           onChange?.(currentDocument);
         }}
       />
@@ -187,7 +202,10 @@ export function QuestionEditor({ destinations, document, onChange, saveStatus, p
 
 function DraftEditor({
   initialDraft, onChange, saveStatus, persistence, destinations, configuration = {},
-}: Omit<QuestionEditorProps, 'document'> & { initialDraft: SurveyDraft }) {
+}: Omit<QuestionEditorProps, 'document' | 'onChange'> & {
+  initialDraft: SurveyDraft;
+  onChange: (document: SurveyObject, draft: SurveyDraft) => void;
+}) {
   const { locale, t } = useEditorLocalization();
   const headingId = useId();
   const {
@@ -299,6 +317,20 @@ function DraftEditor({
   }, [extensions, currentDocument, readOnly, pages, page, selected, selectedDefinition]);
 
   const latest = useRef(history);
+  // Same structure only. Reset undo without echoing a remote replacement to the host.
+  const received = useRef(initialDraft);
+  const [saveVersion, resetSave] = useState(0);
+  useLayoutEffect(() => {
+    if (received.current === initialDraft) return;
+    received.current = initialDraft;
+    const next = createDraftHistory(initialDraft);
+    next.current.selection = latest.current.current.selection;
+    latest.current = next;
+    reportedDocument.current = next.current.document;
+    setPendingChange(undefined);
+    resetSave(version => version + 1);
+    renderHistory(next);
+  }, [initialDraft]);
   const activeExtensions = useRef(extensions);
   useLayoutEffect(() => { activeExtensions.current = extensions; }, [extensions]);
   const pendingEvents = useRef<FormesquisseChange[]>([]);
@@ -333,9 +365,9 @@ function DraftEditor({
   }
 
   useEffect(() => {
-    if (currentDocument !== reportedDocument.current) {
+    if (currentDocument === latest.current.current.document && currentDocument !== reportedDocument.current) {
       reportedDocument.current = currentDocument;
-      onChange?.(currentDocument);
+      onChange(currentDocument, draft);
     }
     for (const change of pendingEvents.current.splice(0)) extensions?.onChange?.(change);
     const previous = reportedSelection.current;
@@ -343,7 +375,7 @@ function DraftEditor({
     if (context && previous !== selectionKey) {
       extensions?.onSelectionChange?.(context);
     }
-  }, [currentDocument, onChange, extensions, context, selectionKey]);
+  }, [currentDocument, draft, onChange, extensions, context, selectionKey]);
 
   useLayoutEffect(() => {
     if (pendingFocus.current === 'page') pageTitleInput.current?.focus();
@@ -1165,7 +1197,7 @@ function DraftEditor({
         <div className="fq-editor-heading">
           <h1 id={headingId}>{formTitle.trim() || t('Éditeur de formulaires')}</h1>
           {readOnly && <div className="fq-save-status">{t('Lecture seule')}</div>}
-          {persistence ? <EditorSave document={currentDocument} persistence={persistence} readOnly={readOnly} />
+          {persistence ? <EditorSave key={saveVersion} document={currentDocument} persistence={persistence} readOnly={readOnly} />
             : saveStatus && <SaveStatus status={saveStatus} readOnly={readOnly} />}
         </div>
         <div className="fq-editor-actions">

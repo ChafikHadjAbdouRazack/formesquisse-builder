@@ -1,3 +1,4 @@
+import { installSessions } from './session-server.ts';
 import { appendFile, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
@@ -12,10 +13,13 @@ function installCollectors(server: PreviewServer | ViteDevServer) {
   });
 }
 
-export default defineConfig(({ command, isPreview }) => ({
+export default defineConfig(({ command, isPreview, mode }) => ({
   base: './',
   plugins: [
     react(),
+    mode === 'coedition' && {
+      name: 'sessions-locales', configureServer: installSessions, configurePreviewServer: installSessions,
+    },
     { name: 'collecte-demo', configureServer: installCollectors, configurePreviewServer: installCollectors },
     {
       name: 'mentions-surveyjs',
@@ -31,6 +35,7 @@ export default defineConfig(({ command, isPreview }) => ({
   build: { license: { fileName: 'licenses.md' } },
   resolve: {
     // La compilation de production utilise les exports du paquet compilé.
+    dedupe: ['react', 'react-dom', 'formesquisse-builder'],
     tsconfigPaths: command === 'serve' && !isPreview,
   },
 }));
