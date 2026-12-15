@@ -1,7 +1,7 @@
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
-import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react';
+import { lazy, Suspense, useImperativeHandle, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, CSSProperties, KeyboardEvent, ReactNode, Ref, RefObject } from 'react';
 import { EditorLocalization, useEditorLanguage, useEditorLocalization } from './editor-localization.js';
 import type { FormesquisseDestination } from './survey-document.js';
 import { ChoiceSettings } from './choice-settings.js';
@@ -76,7 +76,18 @@ export type FormesquisseSaveStatus =
 const SurveyThemeEditor = lazy(async () => ({ default: (await import('./survey-theme-editor.js')).SurveyThemeEditor }));
 const SurveyTranslationsEditor = lazy(async () => ({ default: (await import('./survey-translations-editor.js')).SurveyTranslationsEditor }));
 
+export interface FormesquisseLocation {
+  page: string;
+  path: string[];
+}
+
+export interface FormesquisseNavigation {
+  join(location: FormesquisseLocation): boolean;
+}
+
 export interface QuestionEditorProps {
+  navigationRef?: Ref<FormesquisseNavigation>;
+  onLocationChange?: (location: FormesquisseLocation | null) => void;
   destinations?: readonly FormesquisseDestination[];
   document?: SurveyObject;
   /** Keep designer focus on independent updates to the same document. */
@@ -164,7 +175,7 @@ function structure(draft: SurveyDraft) {
   ]));
 }
 
-export function QuestionEditor({ destinations, document, preserveSelection, onChange, saveStatus, persistence, configuration }: QuestionEditorProps) {
+export function QuestionEditor({ destinations, document, preserveSelection, navigationRef, onLocationChange, onChange, saveStatus, persistence, configuration }: QuestionEditorProps) {
   const [source, setSource] = useState(() => createEditorSource(document));
 
   if (document !== source.receivedDocument) {
@@ -186,6 +197,8 @@ export function QuestionEditor({ destinations, document, preserveSelection, onCh
     <EditorLocalization.Provider value={language}>
       <DraftEditor
         key={source.version}
+        navigationRef={navigationRef}
+        onLocationChange={onLocationChange}
         initialDraft={source.initialDraft}
         destinations={destinations}
         saveStatus={saveStatus}
@@ -201,7 +214,7 @@ export function QuestionEditor({ destinations, document, preserveSelection, onCh
 }
 
 function DraftEditor({
-  initialDraft, onChange, saveStatus, persistence, destinations, configuration = {},
+  initialDraft, navigationRef, onLocationChange, onChange, saveStatus, persistence, destinations, configuration = {},
 }: Omit<QuestionEditorProps, 'document' | 'onChange'> & {
   initialDraft: SurveyDraft;
   onChange: (document: SurveyObject, draft: SurveyDraft) => void;
@@ -592,6 +605,32 @@ function DraftEditor({
   function select(selection: EditorSelection) {
     setHistory((previous) => ({ ...previous, current: { ...previous.current, selection } }));
   }
+
+  // Only named, unambiguous paths can be shared across independent drafts.
+  const locationKey = onLocationChange && JSON.stringify([page.properties.name,
+    ...(selected ? [...selected.parent.panels, selected.entry].map(item => item.definition.name) : [])]);
+  useEffect(() => {
+    if (!onLocationChange || !locationKey) return;
+    const names: string[] = JSON.parse(locationKey);
+    const [page, ...path] = names;
+    onLocationChange(names.every((name: unknown) => typeof name === 'string' && name) ? { page, path } : null);
+  }, [locationKey, onLocationChange]);
+
+  useImperativeHandle(navigationRef, () => ({
+    join({ page: name, path }) {
+      const matches = pages.filter(item => item.properties.name === name);
+      if (!name || matches.length !== 1 || !showTab('designer') || preview || pendingChange) return false;
+      const target = matches[0];
+      const candidates = elements.filter(({ entry, parent }) => parent.page === target
+        && parent.panels.length + 1 === path.length
+        && [...parent.panels, entry].every((item, i) => path[i] && item.definition.name === path[i]));
+      if (path.length && candidates.length !== 1) return false;
+      setActiveTab('designer');
+      select({ pageId: target.id, elementId: candidates[0]?.entry.id });
+      pendingFocus.current = path.length ? 'element' : 'page';
+      return true;
+    },
+  }));
 
   function changeHistory(direction: HistoryDirection) {
     if (!canEdit() || history[direction].length === 0) return;
@@ -1290,7 +1329,7 @@ function DraftEditor({
         headingId={headingId} name="designer" active={activeTab} visible={showTab('designer')}
       >
         <DndContext
-          sensors={readOnly ? [] : [pointerSensor]}
+          sensors={[pointerSensor]}
           collisionDetection={pointerWithin}
           onDragEnd={finishDrag}
           accessibility={{
@@ -1320,7 +1359,7 @@ function DraftEditor({
               </p>
             )}
             {!hasPalette && <p className="fq-editor-hint">{t('Aucun type disponible.')}</p>}
-            <QuestionPalette configuration={palette} entries={paletteEntries} />
+            <QuestionPalette readOnly={readOnly} configuration={palette} entries={paletteEntries} />
           </SidePanel>}
 
           <section className="fq-editor-panel fq-editor-page" aria-labelledby={`${headingId}-page`}>
