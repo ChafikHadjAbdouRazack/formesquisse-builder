@@ -37,8 +37,14 @@ jobs:
             echo "::error::Lancez ce workflow sur le tag v$version, qui correspond à $nom@$version."
             exit 1
           fi
-          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
-            echo "::error::Le tag doit pointer vers un commit intégré à main."
+          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse refs/remotes/origin/main)" ]]; then
+            echo "::error::Le tag doit pointer vers la tête de main."
+            exit 1
+          fi
+
+          versions=$(npm view "$nom" versions --json --registry=https://registry.npmjs.org/)
+          if jq -e --arg version "$version" 'index($version) != null' <<< "$versions" >/dev/null; then
+            echo "::error::La version $nom@$version est déjà publiée."
             exit 1
           fi
 
@@ -48,10 +54,19 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
+      - run: npm run build:pages
       - run: npm test
       - run: npm run test:package
       - run: npx playwright install --with-deps --only-shell chromium firefox webkit
       - run: npm run test:e2e
+      - name: Conserver le diagnostic Playwright
+        if: failure()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: diagnostic-playwright
+          path: test-results/
+          retention-days: 5
+          if-no-files-found: ignore
       - name: Simuler la publication de l’archive
         env:
           FICHIER: ${{ steps.version.outputs.fichier }}

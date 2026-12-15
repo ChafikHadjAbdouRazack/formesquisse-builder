@@ -13,7 +13,8 @@ import type { EditorSelection, HistoryDirection } from './draft-history.js';
 import { describeChange } from './editor-extensions.js';
 import type { FormesquisseChange, FormesquisseChangeSource, FormesquisseExtensionContext } from './editor-extensions.js';
 import { editorTabs, getFieldTemplates, getPaletteType } from './editor-configuration.js';
-import { QuestionPalette } from './question-palette.js';
+import { copyTitle, duplicatePage } from './page-actions.js';
+import { QuestionPalette, type PaletteEntry } from './question-palette.js';
 import type {
   FormesquisseEditorConfiguration, FormesquisseEditorProperty, FormesquisseFieldTemplate,
   FormesquissePropertyValue,
@@ -566,13 +567,40 @@ function DraftEditor({
     setAnnouncement(t(direction === 'undo' ? 'Modification annulée.' : 'Modification rétablie.'));
   }
 
-  function addPage() {
+  function allocatePageNumber() {
     let number = nextPageNumber.current;
     const names = new Set(pages.map(({ properties }) => typeof properties.name === 'string' && properties.name.trim().toLowerCase()));
     while (names.has(`page${number}`)) number += 1;
     nextPageNumber.current = number + 1;
+    return number;
+  }
+
+  function addPage() {
+    const number = allocatePageNumber();
     const next: Page = { id: number, properties: { name: `page${number}`, title: `Page ${number}` }, elements: [], elementsKey: 'elements' };
     if (setPages([...pages, next], { selection: { pageId: next.id } })) focusPageTitle();
+  }
+
+  function copyPage() {
+    const number = allocatePageNumber();
+    const title = copyTitle(page.properties.title, getPageTitle(page), t(' (copie)'));
+    const copy = duplicatePage(page, number, `page${number}`, title, nextElementIdentity);
+    const next = [...pages];
+    next.splice(next.indexOf(page) + 1, 0, copy);
+    if (setPages(next, { selection: { pageId: copy.id } })) {
+      focusPageTitle();
+      setAnnouncement(t('Page « {0} » dupliquée.', getPageTitle(page)));
+    }
+  }
+
+  function movePage(delta: number) {
+    const from = pages.indexOf(page);
+    const to = from + delta;
+    if (!pages[to]) return;
+    const next = [...pages];
+    next.splice(from, 1);
+    next.splice(to, 0, page);
+    if (setPages(next)) setAnnouncement(t('Page « {0} », position {1} sur {2}.', getPageTitle(page), to + 1, pages.length));
   }
 
   function updatePage(next: Page, options?: DraftChange) {
@@ -660,24 +688,26 @@ function DraftEditor({
   function insertElement(entry: ElementEntry, container: Container, index = container.elements.length) {
     const nextElements = [...container.elements];
     nextElements.splice(index, 0, entry);
-    setPages(mapSurveyContainers(pages, (current) => current === container ? nextElements : current.elements), {
-      selection: { pageId: page.id, elementId: entry.id },
+    const destination = containers.find(item => item.container === container);
+    if (!destination) return;
+    return setPages(mapSurveyContainers(pages, (current) => current === container ? nextElements : current.elements), {
+      selection: { pageId: destination.page.id, elementId: entry.id },
     });
   }
 
-  function addQuestion(type: QuestionType) {
+  function addQuestion(type: QuestionType, container = insertInto, index?: number) {
     const { id, name } = nextElementIdentity('question');
-    insertElement(createElementEntry(id, createQuestion(type, name)), insertInto);
+    return insertElement(createElementEntry(id, createQuestion(type, name)), container, index);
   }
 
-  function addFieldTemplate({ label, definition }: FormesquisseFieldTemplate) {
+  function addFieldTemplate({ label, definition }: FormesquisseFieldTemplate, container = insertInto, index?: number) {
     const { id, name } = nextElementIdentity('question');
     const { name: _name, valueName: _valueName, ...settings } = structuredClone(definition);
     const question = { ...settings, name, title: settings.title ?? label };
-    insertElement(createElementEntry(id, question), insertInto);
+    return insertElement(createElementEntry(id, question), container, index);
   }
 
-  function addPanel(type: PanelType) {
+  function addPanel(type: PanelType, container = insertInto, index?: number) {
     const { id, name } = nextElementIdentity('panel');
     const definition = { type, name, title: panelTypes[type].title };
     const dynamic = type === 'paneldynamic';
@@ -686,7 +716,7 @@ function DraftEditor({
       elements: [],
       elementsKey: dynamic ? 'templateElements' : 'elements',
     };
-    insertElement(panel, insertInto);
+    return insertElement(panel, container, index);
   }
 
   function updateElement(definition: SurveyElement, fromInput = false, nextOptionNumber?: number) {
@@ -917,7 +947,8 @@ function DraftEditor({
     const { id, name } = nextElementIdentity('question');
     const definition = structuredClone(editableQuestion);
     definition.name = name;
-    definition.title = `${getQuestionTitle(editableQuestion)} (copie)`;
+    definition.title = copyTitle(editableQuestion.title, getQuestionTitle(editableQuestion), t(' (copie)'));
+    if (definition.valueName) definition.valueName = name;
     pendingFocus.current = 'element';
     insertElement({ ...selected.entry, id, definition }, selected.parent.container, selected.index + 1);
   }
@@ -977,7 +1008,16 @@ function DraftEditor({
   function finishDrag({ active, over }: DragEndEvent) {
     const source = elements.find(({ entry }) => entry.id === active.id);
     const target = elements.find(({ entry }) => entry.id === over?.id);
-    const destination = target?.parent ?? containers.find(({ container }) => getContainerId(container) === over?.id);
+    const destination = target?.parent ?? containers.find(({ container }) => getContainerId(container) === over?.id || container === over?.data.current?.page);
+    const item = paletteEntries.find(item => item.id === active.id);
+    if (item && destination && canEdit()) {
+      const position = target?.index ?? destination.container.elements.length;
+      if (item.onAdd(destination.container, position)) {
+        pendingFocus.current = 'element';
+        setAnnouncement(t('Ajout dans « {0} », position {1}.', getContainerPath(destination), position + 1));
+      }
+      return;
+    }
     if (!source || !destination) {
       setAnnouncement(t('Déplacement annulé.'));
       return;
@@ -1099,6 +1139,21 @@ function DraftEditor({
     focusTab('rules');
   }
 
+  const paletteEntries: PaletteEntry[] = [
+    ...questionPalette.map<PaletteEntry>((type) => ({
+      id: `type:${type}`, icon: questionTypes[type].icon, label: t(questionTypes[type].label),
+      description: t(questionTypes[type].description), onAdd: (container, index) => addQuestion(type, container, index),
+    })),
+    ...panelPalette.map<PaletteEntry>((type) => ({
+      id: `type:${type}`, icon: panelTypes[type].icon, label: t(panelTypes[type].label),
+      description: t(panelTypes[type].description), onAdd: (container, index) => addPanel(type, container, index),
+    })),
+    ...templates.map<PaletteEntry>((template) => ({
+      id: `template:${template.id}`, icon: '◇', label: template.label,
+      description: template.description, onAdd: (container, index) => addFieldTemplate(template, container, index),
+    })),
+  ];
+
   const openJsonTab = showTab('json') && !readOnly ? () => focusTab('json') : undefined;
 
   return (
@@ -1200,40 +1255,6 @@ function DraftEditor({
         className="fq-editor-layout"
         headingId={headingId} name="designer" active={activeTab} visible={showTab('designer')}
       >
-        {paletteVisibility !== 'hidden' && <SidePanel
-          id={paletteId}
-          placement="palette"
-          visibility={paletteVisibility}
-          title={t('Types de questions')}
-          closeLabel={t('Fermer la palette')}
-          expanded={openPanel === 'palette'}
-          closeRef={panelClose}
-          onClose={closePanel}
-          readOnly={readOnly}
-        >
-          {hasPalette && !readOnly && isPanel(insertInto) && (
-            <p className="fq-editor-hint fq-insertion-context">
-              {t(isDynamicPanel(insertInto) ? 'Ajouter au modèle de « {0} »' : 'Ajouter dans « {0} »',
-                getQuestionTitle(insertInto.definition))}
-            </p>
-          )}
-          {!hasPalette && <p className="fq-editor-hint">{t('Aucun type disponible.')}</p>}
-          <QuestionPalette configuration={palette} entries={[
-            ...questionPalette.map((type) => ({
-              id: `type:${type}`, icon: questionTypes[type].icon, label: t(questionTypes[type].label),
-              description: t(questionTypes[type].description), onAdd: () => addQuestion(type),
-            })),
-            ...panelPalette.map((type) => ({
-              id: `type:${type}`, icon: panelTypes[type].icon, label: t(panelTypes[type].label),
-              description: t(panelTypes[type].description), onAdd: () => addPanel(type),
-            })),
-            ...templates.map((template) => ({
-              id: `template:${template.id}`, icon: '◇', label: template.label,
-              description: template.description, onAdd: () => addFieldTemplate(template),
-            })),
-          ]} />
-        </SidePanel>}
-
         <DndContext
           sensors={readOnly ? [] : [pointerSensor]}
           collisionDetection={pointerWithin}
@@ -1247,6 +1268,27 @@ function DraftEditor({
             },
           }}
         >
+          {paletteVisibility !== 'hidden' && <SidePanel
+            id={paletteId}
+            placement="palette"
+            visibility={paletteVisibility}
+            title={t('Types de questions')}
+            closeLabel={t('Fermer la palette')}
+            expanded={openPanel === 'palette'}
+            closeRef={panelClose}
+            onClose={closePanel}
+            readOnly={readOnly}
+          >
+            {hasPalette && !readOnly && isPanel(insertInto) && (
+              <p className="fq-editor-hint fq-insertion-context">
+                {t(isDynamicPanel(insertInto) ? 'Ajouter au modèle de « {0} »' : 'Ajouter dans « {0} »',
+                  getQuestionTitle(insertInto.definition))}
+              </p>
+            )}
+            {!hasPalette && <p className="fq-editor-hint">{t('Aucun type disponible.')}</p>}
+            <QuestionPalette configuration={palette} entries={paletteEntries} />
+          </SidePanel>}
+
           <section className="fq-editor-panel fq-editor-page" aria-labelledby={`${headingId}-page`}>
             <nav className="fq-page-navigation" aria-label={t('Pages du formulaire')}>
               {designer?.pageNavigation === 'select' ? (
@@ -1284,8 +1326,10 @@ function DraftEditor({
             </div>
             {pageDescription && <p className="fq-page-description">{pageDescription}</p>}
             {page.elements.length === 0 ? (
-              <p className="fq-editor-empty-page">{hasPalette && !readOnly
-                ? t('Ajoutez une question ou un panneau depuis la palette.') : t('Cette page est vide.')}</p>
+              <EmptyPage page={page} onAdd={hasPalette && !readOnly ? () => {
+                if (paletteToggle.current?.getClientRects().length && openPanel !== 'palette') togglePanel('palette');
+                else document.getElementById(paletteId)?.querySelector('input')?.focus();
+              } : undefined} />
             ) : (
               <ElementList container={page} selection={{
                 selectedId: selection.elementId,
@@ -1450,6 +1494,18 @@ function DraftEditor({
                 && (!(key === 'title' || key === 'description') || !isEditableText(page.properties[key]))
                 && (!showProperty('pageSettings') || !pageNavigationProperties.includes(key))
                 && (!showProperty('layout') || !containerLayoutProperties.includes(key)))} />
+              <div className="fq-editor-actions">
+                <button className="fq-editor-button" type="button" onClick={copyPage}
+                  disabled={elements.some(({ parent, entry }) => parent.page === page && !showType(getPaletteType(entry.definition)))}>
+                  {t('Dupliquer la page')}
+                </button>
+                <button className="fq-editor-button" type="button" aria-disabled={page === pages[0]} onClick={() => movePage(-1)}>
+                  {t('Avancer la page')}
+                </button>
+                <button className="fq-editor-button" type="button" aria-disabled={page === pages.at(-1)} onClick={() => movePage(1)}>
+                  {t('Reculer la page')}
+                </button>
+              </div>
               <button
                 className="fq-editor-button fq-editor-danger"
                 type="button"
@@ -1721,6 +1777,19 @@ function SidePanel({ id, placement, visibility, title, closeLabel, expanded, clo
       </div>
       <fieldset className="fq-editor-controls" disabled={readOnly}>{children}</fieldset>
     </aside>
+  );
+}
+
+function EmptyPage({ page, onAdd }: { page: Page; onAdd?: () => void }) {
+  const { t } = useEditorLocalization();
+  const { isOver, setNodeRef } = useDroppable({ id: 'empty-page', data: { page } });
+  return (
+    <div ref={setNodeRef} className="fq-editor-empty-page" data-drop-target={isOver || undefined}>
+      {onAdd ? <>
+        <span>{t('Ajoutez une question ou un panneau depuis la palette.')}</span>
+        <button type="button" className="fq-editor-button" onClick={onAdd}>{t('Ajouter une question')}</button>
+      </> : t('Cette page est vide.')}
+    </div>
   );
 }
 

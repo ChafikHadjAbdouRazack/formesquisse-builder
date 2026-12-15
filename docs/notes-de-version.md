@@ -1,7 +1,12 @@
 # Notes de version
 
-## En préparation · Édition avancée et collaboration
+## 0.2.0 · En préparation
 
+- La palette permet de rechercher un type et de le déposer directement dans une page ou un panneau. L’auteur peut dupliquer et réordonner les pages.
+- Les copies de questions conservent les traductions des titres. Le retour clavier depuis l’aperçu est synchronisé avec la fermeture du dialogue.
+- Les événements de fichiers peuvent changer de gestionnaire sans réinitialiser les réponses. La prop `publicHeading` personnalise le titre du formulaire public.
+- Les types `FormesquisseEditorOperation` et `FormesquisseCollaborationOperation` distinguent les changements locaux des écritures du transport.
+- La démo regroupe ses réglages dans **Options de la démo**, où le brouillon local peut être effacé.
 - Le concepteur propose sept types supplémentaires, les réglages de page et de grille, des choix distants, des masques, des validations croisées, des calculs et des quiz minutés.
 - Le schéma Creator et son thème s’échangent séparément. La démo inclut un exemple bilingue isolé du brouillon. Les extensions inconnues restent dans le JSON et nécessitent leur enregistrement pour le rendu.
 - Les intégrateurs peuvent adapter la palette, les propriétés, les onglets, le style, la langue et la sauvegarde. La démo de coédition simule deux sessions sur un transport en mémoire.

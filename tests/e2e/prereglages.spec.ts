@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 test('transfère les profils auteur et relecteur sans modifier le formulaire', async ({ page, context }, info) => {
   const demo = 'formesquisse-builder/';
   await page.goto(demo);
+  await page.getByText('Options de la démo').click();
   const panel = page.locator('.fq-presets');
   await panel.locator('summary').first().press('Enter');
   const paths: string[] = [];
@@ -28,6 +29,7 @@ test('transfère les profils auteur et relecteur sans modifier le formulaire', a
   const label = editor.getByLabel('Libellé', { exact: true });
   await label.fill('Projet');
   await label.blur();
+  await other.getByText('Options de la démo').click();
   const controls = other.locator('.fq-presets');
   await controls.locator('summary').first().press('Enter');
   const apply = controls.getByText('Appliquer le préréglage');

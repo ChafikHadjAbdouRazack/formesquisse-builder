@@ -1,6 +1,16 @@
 import type { FormesquisseEditorDictionary } from './editor-localization.js';
 
 export const englishMessages: FormesquisseEditorDictionary = Object.freeze(Object.assign(Object.create(null), {
+  ' (copie)': ' (copy)',
+  'Dupliquer la page': 'Duplicate page',
+  'Avancer la page': 'Move page earlier',
+  'Reculer la page': 'Move page later',
+  'Page « {0} » dupliquée.': 'Page “{0}” duplicated.',
+  'Page « {0} », position {1} sur {2}.': 'Page “{0}”, position {1} of {2}.',
+  'Ajout dans « {0} », position {1}.': 'Added to “{0}”, position {1}.',
+  'Ajouter une question': 'Add a question',
+  'Rechercher un type': 'Search question types',
+  'Aucun résultat.': 'No results.',
   'Destination des réponses': 'Response destination',
   'Point de collecte': 'Collection endpoint',
   'Aucune destination sélectionnée': 'No destination selected',

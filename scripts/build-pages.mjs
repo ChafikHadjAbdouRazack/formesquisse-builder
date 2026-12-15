@@ -8,41 +8,20 @@ const repository = 'https://github.com/ChafikHadjAbdouRazack/formesquisse-builde
 const repositoryFiles = new URL(`${repository}/blob/main/`);
 const compatibilityPath = 'docs/compatibilite-json.md';
 const guidePath = 'docs/pages/installation.md';
-const screenshot = 'panneaux-et-mise-en-page.png';
+const screenshot = 'concepteur.png';
 
-const [readme, guide, compatibility] = await Promise.all(
-  ['README.md', guidePath, compatibilityPath].map((path) => readFile(new URL(path, root), 'utf8')),
+const apiPath = 'docs/api-react.md';
+const authorPath = 'docs/guide.md';
+const [api, guide, compatibility, author] = await Promise.all(
+  [apiPath, guidePath, compatibilityPath, authorPath].map(async path => marked.lexer(await readFile(new URL(path, root), 'utf8'))),
 );
-
-const readmeTokens = marked.lexer(readme);
-function readmeSection(title, endDepth) {
-  const start = readmeTokens.findIndex((token) => token.type === 'heading' && token.depth === 3 && token.text === title);
-  if (start === -1) throw new Error(`Section « ${title} » introuvable dans README.md.`);
-  const end = readmeTokens.findIndex((token, index) => index > start && token.type === 'heading' && token.depth <= endDepth);
-  return readmeTokens.slice(start, end === -1 ? undefined : end);
-}
-
-const api = [
-  ...readmeSection('API', 2),
-  ...readmeSection('Format du thème', 3),
-  ...readmeSection('Formats JSON et CSV', 3),
-];
-api[0] = marked.lexer('# API React')[0];
-const apiSlugger = new GithubSlugger();
-const headingIds = new Map([[api[0], apiSlugger.slug('API')]]);
-for (const token of api.slice(1)) {
-  if (token.type !== 'heading') continue;
-  headingIds.set(token, apiSlugger.slug(token.text));
-  token.depth -= 1;
-}
-const apiAnchors = new Set(headingIds.values());
 
 function renderMarkdown(tokens, source, prefix) {
   const slugger = new GithubSlugger();
   const renderer = new Renderer();
 
   renderer.heading = function (token) {
-    const id = headingIds.get(token) ?? slugger.slug(token.text);
+    const id = slugger.slug(token.text);
     return `<h${token.depth} id="${id}">${this.parser.parseInline(token.tokens)}</h${token.depth}>\n`;
   };
 
@@ -56,9 +35,9 @@ function renderMarkdown(tokens, source, prefix) {
 
     if (path === compatibilityPath) href = `${prefix}compatibilite/${url.hash}`;
     if (path.startsWith('docs/exemples/')) href = `${prefix}${path.slice('docs/'.length)}${url.hash}`;
-    if (path === 'README.md' && apiAnchors.has(decodeURIComponent(url.hash.slice(1)))) {
-      href = `${prefix}api/${url.hash}`;
-    }
+    if (path === apiPath) href = `${prefix}api/${url.hash}`;
+    if (path === authorPath) href = `${prefix}guide/${url.hash}`;
+    if (path === 'README.md' && url.hash === '#installation') href = `${prefix}#installation`;
 
     return Renderer.prototype.link.call(this, { ...token, href });
   };
@@ -75,6 +54,7 @@ function page({ title, path, tokens, source }) {
   const prefix = path ? '../' : './';
   const navigation = [
     ['', 'Guide React'],
+    ['guide/', 'Conception'],
     ['api/', 'API'],
     ['compatibilite/', 'Compatibilité JSON'],
   ].map(([link, label]) => {
@@ -88,7 +68,7 @@ function page({ title, path, tokens, source }) {
         <p>Créez des formulaires multipages, définissez leurs règles et testez leur rendu dans un éditeur React open source.</p>
         ${demoLink}
       </div>
-      <img src="./media/${screenshot}" width="1440" height="1250" alt="L’éditeur avec la palette de questions, le formulaire et les propriétés du champ sélectionné">
+      <img src="./media/${screenshot}" width="1440" height="1020" alt="L’éditeur avec la palette de questions, le formulaire et les propriétés du champ sélectionné">
     </section>`;
 
   return `<!doctype html>
@@ -120,6 +100,7 @@ function page({ title, path, tokens, source }) {
   <footer class="site-footer">
     <div class="shell footer-content">
       <a href="${repository}">Code source sur GitHub</a>
+      <a href="${prefix}demo/licenses.md">Licences des dépendances</a>
       <a href="${prefix}licence.txt">Licence MIT</a>
     </div>
   </footer>
@@ -132,9 +113,10 @@ await rm(output, { force: true, recursive: true });
 await mkdir(new URL('media/', output), { recursive: true });
 
 const pages = [
-  { title: 'Formesquisse Builder · Guide React', path: '', tokens: marked.lexer(guide), source: guidePath },
-  { title: 'API React · Formesquisse Builder', path: 'api/', tokens: api, source: 'README.md' },
-  { title: 'Compatibilité JSON · Formesquisse Builder', path: 'compatibilite/', tokens: marked.lexer(compatibility), source: compatibilityPath },
+  { title: 'Formesquisse Builder · Guide React', path: '', tokens: guide, source: guidePath },
+  { title: 'Concevoir un formulaire · Formesquisse Builder', path: 'guide/', tokens: author, source: authorPath },
+  { title: 'API React · Formesquisse Builder', path: 'api/', tokens: api, source: apiPath },
+  { title: 'Compatibilité JSON · Formesquisse Builder', path: 'compatibilite/', tokens: compatibility, source: compatibilityPath },
 ];
 
 await Promise.all([

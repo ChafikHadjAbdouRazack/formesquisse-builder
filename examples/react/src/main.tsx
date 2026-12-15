@@ -66,6 +66,7 @@ const submitAnswers: FormesquisseSubmitHandler = async (answers, { submissionId 
 
 function PublicAttachmentTest({ schema, api }: { schema: FormesquisseDocument; api: boolean }) {
   const [answers, setAnswers] = useState<object>();
+  const [attempts, setAttempts] = useState(0);
   const [testSchema] = useState(() => ({
     ...schema, cookieName: undefined, surveyId: undefined, surveyPostId: undefined,
     navigateToUrl: undefined, navigateToUrlOnCondition: undefined,
@@ -110,7 +111,15 @@ function PublicAttachmentTest({ schema, api }: { schema: FormesquisseDocument; a
 
   return (
     <>
-      <FormesquisseBuilder schema={testSchema} onSubmit={api ? submitAnswers : undefined} attachmentHandlers={attachmentHandlers} />
+      {api && <h1>Test de collecte</h1>}
+      <FormesquisseBuilder publicHeading={api ? null : undefined} schema={testSchema} onSubmit={api ? (payload, context) => {
+        setAttempts(count => count + 1);
+        return submitAnswers(payload, context);
+      } : undefined} attachmentHandlers={{
+        ...attachmentHandlers,
+        onUploadFiles: (model, event) => attachmentHandlers.onUploadFiles!(model, event),
+      }} />
+      {api && <p>Tentatives d’envoi : {attempts}</p>}
       {answers && <pre aria-label="Références des pièces dans les réponses">{JSON.stringify(answers, null, 2)}</pre>}
     </>
   );

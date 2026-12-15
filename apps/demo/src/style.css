@@ -57,6 +57,11 @@ body {
   content: '';
 }
 
+.demo-footer {
+  padding-bottom: 1.5rem;
+}
+
+.demo-footer a,
 .demo-header a {
   color: #135e58;
   font-size: 0.875rem;
@@ -71,7 +76,7 @@ body {
 }
 
 .demo-main {
-  padding-block: clamp(1.75rem, 4vw, 3rem);
+  padding-block: clamp(1rem, 2vw, 2rem);
 }
 
 .demo-preview {
@@ -90,6 +95,35 @@ body {
   margin: 0 0 0.75rem;
   font-size: clamp(1.75rem, 5vw, 3rem);
   line-height: 1.15;
+}
+
+.demo-tools {
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+
+.demo-tools > summary {
+  width: fit-content;
+  color: #135e58;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.demo-tools[open] {
+  background: white;
+  border: 1px solid #dbe5e7;
+  border-radius: 0.875rem;
+  padding: 1rem;
+}
+
+.demo-tools > button {
+  margin-bottom: 1rem;
+  padding: 0.5rem;
+  border: 1px solid #dbe5e7;
+  border-radius: 0.5rem;
+  background: white;
+  color: #a22336;
+  cursor: pointer;
 }
 
 .demo-editor-preferences {

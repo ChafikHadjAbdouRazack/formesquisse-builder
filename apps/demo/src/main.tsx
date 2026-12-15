@@ -51,5 +51,10 @@ createRoot(document.getElementById('root')!).render(
       )}
       {!creatorDocument && !respondent && (mode === 'coedition' ? <CollaborationDemo /> : mode === 'sauvegarde' ? <SaveDemo /> : <DemoEditor />)}
     </main>
+    {import.meta.env.PROD && (
+      <footer className="demo-container demo-footer">
+        <a href="./licenses.md">Licences des dépendances</a>
+      </footer>
+    )}
   </StrictMode>,
 );

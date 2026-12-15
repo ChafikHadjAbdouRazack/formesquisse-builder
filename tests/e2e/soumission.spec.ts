@@ -60,6 +60,7 @@ test('soumet une seule fois les réponses validées et réessaie avec la même p
   }
   await expect(confirmation).toBeVisible();
   await expect(retry).toBeHidden();
+  await expect(page.getByText('Tentatives d’envoi : 3')).toBeVisible();
   expect(requests).toEqual([requests[0], requests[0], requests[0]]);
 });
 
@@ -85,4 +86,20 @@ test('garde les réponses en aperçu et respecte le mode public sans gestionnair
     }
   }
   expect(posts).toBe(0);
+});
+
+test('respecte la langue de soumission et le titre de la page hôte', async ({ page }, info) => {
+  await page.route('**/api/reponses', route => route.fulfill({ status: 503 }));
+  const path = info.outputPath('en.json');
+  await writeFile(path, JSON.stringify({
+    locale: 'en', elements: [{ type: 'text', name: 'name' }],
+  }));
+  await page.goto('exemple-react/');
+  await confirmImport(page, path);
+  await page.getByLabel('Envoyer les réponses à /api/reponses').check();
+  await page.getByRole('button', { name: 'Tester la soumission API' }).click();
+  await expect(page.locator('h1')).toHaveText(['Test de collecte']);
+  await page.getByRole('button', { name: 'Complete', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Submission failed');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeFocused();
 });

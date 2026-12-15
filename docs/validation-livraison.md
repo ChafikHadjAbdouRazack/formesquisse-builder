@@ -1,11 +1,11 @@
-# Valider l’archive React avant fusion
+# Valider la version candidate 0.2.0
 
-Téléchargez **paquet-npm** depuis l’exécution réussie de la CI de la PR et extrayez le fichier `formesquisse-builder-0.1.0.tgz`. Utilisez l’archive de ce même commit pour les deux parcours.
+Pour une vérification locale, lancez `npm run build` puis `npm run test:package` et utilisez le fichier dans `dist/npm/`. Pour vérifier la livraison GitHub, téléchargez **paquet-npm** depuis l’exécution réussie de la CI de la PR et extrayez le fichier `formesquisse-builder-0.2.0.tgz`. Conservez cette archive pour tous les parcours de l’application indépendante.
 
 Depuis la racine du dépôt, sur la branche de la PR, préparez une application React propre avec Node.js 24. Remplacez le chemin de l’archive par son chemin absolu.
 
 ```sh
-archive="/chemin/vers/formesquisse-builder-0.1.0.tgz"
+archive="/chemin/vers/formesquisse-builder-0.2.0.tgz"
 application="$(mktemp -d)"
 cp -R examples/react/src "$application/"
 cp examples/react/index.html examples/react/package.json examples/react/tsconfig.json examples/react/vite.config.ts "$application/"
@@ -16,6 +16,12 @@ npm exec -- vite preview
 ```
 
 Ouvrez l’adresse affichée par Vite dans une fenêtre privée. Laissez **Limiter l’éditeur** et **Lecture seule** décochés.
+
+## Périmètre de la recette
+
+Vérifiez le devis, l’atelier et la soumission dans l’application indépendante. Utilisez la démo du même commit pour la destination des réponses, le [quiz minuté](parcours.md#vérifier-un-quiz-minuté), la [coédition à deux sessions](api-react.md#tester-la-coédition-dans-la-démo) et l’[échange avec Creator](compatibilite-json.md#tester-un-aller-retour-avec-creator).
+
+Consignez la version, le SHA Git, le lien de CI, l’empreinte SHA-256 du fichier, le navigateur et le résultat de chaque parcours. Pour toute anomalie, joignez les étapes et le résultat attendu. Gardez les traces contenant des données privées hors du dépôt.
 
 ## Inscription à un atelier
 
@@ -34,14 +40,14 @@ Ouvrez l’adresse affichée par Vite dans une fenêtre privée. Laissez **Limit
 6. Revenez dans l’éditeur. Téléchargez le thème avec **Exporter le thème**, puis le formulaire avec **Exporter le JSON**. Dans le JSON du formulaire, vérifiez que `referenceExterne` contient toujours `{"catalogue":"ateliers","version":2}` et que les réponses d’essai ont été écartées.
 7. Réimportez le formulaire exporté dans une nouvelle session. Vérifiez que la couleur est présente dans **Thème**, puis cliquez sur **Réinitialiser le thème** et importez séparément le fichier `theme.json` téléchargé. Rejouez les deux parcours et retrouvez les mêmes montants, libellés, champs et couleur.
 
-## Demande de devis du MVP
+## Demande de devis
 
 1. Importez l’ancien JSON dans la même application indépendante. Dans **Aperçu → Mobile**, choisissez **Particulier** et cliquez sur **Suivant** en laissant **Nom complet** vide. La page **Coordonnées** doit rester affichée et signaler la réponse obligatoire. [Formulaire Demande de devis](exemples/demande-de-devis.json)
 2. Renseignez le nom. Avec **Particulier**, **Précisez votre activité** est masqué sur la deuxième page. Revenez en arrière, sélectionnez **Entreprise** et vérifiez que le champ apparaît.
 3. Revenez à l’éditeur, sélectionnez **Projet** et changez le **Titre de la page** en « Votre projet ». Attendez **Brouillon enregistré**, puis actualisez. Le nouveau titre est toujours présent.
 4. Exportez le formulaire puis réimportez-le. Retrouvez les deux pages, l’obligation de renseigner le nom et les deux branches de la condition.
 
-La validation de la PR repose sur les deux parcours avec l’archive de la CI réussie. Le choix de la date de publication npm intervient après la validation de cette livraison. [Étapes de publication](../README.md#publication)
+La validation de la PR repose sur les deux parcours avec l’archive de la CI réussie. Le choix de la date de publication npm intervient après la validation de cette livraison. [Étapes de publication](publication.md#publication)
 
 ## Soumission API du formulaire public
 
@@ -59,6 +65,6 @@ Depuis la branche, lancez `npm run dev`. Utilisez une fenêtre privée et des r�
 
 1. Importez le [formulaire de contact](exemples/formulaire-simple.json). Dans **Réglages → Destination des réponses → Point de collecte**, choisissez **API A**. Attendez la sauvegarde, rechargez et exportez le JSON. Vérifiez `"formesquisseDestinationId": "api-a"`, sans URL ni secret. Réimportez et retrouvez **API A**.
 2. Terminez dans **Aperçu** avec « Amina ». Vérifiez l’absence d’envoi. Revenez à l’éditeur, cliquez sur **Tester le brouillon** et terminez. Vérifiez un seul POST vers `/api/collecte/a`. Revenez via **Ouvrir l’éditeur**, choisissez **API B** et répétez. Seule la route `/api/collecte/b` reçoit le deuxième envoi.
-3. Dans l’éditeur, ouvrez **Collecte de test** et cochez **Désactiver API B**. Rechargez. Les réglages signalent l’indisponibilité et l’export conserve `api-b`. Dans **Tester le brouillon**, terminez. Vérifiez l’alerte et l’absence de POST vers les deux API.
+3. Dans l’éditeur, ouvrez **Options de la démo → Collecte de test** et cochez **Désactiver API B**. Rechargez. Les réglages signalent l’indisponibilité et l’export conserve `api-b`. Dans **Tester le brouillon**, terminez. Vérifiez l’alerte et l’absence de POST vers les deux API.
 4. Réactivez B. Dans **Tester le brouillon**, cochez **Simuler une erreur HTTP 503** et terminez. Décochez la case et cliquez sur **Réessayer**. Comparez la route B, les réponses et la clé `Idempotency-Key` des deux tentatives. Vérifiez la confirmation après le 204.
 5. Choisissez **Aucune destination sélectionnée**. Rechargez et vérifiez que la clé est absente de l’export. Terminez dans **Tester le brouillon** sans POST. Le [test de soumission](../tests/e2e/soumission.spec.ts) vérifie aussi le comportement d’un hôte avec gestionnaire sans destination.

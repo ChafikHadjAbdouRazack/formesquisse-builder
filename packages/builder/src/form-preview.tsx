@@ -107,8 +107,14 @@ export function FormPreview({ schema, locales, configuration = {}, onPreviewMode
     setModel(nextModel);
   }
 
+  // The native close event is deferred. Restore focus before another key can move it.
+  function close() {
+    dialog.current?.close();
+    onClose();
+  }
+
   return (
-    <dialog className="fq-preview-dialog" ref={dialog} aria-labelledby={headingId} onClose={onClose}>
+    <dialog className="fq-preview-dialog" ref={dialog} aria-labelledby={headingId} onCancel={event => { event.preventDefault(); close(); }}>
       <header className="fq-preview-header">
         <h2 id={headingId} tabIndex={-1} ref={heading}>{t('Aperçu du formulaire')}</h2>
         <div className="fq-editor-actions">
@@ -125,7 +131,7 @@ export function FormPreview({ schema, locales, configuration = {}, onPreviewMode
           <button className="fq-editor-button" type="button" onClick={resetAnswers}>
             {t('Réinitialiser les réponses')}
           </button>
-          <button className="fq-editor-button" type="button" onClick={() => dialog.current?.close()}>
+          <button className="fq-editor-button" type="button" onClick={close}>
             {t('Revenir à l’éditeur')}
           </button>
         </div>

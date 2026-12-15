@@ -1022,6 +1022,7 @@ test('inspecte la visibilité, règle le zoom et retrouve la sélection du conce
   const selected = page.getByRole('button', { name: 'Comment participez-vous ?, obligatoire' });
   await selected.click();
 
+  await page.getByText('Options de la démo').click();
   await page.getByText('Aperçu et réglages du concepteur', { exact: true }).click();
   await page.getByLabel('Navigation dans le concepteur').selectOption('select');
   await expect(page.getByRole('combobox', { name: 'Page à modifier' }).locator('option:checked')).toHaveText('Inscription');
@@ -3053,6 +3054,7 @@ test('change la langue, le sens et le style de l’éditeur indépendamment du f
   await editor.getByLabel('Libellé', { exact: true }).fill('Nom du participant');
   const edited = await page.evaluate((key) => localStorage.getItem(key), storageKey);
 
+  await page.getByText('Options de la démo').click();
   await page.getByText('Langue et apparence de l’éditeur', { exact: true }).click();
   await page.getByLabel('Langue de l’éditeur').selectOption('en');
   await expect(editor).toHaveAttribute('lang', 'en');
@@ -3148,7 +3150,13 @@ test('extensions de l’hôte, refus atomiques et ordre des événements', async
   await expect(page.getByRole('button', { name: 'Aperçu', exact: true })).toBeFocused();
   await json.press('End');
   const journal = page.getByRole('tab', { name: 'Journal' });
-  await expect(journal).toBeFocused();
+  await expect(journal).toBeFocused().catch(async error => {
+    await testInfo.attach('focus-actif', {
+      body: await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 500) ?? 'Aucun'),
+      contentType: 'text/plain',
+    });
+    throw error;
+  });
   await expect(page.getByRole('tabpanel', { name: 'Journal' }).getByRole('listitem')).toHaveText([
     'Modification · editor', 'Sélection · page2', 'Modification · editor', /Sélection · question_/,
     /Repère · question_/, 'Aperçu · 2 page(s)', 'Aperçu · 2 page(s)',
