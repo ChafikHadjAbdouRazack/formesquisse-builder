@@ -465,6 +465,40 @@ Dans une transaction, `commit` doit respecter cet ordre.
 
 Pour rejouer la [recette à deux clients](../packages/builder/test/collaboration.test.mjs) avec le formulaire **Demande de devis**, exécutez `npm run build --workspace formesquisse-builder` puis `npx vitest run packages/builder/test/collaboration.test.mjs --reporter=verbose`.
 
+### Sessions distantes par document
+
+Cette extension est disponible dans les sources de développement. Le [client React](../examples/react/src/remote-session.tsx) et le [service Vite](../apps/demo/session-server.ts) illustrent le contrat. Le transport historique reste utilisable avec `read`, `commit` et `session.sync()`.
+
+Pour chaque document, fournissez un transport distinct. Son abonnement facultatif `subscribe(notify, onError)` renvoie une fonction de désabonnement synchrone. Après avoir ouvert le flux, appelez `notify(revision)` avec la révision courante, puis pour chaque écriture validée. Cette première annonce couvre le délai entre la lecture et l’ouverture effective du flux. Le serveur doit rendre l’état annoncé immédiatement lisible. En cas de rupture, appelez `onError(error)`.
+
+```ts
+const session = createFormesquisseCollaboration(await transport.read(), transport);
+const deconnecter = session.connect(
+  () => afficher(session.document, session.revision, session.takeConflicts()),
+  erreur => proposerReconnexion(erreur),
+);
+// Après une modification locale validée
+session.edit(documentModifie);
+// À la fermeture ou avant de changer de document
+deconnecter();
+```
+
+- `connect` s’abonne puis relit l’état complet. Les appels à `edit` déclenchent la synchronisation tant que la connexion est active. Sans abonnement, les changements externes nécessitent toujours une relecture explicite par `sync()`.
+- Une révision plus récente déclenche une lecture complète, même après un saut. Une annonce reçue pendant la lecture est prise en compte avant le retour à l’hôte. Les doublons et les anciennes annonces sont ignorés. Une révision invalide, une lecture incohérente ou une erreur de transport ferme la connexion et appelle le gestionnaire d’erreur. Attendez la fin d’une synchronisation manuelle avant de vous connecter. Une seule connexion est admise par session.
+- La fermeture interrompt les requêtes via le dernier argument facultatif `AbortSignal` de `read` et `commit`. Elle ignore les réponses tardives. Une écriture peut déjà avoir été acceptée côté serveur. Reconnectez la **même session** avec `connect` pour reprendre son opération avec le même identifiant.
+- Dans React, retournez la fonction de fermeture depuis `useEffect`. Donnez au Builder une clé par document. Avec `preserveSelection`, une mise à jour indépendante conserve la sélection et le focus du concepteur quand les identifiants locaux, noms, types et emplacements concordent. Un remplacement distant réinitialise l’historique et ne rappelle pas `onChange`.
+
+#### Vérifier trois profils de navigateur
+
+Depuis la racine du dépôt avec Node.js 24, exécutez `npm ci` puis `npm run dev:coedition`. Utilisez des données fictives. Ce service de développement en mémoire n’authentifie personne. Le redémarrage du serveur efface les devis et un rechargement perd les modifications non transmises. Les échanges portent sur le schéma et les métadonnées de révision. Gardez les réponses, pièces jointes et secrets hors du schéma.
+
+1. Ouvrez [le devis A](http://127.0.0.1:5176/?mode=coedition&devis=A) dans deux profils distincts et [le devis B](http://127.0.0.1:5176/?mode=coedition&devis=B) dans un troisième.
+2. Dans le second profil, placez le curseur dans **Libellé** pour **Adresse e-mail**. Dans le premier, renommez **Nom complet** en **Identité**. Vérifiez la mise à jour sans rechargement et le maintien du focus dans le second profil. Chaque révision est volontairement annoncée deux fois. Les deux compteurs doivent se stabiliser à la même valeur. Le devis B reste intact.
+3. Dans le second profil, choisissez **Déconnecter** et modifiez le libellé du courriel. Dans le premier, modifiez à nouveau le nom. Choisissez **Reconnecter** dans le second. Vérifiez les deux modifications et la même révision dans les deux profils.
+4. Pour le mode historique, lancez `npm run dev` et suivez la recette ci-dessous. GitHub Pages conserve ce mode local. Le [test Chromium](../tests/e2e/coedition.spec.ts) associe la démo compilée et l’exemple React installé depuis l’archive avec le service de test.
+
+[Voir la capture du devis A avec compteur de révision et commande de déconnexion](captures/pr-60-sessions.png).
+
 ### Tester la coédition dans la démo
 
 Lancez `npm run dev` et ouvrez **Tester la coédition** (`?mode=coedition`). Les cartes Aïcha et Benoît permettent de passer au clavier ou à la souris entre deux instances React montées dans la même page. Chaque carte indique la connexion, la révision connue et la sélection par nom technique. Le [transport en mémoire](../apps/demo/src/collaboration-demo.tsx) est propre à cette page. Deux onglets distincts ne communiquent pas.

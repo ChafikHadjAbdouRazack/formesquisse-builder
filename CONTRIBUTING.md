@@ -11,6 +11,8 @@ npm run dev
 
 Ouvrez l’adresse indiquée par Vite et [créez un formulaire](docs/guide.md). Le brouillon est conservé dans le navigateur. Utilisez des données fictives et effacez-le dans **Options de la démo** après vos essais.
 
+Pour tester les [sessions distantes dans trois profils](docs/api-react.md#sessions-distantes-par-document), lancez `npm run dev:coedition`.
+
 ## Proposer un changement
 
 - Décrivez le problème, l’environnement et les étapes de reproduction. Pour un problème de sécurité, utilisez la [procédure de signalement privé](SECURITY.md).

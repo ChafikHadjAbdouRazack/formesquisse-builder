@@ -1,3 +1,4 @@
+import { RemoteSession } from './remote-session';
 import { FormesquisseBuilder, parseFormesquisseDocument } from 'formesquisse-builder';
 import type { FormesquisseAttachmentHandlers, FormesquisseSubmitHandler, FormesquisseDocument, FormesquisseEditorConfiguration, FormesquisseSaveStatus } from 'formesquisse-builder';
 import { StrictMode, useState } from 'react';
@@ -190,4 +191,6 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode>
+  {new URLSearchParams(location.search).get('mode') === 'coedition' ? <RemoteSession /> : <App />}
+</StrictMode>);

@@ -163,8 +163,14 @@ body {
 }
 
 .coedit h1 {
-  margin: 0 auto 0 0;
+  margin: 0;
+  margin-inline-end: auto;
   font-size: 1.375rem;
+}
+
+.coedit a {
+  color: #135e58;
+  text-underline-offset: 0.2em;
 }
 
 .coedit-clients {

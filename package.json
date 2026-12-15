@@ -10,12 +10,13 @@
     "apps/demo"
   ],
   "scripts": {
+    "dev:coedition": "npm run dev -- --mode coedition --host 127.0.0.1 --port 5176 --strictPort",
     "dev": "npm run dev --workspace @formesquisse/demo --",
     "check": "npm run check --workspaces",
     "build": "npm run build --workspace formesquisse-builder && npm run build --workspace @formesquisse/demo",
     "build:pages": "node scripts/build-pages.mjs && npm run build --workspace @formesquisse/demo -- --base /formesquisse-builder/demo/ --outDir ../../dist/pages/formesquisse-builder/demo --emptyOutDir && node scripts/verify-docs.mjs",
     "preview": "npm run preview --workspace @formesquisse/demo --",
-    "test": "vitest run packages/builder/test",
+    "test": "vitest run --dir packages/builder/test",
     "test:package": "node scripts/verify-package.mjs",
     "test:e2e": "playwright test"
   },

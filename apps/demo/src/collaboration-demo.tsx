@@ -1,3 +1,4 @@
+import { RemoteSession } from '../../../examples/react/src/remote-session';
 import { useReducer, useState } from 'react';
 import { createFormesquisseCollaboration, FormesquisseBuilder, parseFormesquisseDocument } from 'formesquisse-builder';
 import type { FormesquisseCollaborationOperation, FormesquisseDocument, FormesquisseTransport } from 'formesquisse-builder';
@@ -82,6 +83,14 @@ function createRoom() {
 }
 
 export function CollaborationDemo() {
+  const query = new URLSearchParams(location.search);
+  if (import.meta.env.MODE === 'coedition' || (location.hostname === '127.0.0.1' && query.has('devis'))) {
+    return <RemoteSession />;
+  }
+  return <LocalSession />;
+}
+
+function LocalSession() {
   const [room] = useState(createRoom);
   const [active, setActive] = useState(0);
   const [, refresh] = useReducer(value => value + 1, 0);
@@ -99,6 +108,7 @@ export function CollaborationDemo() {
         <span role="status">Révision partagée {room.revision} · {room.savedRevision === undefined
           ? 'Aucune sauvegarde locale' : `Révision ${room.savedRevision} enregistrée dans ce navigateur`}</span>
       </div>
+      <p>Mode local · Les deux auteurs partagent uniquement cette page.</p>
       <div className="coedit-clients">
         {room.clients.map((client, index) => (
           <button key={client.name} aria-pressed={active === index} onClick={() => setActive(index)}>
