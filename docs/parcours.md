@@ -1,0 +1,410 @@
+# Parcours de test du concepteur
+
+Ces scénarios complètent le [guide d’utilisation](guide.md). Utilisez une session de test, avec des données fictives. Le [guide de contribution](../CONTRIBUTING.md) explique comment lancer la démo et les exemples React. Les commandes de personnalisation se trouvent dans **Options de la démo**.
+
+## Tester l’éditeur
+
+1. Dans **Types de questions**, cliquez sur **Texte**. La question apparaît au centre et son panneau **Propriétés** s’ouvre.
+2. Saisissez « Nom complet » dans **Libellé** et cochez **Réponse obligatoire**. Le titre et l’astérisque apparaissent sur la question.
+3. Ajoutez un **Choix unique**. Saisissez « Statut » dans **Libellé**, puis « Particulier » et « Entreprise » dans les deux options. Les trois libellés se mettent à jour au centre.
+4. Sélectionnez à nouveau **Nom complet**. Les propriétés saisies réapparaissent. Essayez d’attribuer `question_2` à son **Nom technique**. L’éditeur signale le doublon et conserve son dernier nom valide.
+
+## Vérifier les réglages du formulaire
+
+1. Lancez la démo de la branche avec `npm ci` puis `npm run dev`. Importez **Inscription à une visite** et confirmez **Remplacer le brouillon**. [Formulaire de test](exemples/reglages-formulaire.json)
+2. Dans **Réglages**, choisissez **Recommencer à chaque page** pour la numérotation, cochez **Numéroter les pages** et activez la barre **Au-dessus de l’en-tête**. Cochez **Afficher les libellés des pages**. Nommez les boutons « Commencer la visite », « Retour », « Poursuivre » et « Confirmer la visite ». Placez le logo **À droite** et cochez **Utiliser la première page comme page de départ**. Laissez **Afficher l’écran de fin** coché et saisissez `<p>Merci {contact}, votre visite est confirmée.</p>` dans **Message de fin (HTML)**. Vérifiez **Annuler** puis **Rétablir**.
+3. Dans **Concepteur → Coordonnées → Propriétés**, choisissez **Afficher** pour les **Boutons de navigation** et saisissez « Votre contact » dans **Libellé dans la progression**. Cliquez sur **Tester le brouillon** dans l’en-tête de la démo. Vérifiez le logo, la page de départ **Bienvenue**, la progression et les libellés. Cliquez sur **Poursuivre** avec le contact vide pour vérifier l’erreur. Saisissez « Amina Dossou », choisissez **Matin**, puis confirmez. L’écran final affiche « Merci Amina Dossou, votre visite est confirmée. »
+4. Revenez par **Ouvrir l’éditeur**. Dans **Réglages → Fin du formulaire**, saisissez `?mode=confirmation-test` dans **Adresse de redirection**, puis cliquez sur **Appliquer la redirection**. Exportez et réimportez le JSON. Vérifiez que **Aperçu** termine sur le message et que **Tester le brouillon** ouvre **Redirection réussie** après validation des mêmes réponses.
+
+SurveyJS utilise la première page comme écran de départ à partir de deux pages. Le formulaire de test fournit son texte d’accueil dans un bloc HTML modifiable dans l’onglet **JSON**. Le concepteur enregistre chaque réglage dans le JSON natif. Pour un champ déjà traduit, il modifie la valeur de la langue d’ouverture et conserve les autres traductions. Les coordonnées de logo fournies dans l’en-tête avancé d’un thème priment sur la position du formulaire. Une adresse de redirection peut être relative ou utiliser HTTP(S). L’aperçu de l’éditeur isole la redirection et le rendu autonome `schema` l’exécute après validation. [Pages de départ et de fin SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/create-a-multi-page-survey)
+
+## Vérifier les paramètres de saisie
+
+1. Importez [Réserver des places](exemples/parametres-saisies.json). Dans **Référence du dossier → Propriétés → Paramètres de saisie**, choisissez le masque **Motif**, puis saisissez `RS-999` dans **Motif** et `RS-012` dans **Valeur initiale**. Cochez **Enregistrer la réponse avec le masque**. Essayez de taper une lettre à la place d’un chiffre dans l’aperçu.
+2. Sélectionnez **Nombre de places**. Dans **Validations avancées → Plage numérique**, insérez **Capacité de la salle** dans **Maximum calculé** et cliquez sur **Appliquer · Maximum calculé**. Dans l’aperçu, vérifiez que cinq places sont refusées avec une capacité de quatre. Passez la capacité à dix, videz le champ **Nombre de places** et quittez-le avec Tab. Ressaisissez cinq places et vérifiez la réponse enregistrée.
+3. Sélectionnez **Date d’arrivée**. Insérez **Ouverture des réservations** dans **Minimum calculé**, puis appliquez l’expression. Vérifiez dans l’aperçu qu’une date avant le 10 janvier est refusée. Exportez le JSON, réimportez-le et rejouez les mêmes essais.
+
+## Vérifier les sept types natifs
+
+1. Dans la démo, importez [Réservation de salle](exemples/parite-creator-types.json), puis ajoutez depuis **Types de questions** une fiche de chaque type du tableau. La dernière fiche peut être ajoutée sur la page **Inventaire du matériel**.
+2. Sélectionnez chaque fiche et changez ses **Propriétés**. Dans **Aperçu**, vérifiez les résultats ci-dessous. Ouvrez **Réponses de test** pour lire les valeurs techniques.
+
+| Type | Réglage à modifier | Résultat à vérifier |
+| --- | --- | --- |
+| **Oui / Non** | Choisissez **Boutons radio** et personnalisez **Libellé pour Oui**. | Le libellé s’affiche et les réponses valent `true` ou `false`. |
+| **Liste multisélection** | Modifiez une valeur d’option et limitez la sélection à un choix. | La réponse contient un tableau avec la valeur de l’option retenue. |
+| **Curseur** | Saisissez 2, 8 et 2 comme minimum, maximum et pas, puis appliquez les bornes. | Le clavier déplace la valeur de 2 à 4. Le mode **Intervalle** renvoie une paire de valeurs. |
+| **Expression** | Appliquez `{duree} * 25` et choisissez **Devise**, code `EUR`. | Une durée de 4 h produit 100 € et une valeur numérique de 100. |
+| **Bloc HTML** | Saisissez `<p><strong>Consigne</strong></p>` dans **Contenu HTML**. | La consigne s’affiche en gras. Le filtre HTML existant s’applique avant affichage. |
+| **Image statique** | Reprenez l’adresse de l’image **Repère de réservation**, changez le texte alternatif et la largeur. | L’image s’affiche aux dimensions réglées avec le texte alternatif fourni. |
+| **Filtre d’enregistrements** | Choisissez **Matériel disponible (stock)** et appliquez `materiel` dans **Champs de recherche**. | Recherchez **Microphone** sur la page **Inventaire du matériel**. La matrice affiche une seule ligne et conserve les données d’origine. |
+
+3. Exportez le JSON, réimportez-le, puis rejouez la recette. Vérifiez que le bloc HTML, l’image et le filtre ne créent pas de réponse. Activez **Revenir à l’éditeur** au clavier et vérifiez que le focus revient à la fiche sélectionnée dans le concepteur.
+
+## Vérifier les réglages fins des champs enrichis
+
+1. Dans la démo, importez [Préparer le prochain atelier](exemples/champs-enrichis.json). Sélectionnez **Utilité du dernier atelier**. Dans **Propriétés → Échelle de notation**, choisissez le format **Boutons**, ouvrez **Modifier les valeurs personnalisées** et gardez trois notes. Saisissez les valeurs numériques `10`, `20` et `40` et les libellés **Faible**, **Utile** et **Très utile**. Essayez de saisir deux fois `20` et vérifiez que **Appliquer les valeurs** devient indisponible. Corrigez et appliquez.
+2. Dans **Couleurs de carnet souhaitées → Affichage des images**, fixez la largeur à `140` px, la hauteur à `90` px et gardez la sélection multiple. Dans **Mise en page**, choisissez deux colonnes.
+3. Dans **Priorités pour le prochain atelier → Mode de classement**, activez le classement partiel. Choisissez **L’une sous l’autre** et limitez le classement à une option. Dans **Coordonnées → Zones de texte**, ajoutez une validation **Longueur du texte** à **Ville**, avec un minimum de `3` et un message personnalisé.
+4. Dans **Aperçu**, choisissez **Utile**, les deux carnets et classez **Faire des exercices**. Vérifiez que le classement refuse une seconde option. Saisissez `AB` pour **Ville** et un courriel valide, puis tentez de terminer. Vérifiez le message, corrigez la ville en `Cotonou`, puis ouvrez **Réponses de test**. Vérifiez `note: 20`, `carnets: ["ardoise", "foret"]`, `priorites: ["pratique"]` et `contact.ville: "Cotonou"`.
+5. Exportez et réimportez le JSON. Vérifiez que les propriétés sont encore réglées et rejouez les essais, y compris la validation de la zone et la limite du classement. Ouvrez l’éditeur de notation au clavier, annulez la saisie et vérifiez que le focus revient à **Modifier les valeurs personnalisées**.
+
+## Vérifier les options de choix avancées
+
+1. Importez [Équiper une salle](exemples/options-de-choix.json) dans la démo. Sélectionnez **Équipements souhaités**. Dans **Options → Réglages de l’option 1**, remplacez la valeur de **Microphone** par `micro-sans-fil`, puis appliquez `{places} >= 2` dans **Afficher l’option 1 si**. Dans **Tri et filtres**, choisissez le tri croissant. Dans **Options spéciales**, activez **Aucune de ces réponses**.
+2. Dans **Équipement prioritaire → Source des options**, sélectionnez **Équipements souhaités** et **Choix sélectionnés**. En **Aperçu**, passez de une à deux places, cochez puis décochez **Microphone** et observez la liste des priorités. Cochez-le de nouveau et sélectionnez-le comme priorité. Dans **Réponses de test**, vérifiez que la valeur est `micro-sans-fil`.
+3. Lancez l’API de recette ci-dessous. Dans **Salle → Source des options**, sélectionnez **API distante**. Renseignez l’URL `http://127.0.0.1:4176/api/salles-test`, le chemin `salles`, le champ de valeur `id` et le champ de libellé `nom`. Cochez **Accepter une liste vide**.
+4. En **Aperçu**, sélectionnez **Salle bleue** et vérifiez que la réponse vaut `s1`. Rouvrez l’aperçu après avoir ajouté `?reponse=vide` à l’URL, puis recommencez avec `?reponse=echec`. Vérifiez que le premier cas laisse une liste vide et que le second affiche une erreur. Rétablissez l’URL de succès, exportez, réimportez et rejouez les deux parcours.
+
+```sh
+node --input-type=module <<'EOF'
+import { createServer } from 'node:http';
+
+createServer((request, response) => {
+  const { pathname, searchParams } = new URL(request.url, 'http://127.0.0.1:4176');
+  const mode = searchParams.get('reponse');
+  const status = pathname !== '/api/salles-test' ? 404 : mode === 'echec' ? 503 : 200;
+  response.writeHead(status, {
+    'Access-Control-Allow-Origin': '*',
+    'Content-Type': 'application/json',
+  });
+  response.end(JSON.stringify(status === 200
+    ? { salles: mode === 'vide' ? [] : [{ id: 's1', nom: 'Salle bleue' }] }
+    : { erreur: 'Service indisponible' }));
+}).listen(4176, '127.0.0.1');
+EOF
+```
+
+L’aperçu et le formulaire publié chargent les choix via SurveyJS. Utilisez une URL accessible depuis le navigateur et autorisez l’origine de l’application sur l’API si elle est distincte. La source par question reprend les choix et le tri de cette question. Les expressions propres à une option statique utilisent les références du formulaire. [Sources REST SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/choicesrestful) · [Reprise des choix SurveyJS](https://surveyjs.io/form-library/examples/carry-forward-responses/documentation)
+
+## Vérifier les types de questions
+
+Ajoutez les types suivants depuis la palette. Pour chaque question, modifiez ses **Propriétés**, puis ouvrez **Tester cette question** sous sa carte. Le rendu SurveyJS applique les réglages de la question sélectionnée.
+
+| Type | Réglage et résultat à vérifier |
+| --- | --- |
+| Texte long | Choisissez six lignes et une limite de 20 caractères. La zone est multiligne et limite la saisie à 20 caractères. |
+| Nombre | Fixez un minimum de 0 et un maximum de 10. La saisie de 11 déclenche une erreur. |
+| Date | Fixez le 1ᵉʳ et le 31 décembre comme bornes. Une date hors de cet intervalle déclenche une erreur. |
+| Choix multiple | Renommez deux options, puis cochez-les toutes les deux. Les deux réponses restent sélectionnées. |
+| Liste déroulante | Ajoutez une option et sélectionnez-la dans la liste avec son nouveau libellé. |
+
+Le **Choix unique**, le **Choix multiple** et la **Liste déroulante** permettent d’ajouter, de renommer et de supprimer des options. Le libellé est affiché aux répondants. La valeur technique, par exemple `option_1`, est enregistrée avec la réponse et reste identique quand vous renommez l’option. Après une suppression, les nouvelles options reçoivent de nouvelles valeurs.
+
+## Vérifier les champs enrichis
+
+Dans la palette, ajoutez un champ de chaque type. Ouvrez ses **Propriétés**, modifiez les réglages, puis essayez le champ dans **Aperçu**.
+
+| Type | Réglages à essayer |
+| --- | --- |
+| Notation | Choisissez **Étoiles** dans **Format de notation**, fixez la **Note maximale** à 7 et donnez un libellé aux deux extrémités. |
+| Classement | Renommez les options et ajoutez-en une troisième. En aperçu, changez leur ordre. Avec **Autoriser un classement partiel**, essayez aussi de classer une partie des options. |
+| Sélection d’images | Renseignez un **Libellé de l’image** et une **Adresse de l’image** pour chaque option. Vous pouvez reprendre les deux adresses de l’exemple ci-dessous. Cochez **Autoriser plusieurs images** et vérifiez que chaque choix est identifiable au clavier par son libellé. |
+| Groupe de zones de texte | Choisissez deux colonnes. Nommez les deux zones « Ville » et « Courriel », sélectionnez le type de saisie **Courriel** pour la seconde et rendez-la obligatoire. |
+
+Après une modification, vérifiez **Annuler** puis **Rétablir**. Exportez le formulaire, puis réimportez-le dans une session neuve pour retrouver les mêmes réglages et le même rendu.
+
+Le formulaire de référence [Préparer le prochain atelier](exemples/champs-enrichis.json) affiche les valeurs des réponses d’essai après **Terminer**. Importez-le, sélectionnez la note 6, placez **Échanger en groupe** en tête, choisissez les deux couleurs de carnet, puis renseignez « Cotonou » et « atelier@example.test ». La page de fin affiche `6`, `echange,pratique,questions`, `ardoise,foret` et les deux coordonnées. Renommez ensuite l’option **Bleu ardoise**, exportez, réimportez et refaites le parcours avec le nouveau libellé. Les valeurs doivent être identiques.
+
+Les images utilisent le libellé d’option comme texte alternatif et comme nom accessible du choix. L’adresse peut référencer un fichier servi par l’application hôte ou une image intégrée au JSON, comme dans l’exemple. Les zones de texte gardent leur nom technique lors des changements de libellé. [Grille de compatibilité](compatibilite-json.md#grille-de-compatibilité)
+
+## Vérifier les matrices
+
+Dans **Types de questions**, ajoutez les trois matrices, puis configurez-les dans **Propriétés**.
+
+| Variante | Réglages à essayer |
+| --- | --- |
+| Matrice à choix unique | Renommez les lignes « Accueil » et « Contenu ». Utilisez les colonnes « Satisfait » et « À améliorer ». Dans **Aperçu**, choisissez les deux valeurs à la suite sur une ligne. Seul le dernier choix doit rester coché. |
+| Matrice à choix multiple | Utilisez deux lignes fixes. Choisissez **Cases à cocher** dans une colonne, ajoutez des options et sélectionnez-les ensemble en aperçu. Choisissez **Texte sur une ligne** dans l’autre colonne. Les colonnes de choix utilisent les **Options communes** lorsqu’elles n’ont aucune option propre. |
+| Matrice à lignes dynamiques | Nommez les colonnes « Article » et « Quantité ». Réglez la saisie de « Quantité » sur **Nombre**. Fixez à 1 le nombre minimal et initial de lignes, puis à 2 le maximum. En aperçu, ajoutez une deuxième ligne et retirez-la. |
+
+Pour comparer les réponses, importez [Évaluer un atelier](exemples/matrices.json). Dans **Aperçu**, marquez l’accueil **Satisfait** et le contenu **À améliorer**, puis cochez **Sur place** et **En ligne** sur **Démonstration**. Saisissez « Micro » et `2`, ajoutez une ligne avec « Projecteur », puis retirez cette ligne. Le bouton d’ajout disparaît à deux lignes et le bouton de retrait disparaît à une ligne.
+
+Cliquez sur **Terminer**. Le récapitulatif affiche `satisfait`, `ameliorer`, `sur_place,en_ligne`, « Micro », la quantité `2` et une seule ligne de matériel. Revenez au concepteur et renommez « Accueil » en « Qualité de l’accueil ». Vérifiez **Annuler** puis **Rétablir**, exportez et réimportez le JSON dans une session neuve. Rejouez le parcours avec le nouveau libellé. Les réponses d’essai doivent être identiques.
+
+Les réponses s’appuient sur les valeurs techniques des lignes et des options ainsi que sur les noms techniques des colonnes. Modifier un libellé conserve ces valeurs et ces noms. [Grille de compatibilité](compatibilite-json.md#grille-de-compatibilité)
+
+## Déplacer une question entre deux pages
+
+1. Après avoir ajouté **Nom complet** puis **Statut** sur **Page 1**, cliquez sur **Modifier la page** et saisissez « Coordonnées » dans **Titre de la page**. Ajoutez une page et nommez-la « Projet ».
+2. Revenez sur **Coordonnées**. Faites glisser **Nom complet** par sa poignée sur le bouton de la page **Projet**. La page **Projet** s’ouvre et la question reste sélectionnée.
+3. Au clavier, choisissez **Coordonnées** dans **Page de destination**, puis activez **Déplacer**. La question revient en fin de liste. Activez **Monter** pour la replacer devant **Statut**.
+
+## Organiser des champs dans des panneaux
+
+1. Dans la palette, choisissez **Panneau** et renseignez son **Titre du panneau**. Gardez-le sélectionné et choisissez à nouveau **Panneau** pour en créer un à l’intérieur. Les questions ajoutées depuis la palette rejoignent le panneau sélectionné ou celui de la question active. **Modifier la page** vous ramène à la racine de la page.
+2. Pour tester un déplacement, importez [Coordonnées de livraison](exemples/coordonnees-en-panneaux.json). Sélectionnez **Code postal**. Dans **Déplacer vers**, choisissez **Coordonnées › Contact › Adresse**, puis activez **Déplacer**. Le champ est sélectionné à la suite de **Ville** et sa position est annoncée. **Monter** et **Descendre** changent son ordre dans le panneau. À la souris, faites glisser la poignée du champ vers l’intérieur du panneau ou la carte d’un champ.
+3. Pour **Code postal**, choisissez **Disposition → Même ligne que le précédent**. Dans **Aperçu → Bureau**, **Ville** apparaît à gauche de **Code postal**. Les champs peuvent revenir à la ligne lorsque la largeur disponible diminue. De retour dans l’éditeur, **Annuler** retire le réglage de disposition en une action, puis annule le déplacement en une deuxième action. **Rétablir** restaure les deux modifications.
+4. Exportez le JSON, puis réimportez le fichier dans une nouvelle session. Retrouvez l’ordre **Ville**, **Code postal** dans **Adresse**, et la même disposition en aperçu. Saisissez « Cotonou » et « 01 BP 1234 » dans les deux champs pour faire apparaître **Indications d’accès**.
+
+La disposition est enregistrée dans `startWithNewLine` sur la question ou le panneau. Les noms techniques, les conditions et les réglages importés restent dans le document lors d’un déplacement. [Panneaux SurveyJS](https://surveyjs.io/form-library/examples/set-properties-on-multiple-questions-using-panel/documentation) · [Disposition sur une ligne](https://surveyjs.io/form-library/examples/arrange-multiple-questions-in-single-line/documentation)
+
+## Vérifier la mise en page des panneaux
+
+1. Importez [Préparer une livraison](exemples/mise-en-page-panneaux.json). Dans **Contact**, choisissez **Nom du contact**, puis **Propriétés → Mise en page**. Saisissez `60%` dans **Largeur**, `180px` dans **Largeur minimale** et `80%` dans **Largeur maximale**. Appuyez sur Entrée ou quittez le champ pour appliquer chaque largeur. Réglez **Référence du dossier** sur `40%` et `160px` de largeur minimale, puis choisissez **Même ligne que le précédent** dans **Disposition**.
+2. Sur **Référence du dossier**, atteignez **Monter** au clavier et activez-le avec Entrée. Vérifiez que le focus reste sur **Monter**, que le champ est toujours sélectionné et que sa position est annoncée. Choisissez **Même ligne que le précédent** sur **Nom du contact** pour placer le nom à droite de la référence. Dans **Aperçu**, les champs restent côte à côte en mode **Bureau** et s’empilent en mode **Mobile**.
+3. Dans **Réglages → Mise en page du formulaire**, choisissez **Grille de colonnes**. Sélectionnez le panneau imbriqué **Adresse**, choisissez **À gauche de la saisie** pour les titres et saisissez `65` et `35` dans les largeurs des colonnes. Cliquez sur **Appliquer les largeurs de colonnes**. Sélectionnez **Indications d’accès** et saisissez `2` dans **Colonnes occupées**. Sur **Créneaux possibles**, choisissez deux **Colonnes des options**.
+4. Exportez et réimportez le formulaire. En **Aperçu**, vérifiez de nouveau les profils **Bureau** et **Mobile**, ainsi que les deux colonnes d’**Adresse**. Saisissez une référence puis quittez le champ avec Tab. Vérifiez que **Indications d’accès** apparaît et que **Réponses de test** affiche la clé `dossier`. Le JSON exporté conserve le panneau `adresse` dans `contact`, les noms techniques et les métadonnées `referenceExterne`.
+
+Les propriétés sont natives SurveyJS. Le mode grille déduit le nombre de colonnes des lignes et de la portée des éléments. Il peut prendre la priorité sur les largeurs individuelles au sein d’un même panneau. L’éditeur propose des réglages pour les grilles jusqu’à 24 colonnes. Le concepteur représente l’ordre et les regroupements, et **Aperçu** affiche les dimensions appliquées au formulaire répondant. [Grille et alignement SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/panelmodelbase)
+
+## Vérifier les panneaux répétables
+
+1. Sur une page vide, choisissez **Types de questions → Panneau répétable**. Saisissez « Contact » dans **Titre du panneau**. Dans **Occurrences du panneau**, réglez le minimum et le nombre initial à `1`, puis le maximum à `3`. Cliquez sur **Appliquer les occurrences**.
+2. Gardez **Contact** sélectionné et ajoutez un champ **Texte** intitulé « Nom ». Le champ apparaît dans **Modèle de Contact**. Une question ajoutée depuis le modèle rejoint la même occurrence.
+3. Ouvrez **Aperçu**. Vérifiez qu’il y a une entrée au départ et que vous pouvez en ajouter deux. Le bouton d’ajout disparaît à trois entrées. Retirez deux entrées et vérifiez que le bouton de retrait disparaît à une entrée.
+4. Importez [Carnet de contacts](exemples/contacts-repetables.json). Renommez le **Libellé** « Nom » en « Nom complet ». Vérifiez **Annuler**, puis **Rétablir**. En aperçu, choisissez **Téléphone** au premier contact et **Courriel** au deuxième. Le champ **Numéro de téléphone** apparaît uniquement pour le premier. Exportez puis réimportez le JSON. Rejouez le parcours et vérifiez que le nom technique `nom`, les expressions et les propriétés supplémentaires sont conservés.
+
+Un champ du modèle se réorganise au sein de son panneau répétable. Dans **Règles → Conditions**, les sources compatibles peuvent venir de l’occurrence courante, parente, précédente ou suivante. Le nombre calculé d’occurrences se règle dans l’onglet **JSON**. [Panneaux répétables SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/dynamic-panel-model) · [Grille de compatibilité](compatibilite-json.md#grille-de-compatibilité)
+
+## Vérifier les validations avancées
+
+1. Importez le formulaire **Inscription à une session** et choisissez **Remplacer le brouillon**. Sélectionnez **Nombre de places** et ouvrez **Propriétés → Validations avancées**. Sous **Plage numérique**, retrouvez le minimum `1` et le maximum `5`. Remplacez le **Message au-dessus du maximum** par « Choisissez cinq places au maximum. ». Vérifiez **Annuler**, puis **Rétablir**. [Fichier JSON](exemples/validations-avancees.json)
+2. Dans **Aperçu**, choisissez **Individuelle**, saisissez `6` places et cliquez sur **Terminer**. Le nouveau message apparaît. Corrigez la valeur à `5`. Le nom de l’organisation peut rester vide et **Besoins du groupe** est en lecture seule. **Terminer** affiche la fin du formulaire.
+3. Cliquez sur **Réinitialiser les réponses**, choisissez **En groupe**, puis cliquez sur **Terminer**. Le message « Indiquez le nom de votre organisation. » apparaît et **Besoins du groupe** devient modifiable. Saisissez « AB » pour vérifier la longueur, puis « TEST » pour vérifier le validateur importé. Saisissez « Atelier du Bénin », puis `12` dans **Code de réservation** pour vérifier le format. Corrigez avec `AB123` et terminez le formulaire.
+4. De retour dans l’éditeur, sélectionnez **Nom de l’organisation**. Dans **Validations avancées → Longueur et format**, modifiez la **Longueur du texte** et cliquez sur **Appliquer la validation**. Retrouvez la **Condition de validation** importée dans la même liste. Exportez puis réimportez le fichier et rejouez le parcours de groupe.
+
+Dans **Validations avancées**, **Condition d’obligation** rend une réponse obligatoire lorsque la règle est vraie. **Condition de modification** autorise la saisie lorsque la règle est vraie. **Ajouter une validation** propose les réglages adaptés au champ. Une **Condition de validation** affiche le message choisi si son expression vaut faux. Activez **Réponse obligatoire** pour qu’un répondant doive effectuer une sélection avant l’application du validateur **Nombre de réponses**. [Validations SurveyJS](https://surveyjs.io/form-library/documentation/data-validation) · [Conditions SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic)
+
+### Vérifier les validations croisées, les cellules et les sous-champs
+
+1. Importez **Réservation de matériel**. Sélectionnez **Équipements**. Dans **Propriétés → Validations avancées → Validateurs de réponse**, ajoutez **Nombre de réponses**, réglez le maximum à `1` et indiquez « Choisissez un seul équipement. ». [Fichier JSON](exemples/validation-des-reservations.json)
+2. Sur **Nombre de participants**, ajoutez une **Condition de validation** et saisissez `{participants} <= {capacite}` avec le message « Le nombre de participants dépasse la capacité. ». Utilisez **Insérer une référence** pour ajouter `capacite`.
+3. Sur **Référence et contact**, ouvrez **Zones de texte → Validations de la zone 1**. Ajoutez une **Condition de validation** avec `{reference.code} = 'RES-123'` et le message « Saisissez le code RES-123. ».
+4. Sur **Stocks à réserver**, ouvrez **Colonne 1 → Expressions et validations des cellules**. Dans **Valeur numérique**, passez le maximum de `4` à `3`. Vérifiez que le message traduit et le validateur externe restent présents à l’export. Réimportez ce JSON.
+5. En **Aperçu**, sélectionnez deux équipements, indiquez `12` participants, `ABC` comme code et `4` unités. Cliquez sur **Terminer** et vérifiez les quatre messages. Gardez un équipement et saisissez `10`, `RES-123` et `3`. Cliquez sur **Terminer** et vérifiez que le formulaire est terminé.
+
+## Vérifier les règles composées
+
+1. Importez **Inscription à une visite** et choisissez **Remplacer le brouillon**. Dans **Règles**, choisissez la cible **Nom de l’organisation** et l’effet **Afficher**. [Fichier JSON](exemples/regles-composees.json)
+2. Gardez **ET · Tous les critères** et réglez le premier critère sur **Nombre de participants ≥ 3**. Cliquez sur **Ajouter un groupe**. Dans ce groupe, sélectionnez **OU · Au moins un critère**, puis réglez ses deux critères sur **Profil = Groupe** et **Avez-vous une invitation ? = Oui**. Cliquez sur **Appliquer la règle**. Utilisez **Annuler** puis **Rétablir** pour vérifier que l’action entre dans l’historique.
+3. En **Aperçu**, essayez **Individuel**, **3** participants et **Non**. Le champ **Nom de l’organisation** est masqué. Choisissez **Groupe** pour l’afficher. Passez à **2** participants pour le masquer même avec une invitation. Revenez à **3** participants avec **Individuel** et **Oui** pour vérifier le second chemin d’affichage.
+4. Dans le **Concepteur**, renommez le nom technique de **Profil** en `profil_visite`. Vérifiez que le dialogue cite **Nom de l’organisation**. Après confirmation, l’onglet **Règles** affiche la nouvelle référence. Exportez, réimportez et rejouez les deux chemins. La règle de **Nom de l’accompagnateur**, qui utilise un calcul, reste modifiable dans **JSON**.
+
+L’onglet **Règles** gère l’affichage, l’autorisation de saisie et l’obligation sur les questions compatibles, les panneaux et les pages SurveyJS. L’obligation d’une page ou d’un panneau statique demande au moins une réponse dans cette section. Dans un panneau répétable, une règle peut combiner les réponses du formulaire avec celles de l’occurrence courante. Les expressions qui utilisent d’autres opérations restent accessibles dans **JSON**. La liste signale les erreurs de syntaxe, les références introuvables dans le document et les dépendances circulaires entre les règles. [Grille de compatibilité](compatibilite-json.md#grille-de-compatibilité) · [Conditions SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic)
+
+## Vérifier les sources et les filtres des règles
+
+1. Importez **Réservation d’une visite**. Dans **Règles → Conditions**, choisissez **Adresse de facturation** et l’effet **Afficher**. Choisissez la source **prix_total**, le type **Nombre**, l’opérateur **est supérieur ou égal à** et la valeur **60**. Cliquez sur **Appliquer la règle**. [Fichier JSON](exemples/sources-regles.json)
+2. Créez une règle **Afficher** pour **Numéro de téléphone** avec **Canal de contact** dans l’occurrence en cours et **Téléphone** comme valeur. Créez aussi une règle **Afficher** pour **Lieu de retrait** lorsque **Coordonnées de la réservation › Ville** est égale à **Cotonou**.
+3. Dans **Aperçu**, passez de **3** à **4** participants. L’adresse de facturation apparaît à **4**. Passez de **Porto-Novo** à **Cotonou** pour faire apparaître le lieu de retrait. Choisissez **Téléphone** au premier contact et **Courriel** au second. Inversez les réponses. Le numéro apparaît uniquement dans l’occurrence qui a choisi **Téléphone**.
+4. Dans le **Concepteur**, renommez **Canal de contact** avec le nom technique `mode_contact` et confirmez la mise à jour. Dans **Règles**, recherchez `mode_contact`, filtrez par **Numéro de téléphone** et par **Afficher**. Vérifiez la référence `{panel.mode_contact}`. Exportez, réimportez et rejouez l’aperçu.
+5. Dans **Règles → Calculs**, vérifiez que **Retirer le calcul** est désactivé pour `prix_total` tant qu’une règle l’utilise. Dans le **Concepteur**, ouvrez **Coordonnées de la réservation** et cliquez sur **Supprimer la zone 1**. Le dialogue cite **Lieu de retrait**. Après confirmation, vérifiez que cette règle a disparu et que la zone **Référence interne** est toujours présente.
+
+La comparaison visuelle accepte aussi les lignes de matrices, les cellules compatibles et l’index d’une occurrence (`panelIndex`, à partir de zéro). Une comparaison sur une valeur calculée peut utiliser un nombre, du texte ou un booléen. Les expressions hors de ce périmètre restent accessibles dans **JSON**.
+
+## Vérifier les matrices et panneaux dynamiques avancés
+
+1. Lancez `npm ci` puis `npm run dev`. Importez **Préparation d’un atelier**. [Formulaire de départ](exemples/matrices-panneaux-avances.json)
+2. Sélectionnez **Matériel à préparer**. Dans **Lignes → Visibilité de la ligne 2**, appliquez `{places} >= 2`. Dans **Colonne 1 → Expressions et validations des cellules**, appliquez `{places} >= 2 and {rowName} = 'prioritaire'` à **Afficher la cellule si**. Appliquez `{rowName} = 'prioritaire'` à **Exiger une réponse dans la cellule si** et `{places}` à **Minimum calculé de la cellule**. Ajoutez une **Condition de validation** avec `{row.quantite} <= 5` et le message « Prévoyez au plus cinq kits. ».
+3. Dans **Colonne 2 → Expressions et validations des cellules**, prenez **Formats disponibles** comme source et **Choix sélectionnés** comme mode. Dans **Badges → Expressions de la matrice**, appliquez `{places}` à **Nombre de lignes calculé**. Dans **Participants → Expressions des occurrences**, appliquez `{places}` à **Nombre d’occurrences calculé** et `{panel.masquer} <> true` à **Afficher une occurrence si**.
+4. En **Aperçu**, avec **1** place, vérifiez que la cellule de quantité et la ligne **Kit standard** sont masquées et que le formulaire affiche un badge et un participant. Passez à **2**. Vérifiez que **Kit standard** et la cellule du **Kit prioritaire** apparaissent, avec deux badges et deux participants. La quantité **1** est sous le minimum, **6** déclenche le message personnalisé et **2** est acceptée. Cochez uniquement **Papier** et vérifiez que la liste de formats de la matrice propose seulement **Papier**.
+5. Passez à **5** places. Vérifiez que la matrice **Badges** et le panneau **Participants** s’arrêtent à trois occurrences. Activez **Masquer ce participant** dans la première occurrence et vérifiez que seules les deux autres restent visibles. Exportez le JSON, réimportez-le et rejouez l’aperçu.
+
+## Vérifier la navigation et les déclencheurs
+
+1. Importez **Inscription à un atelier de découverte**. Ouvrez **Règles → Déclencheurs → Nouveau déclencheur**. Choisissez **Sauter vers une question**, sélectionnez **Adresse électronique** comme destination et ajoutez le critère **Souhaitez-vous participer ? = Oui, je participe**. Cliquez sur **Appliquer le déclencheur**. [Fichier JSON](exemples/navigation-declencheurs.json)
+2. Ajoutez un déclencheur **Terminer le formulaire** pour **Souhaitez-vous participer ? = Non, je ne participe pas**. Utilisez **Annuler** puis **Rétablir** pour vérifier que l’ajout entre dans l’historique.
+3. Dans **Aperçu**, choisissez **Oui, je participe**. Le formulaire passe directement aux coordonnées, sur **Adresse électronique**. Cliquez sur **Réinitialiser les réponses** et choisissez **Non, je ne participe pas**. Cliquez sur **Terminer**. La confirmation s’affiche depuis la première page.
+4. Exportez et réimportez le JSON, puis rejouez les deux parcours. Dans le **Concepteur**, ouvrez **Coordonnées** et supprimez **Adresse électronique**. Le dialogue cite le déclencheur du saut. Après confirmation, **Règles → Déclencheurs** affiche **Destination introuvable « courriel ».** Choisissez une autre destination pour réparer le saut ou annulez la suppression pour retrouver la destination d’origine.
+
+Dans le même formulaire, l’action **Attribuer une valeur** peut renseigner **Statut de l’inscription** avec le texte `Confirmée`. L’action **Copier une réponse** peut renseigner **Adresse de contact** à partir d’**Adresse électronique**. Pour vérifier **Exécuter une expression**, saisissez `{places} * 2`, choisissez **Places réservées** pour le résultat et ajoutez le critère **Nombre de places > 0**. Le format **JSON** d’une valeur fixe accepte notamment les nombres, les booléens, les listes et les objets.
+
+Les déclencheurs sont enregistrés dans `triggers` et exécutés par SurveyJS. Le moteur applique le saut quand la condition devient vraie et la fin anticipée lorsque le répondant valide la page. L’éditeur met à jour les destinations et les sources directes lors d’un renommage. Le mode **Expression SurveyJS** permet d’éditer les conditions avancées, y compris celles qui proviennent d’un import. [Déclencheurs SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic#conditional-survey-logic-triggers) · [Grille de compatibilité](compatibilite-json.md#grille-de-compatibilité)
+
+## Vérifier les déclencheurs et expressions imbriqués
+
+1. Importez **Tarif d’un atelier** et ouvrez **Règles → Déclencheurs → Nouveau déclencheur**. Choisissez **Exécuter une expression**, puis **Remise appliquée** comme réponse pour le résultat (`participants[0].reduction`). Dans **Expression à exécuter**, insérez **Places invitées** et ajoutez ` * 5`. Sélectionnez **Expression SurveyJS** dans **Mode de condition**, insérez **Places réservées**, complétez avec ` >= 3` et appliquez le déclencheur. [Formulaire de départ](exemples/declencheurs-expressions.json)
+2. Dans **Règles → Calculs → Nouveau calcul**, créez `total` avec `({places} + {participants[0].invites}) * 10`. Insérez les deux réponses via le sélecteur. Dans le **Concepteur**, sélectionnez le bloc HTML et insérez `{total}` à la suite du texte « Estimation de l’atelier ».
+3. En **Aperçu**, saisissez **2** places invitées et **1** place réservée. Le montant est de **30** et la remise est vide. Passez à **3** places réservées. Le montant devient **50** et la remise vaut **10**. Exportez puis réimportez le JSON et rejouez le parcours.
+4. Dans le **Concepteur**, supprimez **Remise appliquée** et confirmez. **Règles → Déclencheurs** affiche **Destination introuvable « participants[0].reduction ».** Annulez la suppression ou choisissez une autre destination.
+
+## Vérifier un quiz minuté
+
+1. Importez **Vérifier une réservation** dans la démo de la branche. Le quiz comporte une page de consignes et deux pages de questions. Dans **Réglages → Logo et page de départ**, vérifiez que la première page sert de page de départ. [Fichier JSON](exemples/parite-creator-quiz.json)
+2. Dans le **Concepteur**, sélectionnez chaque question et réglez **Propriétés → Évaluation → Bonne réponse** sur **10** pour **Capacité** et **À la fin du créneau** pour **Créneau**. Pour vérifier l’édition, choisissez temporairement une autre option, puis rétablissez la bonne réponse.
+3. Dans **Réglages → Minuterie du quiz**, activez la minuterie, réglez **Durée totale (secondes)** sur **45** et **Durée par défaut par page (secondes)** sur **20**. Dans le **Concepteur**, sélectionnez la page **Créneau** et définissez **Propriétés → Navigation de la page → Durée de cette page (secondes)** sur **8**.
+4. Dans **Réglages → Fin du formulaire**, gardez l’écran de fin affiché. Dans **Message de fin (HTML)**, saisissez `<h2>Résultat du quiz</h2><p>Score {correctAnswers}/{questionCount}</p>`. Le groupe **Résultat du quiz** du sélecteur de références propose les deux valeurs.
+5. Ouvrez **Aperçu**. Vérifiez que le temps commence à s’écouler après **Démarrer le quiz**. Répondez correctement aux deux questions et cliquez sur **Terminer** pour obtenir **2/2**. Réinitialisez l’aperçu, répondez **10** puis **Le lendemain**. Laissez expirer les **8** secondes sur **Créneau** et vérifiez le résultat **1/2**.
+6. Exportez puis réimportez le JSON. Retrouvez les deux bonnes réponses, la durée totale, la durée par défaut, la durée spécifique et le message final. Rejouez les deux parcours. Dans **Tester le brouillon**, vérifiez également le rendu répondant.
+
+Une durée totale vide ou à zéro laisse le formulaire sans limite globale. Une durée de page vide ou à zéro reprend la durée par défaut du formulaire. À l’échéance, SurveyJS tente de passer à la page suivante ou de terminer le quiz. Les validations applicables à la navigation peuvent bloquer cette tentative. Le score utilise les réponses techniques conservées dans `correctAnswer`. Pour les formats structurés ou les options distantes, saisissez cette valeur dans **Bonne réponse (JSON)**. [Compatibilité JSON](compatibilite-json.md#grille-de-compatibilité)
+
+## Vérifier les calculs et le texte dynamique
+
+1. Importez **Estimation de commande**. Dans **Règles → Calculs → Nouveau calcul**, nommez la valeur `total` et saisissez `{quantite} * {prix}` dans **Expression SurveyJS**. Vous pouvez choisir les réponses dans **Insérer une référence**. Cliquez sur **Appliquer le calcul**, puis utilisez **Annuler** et **Rétablir** pour vérifier l’historique. [Fichier JSON de départ](exemples/calculs-texte-dynamique.json)
+2. Dans le **Concepteur**, sélectionnez **Prix unitaire**. Saisissez « Total estimé » suivi d’une espace dans **Texte d’aide**, choisissez `{total}` dans **Insérer une référence**, puis ajoutez « € » précédé d’une espace.
+3. Ouvrez **Aperçu**. Saisissez **2** et **15**. L’aide affiche **Total estimé 30 €**. Passez la quantité à **3** et vérifiez **Total estimé 45 €**. Exportez et réimportez le JSON, puis rejouez le calcul.
+4. Dans **Règles → Calculs**, ajoutez `total_ttc` avec l’expression `{total} * 1.2`. Modifiez ensuite l’expression de `total` en `{total_ttc}`. Le message **Dépendance circulaire** indique la boucle et **Appliquer le calcul** est désactivé.
+
+Les valeurs sont enregistrées dans `calculatedValues`. Cochez **Inclure dans les réponses** pour enregistrer une valeur calculée avec les réponses SurveyJS. Le concepteur propose les références dans le titre du formulaire, ainsi que dans les titres et descriptions éditables des pages, des panneaux et des questions. Les calculs et les textes qui utilisent une valeur sont indiqués avant son renommage ou sa suppression. Les variables et fonctions apportées par l’application hôte sont signalées lorsqu’elles sont absentes de la démo. [Calculs et textes dynamiques SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic#calculated-values) · [Grille de compatibilité](compatibilite-json.md#grille-de-compatibilité)
+
+## Vérifier une condition d’affichage
+
+1. Sur **Page 1**, ajoutez un **Choix unique** et donnez-lui le libellé « Statut ». Renommez les options « Particulier » et « Entreprise ».
+2. Ajoutez une page « Projet » et une question **Texte** nommée « Précisez votre activité ». Dans **Propriétés → Condition d’affichage**, choisissez **Statut** comme **Question source**, **est égal à** comme **Opérateur** et **Entreprise** comme **Valeur**. Cliquez sur **Appliquer la condition**.
+3. Sous la carte de la question, ouvrez **Tester la condition**. Choisissez **Particulier** et vérifiez que « Précisez votre activité » est masquée. Choisissez **Entreprise** pour l’afficher, puis revenez à **Particulier** pour la masquer de nouveau.
+4. Revenez sur **Page 1** et sélectionnez **Statut**. Saisissez `statut` dans **Nom technique** et cliquez sur **Vérifier le renommage**. Le dialogue liste « Précisez votre activité ». Confirmez et rejouez le test de la condition.
+5. Sur **Statut**, cliquez sur **Supprimer la question**. Vérifiez que le dialogue cite « Précisez votre activité ». Annulez pour conserver la règle. En confirmant, vous retirez la règle de « Précisez votre activité », qui reste dans le formulaire.
+
+La règle est enregistrée dans la propriété SurveyJS `visibleIf`. Le choix utilise la valeur technique de l’option, de sorte que le changement de son libellé conserve la règle. Les questions qui créeraient un cycle sont indisponibles comme sources. Le test sous la carte affiche la question sélectionnée et les questions dont elle dépend.
+
+## Tester le brouillon en aperçu mobile
+
+1. Créez le formulaire à deux pages des étapes 1 et 2 de [Vérifier une condition d’affichage](#vérifier-une-condition-daffichage). Ajoutez « Nom complet » sur la première page, cochez **Réponse obligatoire**, puis ajoutez « Décrivez votre projet » sur la deuxième page.
+2. Sélectionnez « Précisez votre activité » sur la deuxième page, puis cliquez sur **Aperçu → Mobile**. Le formulaire s’ouvre à sa première page. Cliquez sur **Suivant** avec le nom vide et vérifiez que SurveyJS bloque la navigation.
+3. Saisissez un nom. Avec « Particulier », la question sur l’activité reste masquée. Revenez sur la première page et choisissez « Entreprise » pour la faire apparaître sur la deuxième.
+4. Cliquez sur **Réinitialiser les réponses**. L’aperçu reste en largeur mobile et revient à la première page avec les champs vides.
+5. Cliquez sur **Revenir à l’éditeur**. La deuxième page est toujours active et « Précisez votre activité » retrouve le focus. Un nouvel aperçu ouvre un formulaire vierge de réponses.
+
+Sur petit écran, ouvrez **Palette** pour ajouter des questions et **Propriétés** pour modifier la page ou la question sélectionnée. Depuis un panneau, utilisez **Fermer** ou **Échap** pour rendre le focus au bouton d’ouverture. **Ajouter une page** ouvre directement les propriétés de la nouvelle page.
+
+## Rejouer le parcours « Demande de devis »
+
+1. Ouvrez la démo dans une session avec un brouillon vide. Activez **Modifier le titre**, saisissez « Demande de devis » et cliquez sur **Appliquer**. Dans **Titre de la page**, saisissez « Coordonnées ».
+2. Ajoutez **Texte** avec le libellé « Nom complet » et cochez **Réponse obligatoire**. Ajoutez **Choix unique** avec le libellé « Statut » et les options « Particulier » et « Entreprise ». Ajoutez aussi **Texte long** avec le libellé « Décrivez votre projet ».
+3. Ajoutez une page « Projet », revenez sur « Coordonnées » et sélectionnez « Décrivez votre projet ». Au clavier, choisissez « Projet » dans **Page de destination**, puis activez **Déplacer**. Activez **Annuler**, puis **Rétablir**, et vérifiez à chaque étape la page active et la sélection.
+4. Sur « Projet », ajoutez **Texte** avec le libellé « Précisez votre activité ». Choisissez **Statut · Coordonnées**, **est égal à** et **Entreprise** dans **Condition d’affichage**, puis cliquez sur **Appliquer la condition**.
+5. Ouvrez **Aperçu → Mobile**. **Suivant** doit bloquer la navigation tant que « Nom complet » est vide. Après avoir renseigné le nom, testez « Particulier » puis « Entreprise ». La question sur l’activité doit apparaître pour « Entreprise ». Réinitialisez les réponses et revenez à l’éditeur pour retrouver la question sélectionnée.
+6. Choisissez **Exporter le JSON**. Dans une nouvelle session de navigateur, utilisez **Importer le JSON** puis **Remplacer le brouillon**. Vérifiez le titre, les deux pages et l’ordre des questions. Rejouez la validation et les deux branches de la condition.
+
+## Importer et exporter un formulaire JSON
+
+1. Cliquez sur **Importer le JSON** et choisissez [le formulaire avec réglages supplémentaires](exemples/proprietes-supplementaires.json). Le dialogue indique deux pages, quatre questions ou blocs, dont un en lecture seule. Cliquez sur **Annuler** pour revenir au brouillon, ou choisissez **Remplacer le brouillon** pour ouvrir le formulaire importé.
+2. Sélectionnez **Nom complet** sur **Coordonnées** et modifiez son **Libellé**. Dans **Projet**, le bloc `instructions_projet` est en lecture seule et « Précisez votre activité » conserve son expression SurveyJS complexe.
+3. Cliquez sur **Exporter le JSON**. Vérifiez que `formulaire.json` contient le nouveau libellé et conserve `referenceExterne`, `parametresExternes`, le `placeholder`, les `validators`, le bloc `html` et l’expression `visibleIf`. Les valeurs techniques des options et leurs propriétés sont également conservées.
+4. Importez un fichier dont la structure est invalide, par exemple [le `package.json` du dépôt](../package.json). Un message explique l’erreur et le formulaire modifié reste disponible.
+5. Importez [Demande de devis](exemples/demande-de-devis.json), ouvrez **Aperçu** et vérifiez les deux branches de « Statut ». Exportez et réimportez le formulaire, puis vérifiez la condition à nouveau. [Le formulaire de contact](exemples/formulaire-simple.json) illustre le format SurveyJS à page unique.
+
+L’import accepte les formulaires avec `pages` ou avec une liste `elements` à la racine, ainsi que l’alias SurveyJS `questions`. Les éléments dont le type ou les réglages ne sont pas éditables restent visibles dans l’éditeur. Une expression en lecture seule qui référence une question peut bloquer le renommage, la suppression ou le retrait d’une option de cette question. L’export contient la définition du formulaire. L’aperçu filtre le HTML avant affichage et désactive l’envoi des réponses, les redirections et le cookie de fin de formulaire. [Documentation du rendu HTML SurveyJS](https://surveyjs.io/form-library/examples/add-html-form-field/documentation)
+
+## Modifier le brouillon dans l’onglet JSON
+
+1. Ouvrez la démo dans une fenêtre privée et passez à l’onglet **JSON**. Remplacez le texte par `{`. Le diagnostic indique une erreur de syntaxe. Saisissez ensuite `{"pages":[]}` pour obtenir une erreur de structure. Revenez au **Concepteur** et vérifiez que **Page 1** est disponible.
+2. Rouvrez **JSON**, collez l’exemple « Demande de rappel » et cliquez sur **Appliquer le JSON**. Retrouvez les deux questions dans le **Concepteur**. En **Aperçu**, choisissez **Par téléphone** pour afficher **Numéro de téléphone**, puis **Par courriel** pour le masquer. [Exemple à coller](exemples/demande-de-rappel.json) · [Conditions d’affichage SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/conditional-logic)
+3. Fermez l’aperçu et cliquez une fois sur **Annuler** dans l’historique. Le brouillon de départ revient. Cliquez sur **Rétablir**, exportez le JSON et réimportez le fichier dans une nouvelle session. Rejouez les deux choix en aperçu et vérifiez que le fichier exporté contient `referenceExterne` avec la valeur `RAPPEL-001`.
+
+L’onglet conserve le texte saisi pendant la navigation entre **Concepteur** et **JSON**. L’aperçu, l’export et la sauvegarde utilisent le brouillon appliqué. Si le brouillon change pendant la saisie, **Recharger depuis le brouillon** remplace le texte de l’onglet par la version courante. Une application du JSON forme une seule étape d’historique.
+
+## Vérifier le brouillon et l’historique
+
+1. Ajoutez une question **Texte**, puis saisissez « Nom complet » dans **Libellé**. Activez **Annuler** une fois pour retrouver le libellé initial. Activez **Rétablir** pour retrouver « Nom complet ».
+2. Ajoutez une page **Projet**. Revenez sur la première page, sélectionnez « Nom complet » et utilisez **Page de destination → Projet**, puis **Déplacer**. Au clavier, activez **Annuler** pour retrouver la question sélectionnée sur sa page de départ, puis **Rétablir** pour la retrouver sur **Projet**.
+3. Attendez le message **Brouillon enregistré** et actualisez la démo à la même adresse. Ouvrez **Projet** et vérifiez la présence de « Nom complet ». L’historique repart de la définition enregistrée à chaque chargement.
+
+Chaque saisie dans un même champ forme une étape d’historique jusqu’à la sortie du champ. Une modification après une annulation efface les étapes à rétablir. Un import confirmé peut aussi être annulé. La démo garde la définition du formulaire dans le stockage local de ce navigateur. Si l’enregistrement échoue, le brouillon reste ouvert et le bouton **Réessayer** relance la sauvegarde.
+
+## Vérifier les thèmes
+
+1. Importez **Formulaire de contact** avec **Importer le JSON → Remplacer le brouillon**. Dans **Thème**, sélectionnez **Contrasté sombre**. Ouvrez **Aperçu** et vérifiez le fond sombre. [Formulaire de contact](exemples/formulaire-simple.json)
+2. Cliquez sur **Revenir à l’éditeur**. Saisissez `#7c3aed` dans **Couleur principale**, `#202038` dans **Couleur de fond** et `#f6f4ff` dans **Couleur du texte**. Choisissez **Georgia** et l’espacement **Aéré**, puis cliquez sur **Appliquer les réglages**. En **Aperçu**, **Terminer** devient violet et les libellés passent en Georgia. Vérifiez aussi le mode **Mobile**, puis utilisez **Annuler** et **Rétablir** pour retrouver les deux rendus.
+3. Téléchargez `theme.json` avec **Exporter le thème**, cliquez sur **Réinitialiser le thème**, puis rechargez le fichier avec **Importer le thème**. Rouvrez l’aperçu et retrouvez le fond sombre, le bouton violet, la police et les espacements. La barre de la démo, les onglets et les commandes de l’aperçu gardent leurs styles.
+4. Essayez **Importer le thème** avec le JSON du formulaire. Le panneau signale que le fichier doit contenir un thème. Exportez ensuite le formulaire avec **Exporter le JSON** et réimportez-le dans une session neuve pour retrouver le formulaire et son thème. [Exemple de thème autonome](exemples/theme-atelier.json)
+
+### Vérifier un en-tête avancé sur ordinateur et mobile
+
+1. Importez le **Formulaire de contact**, puis chargez le thème d’exemple dans **Thème → Importer le thème**. Dans **Mise en page de l’en-tête avancé**, réglez **Hauteur sur mobile (px)** à `152`. Choisissez `#daeff5` pour **Fond de l’en-tête avancé** et `#efe9fa` pour **Fond des champs de saisie**. Cliquez sur **Appliquer les réglages**. [Formulaire de contact](exemples/formulaire-simple.json) · [Thème avec en-tête avancé](exemples/theme-entete-avance.json)
+2. Ouvrez **Aperçu** et comparez **Bureau** et **Mobile**. Vérifiez l’en-tête bleu, le titre en Georgia, le fond vert pâle des cartes et les champs lilas. Sur ordinateur, le titre est centré dans un en-tête de 224 px. Sur mobile, SurveyJS aligne le titre à gauche et l’en-tête mesure 152 px.
+3. Téléchargez `theme.json` avec **Exporter le thème**, réinitialisez le thème, puis importez le fichier téléchargé. Vérifiez que les réglages et les deux rendus reviennent. L’export JSON du formulaire conserve également le thème sous `formesquisseTheme`.
+4. Chargez le schéma exporté via **JSON → Exporter pour Creator** et le fichier `theme.json` dans un rendu SurveyJS de la même version que le projet. Dans une application SurveyJS, construisez le modèle avec `new Model(schema)`, puis appelez `model.applyTheme(theme)`, où `schema` et `theme` sont les deux objets JSON téléchargés. Comparez à 1440 px et 390 px. [Échange avec SurveyJS Creator](compatibilite-json.md#échange-avec-surveyjs-creator)
+
+## Vérifier les traductions
+
+1. Importez **Inscription à l’atelier** avec **Importer le JSON → Remplacer le brouillon**. Dans **Traductions**, vérifiez que **Langue d’ouverture** indique **Français (fr)**. Choisissez **Anglais (en)** dans **Ajouter une langue**, puis cliquez sur **Ajouter la langue**. [Formulaire à importer](exemples/traductions-atelier.json)
+2. Dans **Contenu à traduire**, sélectionnez « Quel est votre profil ? (profil) ». En anglais, saisissez `What is your profile?` dans **Libellé de la question** et `Organization` dans **Option · organisation**. Laissez **Texte d’aide** vide. En **Aperçu**, passez du français à l’anglais avec **Langue de l’aperçu**. Le libellé et le choix traduits changent. L’aide reste « Choisissez votre profil pour continuer. » dans les deux langues. Sélectionnez **Organization** et rebasculez en français pour retrouver ce choix coché.
+3. Dans **Traductions**, cliquez sur **Exporter le CSV**. Dans `traductions.csv`, remplacez `What is your profile?` par `Which profile fits you?`, puis cliquez sur **Importer le CSV**. Vérifiez le nouveau libellé en anglais. **Annuler** restaure la traduction précédente en une action et **Rétablir** réapplique l’import.
+4. Exportez le JSON, puis réimportez-le dans une session neuve. Vérifiez les deux langues et le texte de repli. Le choix **Organisation** ouvre toujours la page « Votre organisation ».
+
+### Vérifier les traductions avancées
+
+1. Importez **Inscription aux visites**, puis ouvrez **Traductions** et choisissez **Anglais (en)**. Dans **Page → Formulaire**, traduisez **Message de fin (HTML)** en `<p>Thank you for registering.</p>`. [Formulaire à importer](exemples/traductions-avancees.json)
+2. Choisissez **Page 1 · Votre visite** et **État de traduction → Traductions manquantes**. Dans la question **Quel créneau choisissez-vous ?**, saisissez `Morning` pour **Option · matin**. Passez à **Tous les états** et traduisez le **Contenu HTML** de `consigne` en `<p>Arrive ten minutes before the visit.</p>`. Laissez **Option · apres_midi** vide en anglais.
+3. Exportez le CSV, remplacez `Morning` par `Morning visit`, puis choisissez le fichier avec **Vérifier le CSV**. Le contrôle doit réussir et le brouillon doit encore afficher `Morning`. Importez le fichier et vérifiez `Morning visit`. **Annuler** et **Rétablir** permettent de comparer les deux états en une action. Pour tester le rejet, dupliquez une ligne et vérifiez que l’import signale son numéro sans modifier le brouillon.
+4. Exportez et réimportez le JSON. Dans **Aperçu**, choisissez **Anglais (en)**. Vérifiez la consigne anglaise, les deux créneaux `Morning visit` et `L’après-midi`, puis choisissez le second. Sur la page suivante, le champ affiche `Nom complet` en repli. Terminez le formulaire et vérifiez `Thank you for registering.`.
+
+Le filtre **Traductions manquantes** inclut les champs qui ont un texte source, par exemple un texte par défaut, un libellé d’option implicite ou une traduction dans une autre langue. Les emplacements facultatifs encore vides restent accessibles dans **Tous les états**. Les filtres concernent l’affichage. L’export CSV contient le formulaire entier.
+
+## Vérifier l’aperçu avancé
+
+1. Importez **Inscription à l’atelier**, ouvrez **Aperçu**, puis choisissez **Mobile** et **Portrait**. Sur **Inscription**, sélectionnez **En groupe**. La page **Votre groupe** devient accessible dans **Page de l’aperçu**. [Formulaire à importer](exemples/apercu-avance-atelier.json)
+2. Ouvrez cette page depuis le sélecteur et saisissez `Atelier Bénin`. Choisissez **Anglais (en)** dans **Langue de l’aperçu**, puis **Tablette** et **Paysage**. Vérifiez le libellé **Organization name**, l’aide en français et la valeur saisie. Ouvrez **Réponses de test** pour lire `profil` et `organisation` en JSON. Le bouton **Next** mène à **Contact details** et le sélecteur suit la navigation.
+3. Cliquez sur **Réinitialiser les réponses**. L’aperçu revient sur **Registration** avec les réglages d’écran et de langue choisis. Le panneau indique **Aucune réponse de test**. Sélectionnez **Individual** et vérifiez que le formulaire passe directement à **Contact details** et que **Your group** est absente du sélecteur.
+4. Saisissez le nom du contact et terminez le formulaire. Consultez les réponses après **Test completed**, puis réinitialisez à nouveau. Fermez l’aperçu, exportez le JSON et réimportez-le. L’aperçu s’ouvre en français sur **Inscription** avec un nouvel essai.
+
+Le sélecteur propose les pages visibles pour les réponses saisies. Pour tester les validations et les embranchements, utilisez la navigation du formulaire. Les dimensions du cadre s’adaptent à l’espace disponible. Les réponses suivent le résultat SurveyJS et restent dans l’aperçu. La réinitialisation recharge le formulaire avec ses éventuelles valeurs par défaut. [Modèle de formulaire SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/survey-data-model)
+
+### Vérifier les éléments masqués et les réglages du concepteur
+
+1. Importez [Inscription à l’atelier](exemples/apercu-avance-atelier.json). Dans le **Concepteur**, sélectionnez **Comment participez-vous ?**. Ouvrez **Aperçu**, choisissez **Mobile** et réglez **Zoom** sur **125 %**.
+2. Cliquez sur **Inspecter les éléments masqués**. Sous **Votre groupe**, ouvrez **Nom de l’organisation**. Vérifiez le nom technique `organisation`, la condition de la page et l’absence du champ dans le formulaire répondant. Sélectionnez **En groupe**. Le panneau indique qu’il ne reste aucun élément masqué. Cliquez sur **Revenir au mode répondant**, ouvrez **Votre groupe** et saisissez `Atelier Bénin`.
+3. Revenez à **Inscription** et sélectionnez **Seul**. Le formulaire passe à **Coordonnées** et l’inspection affiche de nouveau **Votre groupe**. Fermez l’aperçu avec Échap et vérifiez que le focus revient sur **Comment participez-vous ?**.
+4. Dans **Options de la démo → Aperçu et réglages du concepteur**, choisissez **Page précédente et suivante** pour l’aperçu et **Sélecteur de page** pour le concepteur. Choisissez **Masqué** pour **Panneau Types de questions** et **Repliable** pour **Panneau Propriétés**. Ouvrez puis fermez **Propriétés** au clavier, vérifiez le retour du focus au bouton et rejouez l’aperçu en utilisant ses flèches. Exportez le JSON et comparez-le au fichier importé.
+
+L’inspection affiche les pages, panneaux et questions masqués d’après l’état de l’essai, y compris les champs des occurrences de panneaux dynamiques. Les libellés suivent la langue de l’aperçu. Les contrôles de navigation de l’aperçu permettent d’atteindre directement une page visible. Pour vérifier les validations et déclencheurs dans l’ordre répondant, utilisez les boutons du questionnaire. Pour vérifier une redirection ou un envoi réel, ouvrez le rendu public dans votre environnement de test.
+
+## Vérifier les fichiers et la signature
+
+1. Importez **Dossier d’inscription** depuis **Importer le JSON**, puis cliquez sur **Remplacer le brouillon**. Dans **Concepteur → Propriétés**, sélectionnez **Justificatifs**. Le panneau **Téléversement** indique une taille maximale de 1 024 octets et permet jusqu’à deux fichiers. Dans **Signature du demandeur → Pavé de signature**, retrouvez le format JPEG, les dimensions 420 × 150 px et l’effacement activé. [Formulaire à importer](exemples/fichiers-signature.json)
+2. Préparez `justificatif.txt` avec une ligne de texte et `trop-lourd.txt` dépassant 1 024 octets. Ouvrez **Aperçu**. Sélectionnez d’abord `trop-lourd.txt` et vérifiez le message de taille. Ajoutez ensuite `justificatif.txt` et retrouvez-le dans le champ et dans **Réponses de test**.
+3. Tracez une signature, puis cliquez sur **Réponses de test** pour quitter le pavé et lire la réponse `signature`. Le bouton **Vider** retire la signature. **Terminer** signale alors que la signature est obligatoire. Essayez aussi le profil **Mobile**. Réinitialisez les réponses, puis revenez à l’éditeur.
+4. Changez la taille maximale à 2 048 octets. Vérifiez avec **Annuler** puis **Rétablir** que la limite passe de 1 024 à 2 048. Exportez le JSON et réimportez-le dans une session neuve. Vérifiez la limite, le format JPEG, le mode de stockage et la propriété `referenceExterne`. Rejouez l’aperçu avec de nouvelles réponses. [Contrat de stockage](api-react.md#fichiers-et-signatures-dans-lapplication-hôte)
+
+La palette propose **Fichier** et **Signature**. Pour un fichier, une taille de `0` désactive la limite par fichier. En sélection multiple, un nombre maximal de `0` désactive la limite de nombre. Revenir à un fichier unique retire le plafond de la sélection multiple. Le filtre du sélecteur utilise les extensions et types MIME séparés par des virgules. Le pavé de signature peut s’adapter à la largeur disponible tout en conservant les dimensions configurées pour l’image. [Téléversement SurveyJS](https://surveyjs.io/form-library/examples/file-upload/documentation) · [Pavé de signature SurveyJS](https://surveyjs.io/form-library/documentation/api-reference/signature-pad-model)
+
+### Vérifier les réglages avancés et le stockage public
+
+1. Dans **Exemple React**, importez **Dossier d’inscription**. Dans **Justificatifs → Téléversement**, choisissez **Fichiers ou appareil photo**, puis **Caméra arrière** et la catégorie **Documents**. Activez **Demander confirmation avant la suppression**. Dans **Messages et boutons de téléversement**, renseignez **Confirmation pour un fichier** avec `Confirmer le retrait de {0} ?` et **Confirmation pour tous les fichiers** avec `Retirer toutes les pièces ?`. Le moteur remplace `{0}` par le nom du fichier.
+2. Dans **Signature du demandeur → Pavé de signature**, choisissez les couleurs et des largeurs de trait de 1,5 et 3,5 px. Vous pouvez définir une image de fond par URL ou URL de données. Si une image est renseignée, le pavé l’affiche à la place de la couleur de fond. Exportez puis réimportez le formulaire et retrouvez ces réglages.
+3. Cliquez sur **Tester le stockage des pièces en mode public**. Ajoutez deux petits fichiers texte. Annulez le retrait d’un fichier, puis confirmez-le. Vérifiez que le deuxième fichier reste accessible. Avec un appareil doté d’une caméra et sur une origine HTTPS ou locale, vérifiez aussi la prise de photo après avoir autorisé la caméra.
+4. Tracez une signature et faites **Terminer**. Dans les réponses affichées, vérifiez que `justificatifs[0].content` et `signature` contiennent des références `piece-test-…` et que le fichier retiré a disparu. L’exemple utilise un stockage en mémoire, réinitialisé au retour dans le concepteur. [Formulaire à importer](exemples/fichiers-signature.json) · [Contrat de stockage](api-react.md#fichiers-et-signatures-dans-lapplication-hôte)
+
+## Tester l’exemple SurveyJS
+
+Depuis l’éditeur, cliquez sur **Tester le formulaire SurveyJS** pour ouvrir l’exemple sur **Vos coordonnées**.
+
+1. Laissez **Nom complet** vide et cliquez sur **Suivant**. Vous restez sur **Vos coordonnées** et le message « La réponse à cette question est obligatoire. » s’affiche.
+2. Saisissez `Amina Dossou` et cliquez sur **Suivant** pour ouvrir **Préférence de contact**.
+3. Choisissez **Non** à la question **Souhaitez-vous être rappelé ?**. Le champ **Numéro de téléphone** est masqué. Choisissez **Oui** et vérifiez que le champ apparaît.
+4. Cliquez sur **Terminer** en laissant le numéro vide. Le formulaire signale que **Numéro de téléphone** est obligatoire. Saisissez `+229 01 23 45 67 89` et cliquez à nouveau sur **Terminer**. La confirmation « Merci d'avoir répondu au questionnaire ! » s’affiche.
+5. Rechargez la démo et revenez à la deuxième page. Choisissez **Oui**, puis **Non**. Le champ disparaît et **Terminer** mène à la confirmation.
+
+### Vérifier l’exemple React
+
+```sh
+npm ci
+npm run build
+npm run test:package
+npm run preview -- --outDir ../../dist/verification --host 127.0.0.1 --port 4175 --strictPort
+```
+
+1. Dans l’application React compilée, ouvrez **JSON**, puis cochez **Limiter l’éditeur**. L’éditeur revient au **Concepteur**. La palette propose **Texte**, **Liste déroulante**, **Moyen de contact** et **Accord de rappel**. [Ouvrir l’exemple local](http://127.0.0.1:4175/exemple-react/)
+2. Ajoutez **Moyen de contact**. Vérifiez que le champ est obligatoire et propose **Courriel** et **Téléphone**. Le **Nom technique** et le **Texte d’aide** sont masqués dans les propriétés. Ajoutez le modèle une deuxième fois pour vérifier que les deux questions peuvent être modifiées séparément.
+3. Ajoutez **Accord de rappel**. Dans **Aperçu**, choisissez **Oui, rappelez-moi**, puis ouvrez **Réponses de test**. La réponse porte la valeur booléenne `true`. Revenez au concepteur, exportez le JSON, réimportez-le et vérifiez les libellés en aperçu. [Formulaire de référence](exemples/configuration-integrateur.json)
+4. Cochez **Lecture seule**. Contrôlez que l’ajout, la modification, la suppression, l’annulation et l’import sont désactivés. Ouvrez **Aperçu** et **Exporter le JSON**, puis décochez **Lecture seule** pour retrouver les commandes d’édition.
+
+## Intégration React
+
+Après `npm run build` et `npm run test:package`, essayez l’archive dans un projet React indépendant. Exécutez ces commandes depuis la racine du dépôt avec Node.js 24.
+
+```sh
+archive="$PWD/dist/npm/formesquisse-builder-0.2.0.tgz"
+exemple="$(mktemp -d)"
+cp -R examples/react/. "$exemple/"
+cd "$exemple"
+npm install "$archive"
+npm run build
+npm run dev
+```
+
+Ouvrez l’adresse affichée par Vite. Ajoutez une question, vérifiez **Brouillon enregistré**, puis rechargez la page pour retrouver la question. Vous pouvez aussi télécharger l’archive `paquet-npm` depuis GitHub Actions et installer son `.tgz` dans une application React existante. Pour tester les changements de la branche, utilisez son archive de CI. La version 0.1.0 du registre correspond à la première livraison.
+
+Pour rejouer la matrice après `npm ci` et l’installation des navigateurs indiquée plus haut, lancez ces commandes depuis la racine.
+
+```sh
+npm run build
+npm run test:package
+npm run test:e2e -- compatibilite.spec.ts
+npm run preview -- --outDir ../../dist/verification --host 127.0.0.1 --port 4175
+```
+
+Ouvrez [l’exemple Vite](http://127.0.0.1:4175/exemple-react/) et [l’exemple SSR](http://127.0.0.1:4175/exemple-ssr/). Sur ce dernier, désactivez JavaScript et rechargez la page pour retrouver « Chargement de l’éditeur… ». Réactivez JavaScript et rechargez. Vérifiez que la palette apparaît sans erreur d’hydratation dans la console.

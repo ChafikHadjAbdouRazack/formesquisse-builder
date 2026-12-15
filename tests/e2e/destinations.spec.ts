@@ -60,6 +60,7 @@ test('conserve la destination, isole l’aperçu et route les envois et relances
   expect(JSON.parse(posts[2].body!)).toEqual({ nom: 'Amina' });
 
   await page.goto(demo);
+  await page.getByText('Options de la démo').click();
   await page.getByText('Collecte de test', { exact: true }).click();
   await disableB.check();
   await settings.click();

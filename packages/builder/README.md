@@ -1,12 +1,16 @@
 # Formesquisse Builder
 
-Éditeur visuel React en français et en anglais pour créer des formulaires multipages, définir des conditions et des déclencheurs, tester le rendu et échanger le document SurveyJS en JSON.
+Éditeur visuel de formulaires pour React 19 et TypeScript. Concevez des questionnaires multipages, des règles conditionnelles et des formulaires multilingues au format JSON SurveyJS.
+
+[Démo](https://chafikhadjabdourazack.github.io/formesquisse-builder/demo/) · [Concevoir un formulaire](https://chafikhadjabdourazack.github.io/formesquisse-builder/guide/) · [Documentation](https://chafikhadjabdourazack.github.io/formesquisse-builder/) · [API React](https://chafikhadjabdourazack.github.io/formesquisse-builder/api/)
+
+## Installation
+
+Dans une application React avec React DOM 19, installez le paquet et importez les styles de l’éditeur.
 
 ```sh
 npm install formesquisse-builder
 ```
-
-Le paquet requiert React et React DOM 19. Il fournit des modules ESM, des déclarations TypeScript et les styles de l’éditeur. Avec un rendu serveur, chargez le module dans un effet côté client après hydratation. [Matrice et exemple SSR](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#compatibilité-react-et-navigateurs)
 
 ```tsx
 import { FormesquisseBuilder } from 'formesquisse-builder';
@@ -17,36 +21,14 @@ export function Editeur() {
 }
 ```
 
-L’application hôte peut fournir `document`, recevoir les changements avec `onChange` et afficher son état de sauvegarde avec `saveStatus`. `parseFormesquisseDocument` valide la structure d’un document JSON avant son chargement. L’onglet **Thème** enregistre le thème appliqué dans `document.formesquisseTheme` et peut l’exporter séparément au format SurveyJS `ITheme`.
+## Intégration React
 
-La prop `configuration` permet de choisir les onglets, les types de la palette et les propriétés visibles dans le concepteur. L’application peut fournir des modèles de champs ou passer l’éditeur en lecture seule. [Configuration et exemple React](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#configuration-de-lintégrateur)
+- **Édition** — Passez la définition dans `document` et conservez les changements reçus par `onChange`. Utilisez `parseFormesquisseDocument` pour lire une définition JSON.
+- **Rendu** — Passez la définition dans `schema`. Une page de réponse seule peut importer uniquement `formesquisse-builder/survey.css`. Gardez le schéma et le thème stables pendant la saisie.
+- **Collecte** — Avec `onSubmit`, transmettez les réponses à votre API après validation. En cas d’échec, la relance conserve les réponses et l’identifiant de soumission.
+- **Personnalisation** — Adaptez la palette, la langue, les propriétés et les actions avec `configuration`. Connectez votre stockage avec `persistence`.
+- **Rendu serveur** — Chargez le composant côté client après hydratation.
 
-`configuration.jsonEditor` accepte un composant React typé avec `FormesquisseJsonEditorProps` pour personnaliser la zone de saisie JSON. Formesquisse gère les diagnostics, l’application au brouillon et l’historique. [Contrat et exemple CodeMirror](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#remplacer-la-zone-de-saisie-json)
+La version 0.2.0 introduit notamment la soumission, la sauvegarde intégrée, les préréglages et le contrat de coédition. L’application hôte fournit les services de stockage, de transport et de contrôle des accès.
 
-Pour adapter une instance, passez `configuration={{ locale: 'en', messages: { 'Aperçu': 'Test this form' }, direction: 'rtl', appearance: { accentColor: '#632bb0' } }}`. Le dictionnaire utilise les textes sources français comme clés. Le questionnaire conserve sa langue, ses traductions et son thème. [Langue et apparence de l’éditeur](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#langue-et-apparence-de-léditeur)
-
-Avec `configuration.extensions` et le type `FormesquisseExtensions`, ajoutez des onglets et des actions, validez les modifications avant leur inscription dans l’historique et observez la sélection et le modèle d’aperçu. [Onglets, actions et événements](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#onglets-actions-et-événements)
-
-Pour le rendu seul, passez `schema` et importez `formesquisse-builder/survey.css`. Le composant applique à ce formulaire le thème du schéma ou celui passé dans `theme`. `parseFormesquisseTheme` valide un fichier de thème autonome avant son utilisation.
-
-[Guide d’intégration et compatibilité](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#intégration-react)
-
-[Licence MIT](LICENSE)
-
-Avec `FormesquissePresetEditor`, modifiez, exportez et importez les réglages d’interface indépendamment du document. Utilisez `createFormesquissePreset()` pour initialiser le profil, `parseFormesquissePreset(texte)` pour lire un fichier et `configurationFromPreset(profil, configurationHôte)` pour appliquer les restrictions locales. [Exemple React et format JSON](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#préréglages-dinterface)
-
-### Sauvegarde gérée par l’éditeur
-
-Passez `persistence={{ saveDocument, saveTheme, autoSaveDelay: 600, onError }}` pour afficher les commandes de sauvegarde. Omettez `autoSaveDelay` pour le mode manuel et `saveTheme` pour conserver le thème dans le document. Chaque fonction de sauvegarde reçoit une copie de la valeur et un contexte `{ target, revision, signal }`. Retournez une promesse qui rejette en cas d’échec. Avec `saveTheme`, la suppression du thème transmet `undefined`. Le document complet reste disponible dans `onChange`. En présence de `persistence`, l’éditeur gère lui-même l’affichage et ignore `saveStatus`.
-
-### Soumission publique
-
-En mode `schema`, fournissez `onSubmit={envoyer}` avec le type `FormesquisseSubmitHandler`. La fonction asynchrone reçoit `(reponses, { submissionId })`. Rejetez la promesse sur une erreur HTTP ou réseau pour proposer **Réessayer** avec les mêmes données, références de pièces et clé d’idempotence. L’aperçu interne reste local. [Exemple POST JSON](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#soumission-des-réponses-à-une-api)
-
-### Destination des réponses
-
-Passez `destinations={[{ id: 'api-a', label: 'API A' }]}` à l’éditeur et au rendu public. **Réglages → Destination des réponses** enregistre `formesquisseDestinationId` dans le document transmis par `onChange`. Au rendu public, résolvez `onSubmit(reponses, { destinationId, submissionId })` vers une API autorisée. Les destinations inconnues ou désactivées sont bloquées sans repli. [Exemple d’intégration](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#destination-des-réponses)
-
-### Collaboration
-
-Avec `createFormesquisseCollaboration`, reliez le document contrôlé à un transport fourni par votre application. Appelez `edit(document)` sur les changements locaux et `sync()` à la reconnexion ou sur notification. Consultez `takeConflicts()` pour signaler les propriétés écartées. La révision partagée est indépendante de la sauvegarde durable. [Contrat, exemple et règles de reprise](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder#contrat-de-collaboration)
+[Compatibilité JSON](https://chafikhadjabdourazack.github.io/formesquisse-builder/compatibilite/) · [Code source et licence MIT](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder)

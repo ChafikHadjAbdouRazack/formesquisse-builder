@@ -5,7 +5,7 @@ const baseURL = 'http://127.0.0.1:4175/';
 export default defineConfig({
   testDir: './tests/e2e',
   forbidOnly: Boolean(process.env.CI),
-  use: { baseURL, viewport: { width: 1440, height: 1000 } },
+  use: { baseURL, trace: 'retain-on-failure', viewport: { width: 1440, height: 1000 } },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     { name: 'firefox', use: { browserName: 'firefox' }, testMatch: '**/compatibilite.spec.ts' },

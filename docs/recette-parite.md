@@ -1,6 +1,6 @@
-# Recette de parité React · PR 56
+# Recette de compatibilité React
 
-**Dépendances intégrées le 13 décembre 2026.** La base `64d3e0b` comprend les PR 30 à 55, la [soumission publique 57](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/57) et les [destinations 58](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/58). La validation du propriétaire reste à consigner dans la [PR 56](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/56).
+**Dépendances intégrées le 13 décembre 2026.** La base `64d3e0b` comprend les PR 30 à 55, la [soumission publique 57](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/57) et les [destinations 58](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/58). La [PR 56](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/56) est intégrée. Cette grille historique sert de base à la recette des versions suivantes. Les résultats de la version candidate sont à consigner séparément.
 
 ## Résultats de la grille de la PR 29
 
@@ -55,13 +55,13 @@ node scripts/verify-creator.mjs "$creator" test-results/creator-*/formulaire-sur
 
 Les quatre combinaisons doivent afficher `OK`. Ce contrôle utilise les API de Creator. L’inspection visuelle dans son interface reste une étape de la recette manuelle.
 
-## Condition avant fusion
+## Vérifications manuelles de la version candidate
 
 - [ ] [Soumission publique](validation-livraison.md#soumission-api-du-formulaire-public) · Vérifier dans le réseau qu’un formulaire invalide et l’aperçu n’envoient rien. Avec une réponse lente, plusieurs clics produisent un seul POST. Après erreur HTTP puis réseau, **Réessayer** au clavier renvoie les mêmes réponses et références sans nouveau téléversement.
 - [ ] [Destinations](validation-livraison.md#destination-des-réponses) · Choisir A puis B, sauvegarder, recharger et réimporter. Seul l’identifiant est exporté. Chaque envoi atteint uniquement la destination choisie. Désactiver B bloque tout envoi sans repli. Retirer la sélection rétablit le comportement initial.
-- [ ] Obtenir une [CI](../.github/workflows/ci.yml) verte sur le dernier commit et utiliser son artefact **paquet-npm** pour [le devis et l’atelier](validation-livraison.md). Vérifier également [les deux imports de la grille](inventaire-parite-creator.md#validation-avant-fusion), [les champs enrichis](../README.md#vérifier-les-réglages-fins-des-champs-enrichis) et [le quiz minuté](../README.md#vérifier-un-quiz-minuté).
-- [ ] Dans la démo de branche, ouvrir **Essayer l’exemple Creator**. Modifier le titre français en « Nom du contact ». Exporter séparément le schéma et le thème, puis [les charger dans Creator et revenir](compatibilite-json.md#validation-avant-fusion-de-la-pr-30). Comparer les réponses, le violet, « Full name » et les deux fins. En groupe, seule la réponse supplémentaire `organisation` est attendue.
-- [ ] Dans **Tester la coédition**, déconnecter Benoît, changer son courriel et modifier le nom chez Aïcha. Reconnecter Benoît, monter le courriel, vérifier la même révision et l’annulation locale. Enregistrer et recharger. [Parcours à deux](../README.md#tester-la-coédition-dans-la-démo)
+- [ ] Obtenir une [CI](../.github/workflows/ci.yml) verte sur le dernier commit et utiliser son artefact **paquet-npm** pour [le devis et l’atelier](validation-livraison.md). Vérifier également [les deux imports de la grille](inventaire-parite-creator.md#validation-avant-fusion), [les champs enrichis](parcours.md#vérifier-les-réglages-fins-des-champs-enrichis) et [le quiz minuté](parcours.md#vérifier-un-quiz-minuté).
+- [ ] Dans la démo de branche, ouvrir **Essayer l’exemple Creator**. Modifier le titre français en « Nom du contact ». Exporter séparément le schéma et le thème, puis [les charger dans Creator et revenir](compatibilite-json.md#tester-un-aller-retour-avec-creator). Comparer les réponses, le violet, « Full name » et les deux fins. En groupe, seule la réponse supplémentaire `organisation` est attendue.
+- [ ] Dans **Tester la coédition**, déconnecter Benoît, changer son courriel et modifier le nom chez Aïcha. Reconnecter Benoît, monter le courriel, vérifier la même révision et l’annulation locale. Enregistrer et recharger. [Parcours à deux](api-react.md#tester-la-coédition-dans-la-démo)
 - [ ] Reporter dans la PR le commit, le lien CI et les résultats manuels avant de fusionner.
 
 Pour reproduire localement avec Node 24, exécuter dans cet ordre les commandes de la CI avec les trois navigateurs Playwright installés.
@@ -78,4 +78,4 @@ npm run test:e2e
 
 ## Après fusion et approbation de la release
 
-Contrôler le déploiement de `main` par **CI**, ouvrir le [guide](https://chafikhadjabdourazack.github.io/formesquisse-builder/) et la [démo](https://chafikhadjabdourazack.github.io/formesquisse-builder/demo/), puis rejouer Creator et la coédition. Pour une version inédite, utiliser [Publication npm](../.github/workflows/publication-npm.yml) sur le tag validé, d’abord avec `publier=false`. Après accord de publication et publication réussie, [installer la version exacte](../README.md#vérification-dans-le-registre) et consigner la version, l’URL et les résultats du devis et de l’atelier.
+Contrôler le déploiement de `main` par **CI**, ouvrir le [guide](https://chafikhadjabdourazack.github.io/formesquisse-builder/) et la [démo](https://chafikhadjabdourazack.github.io/formesquisse-builder/demo/), puis rejouer Creator et la coédition. Pour une version inédite, utiliser [Publication npm](../.github/workflows/publication-npm.yml) sur le tag validé, d’abord avec `publier=false`. Après accord de publication et publication réussie, [installer la version exacte](publication.md#vérification-dans-le-registre) et consigner la version, l’URL et les résultats du devis et de l’atelier.

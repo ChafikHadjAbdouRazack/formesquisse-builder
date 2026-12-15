@@ -1,6 +1,6 @@
 import { useReducer, useState } from 'react';
 import { createFormesquisseCollaboration, FormesquisseBuilder, parseFormesquisseDocument } from 'formesquisse-builder';
-import type { FormesquisseDocument, FormesquisseTransport } from 'formesquisse-builder';
+import type { FormesquisseCollaborationOperation, FormesquisseDocument, FormesquisseTransport } from 'formesquisse-builder';
 
 const storageKey = 'formesquisse-builder.demo.coedition.v1';
 const example = {
@@ -29,7 +29,7 @@ function createRoom() {
   const accepted = new Map<string, string>();
   const transport: FormesquisseTransport = {
     async read() { return structuredClone(snapshot); },
-    async commit(operation) {
+    async commit(operation: FormesquisseCollaborationOperation) {
       const previous = accepted.get(operation.id);
       const content = JSON.stringify(operation);
       if (previous !== undefined) {

@@ -1,16 +1,14 @@
-## Installer dans un projet React
+## Installation
 
-L’éditeur requiert React et React DOM 19. Dans une application avec rendu serveur, montez le composant côté client.
-
-Si vous avez accès au dépôt, téléchargez l’artefact **paquet-npm** d’une exécution réussie de la CI. Décompressez-le et installez le fichier `.tgz` depuis votre application React. [Exécutions de la CI](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/actions/workflows/ci.yml)
+Le paquet fournit un module ESM, les déclarations TypeScript et les styles. Utilisez les mêmes versions de React et React DOM 19.
 
 ```sh
-npm install ./formesquisse-builder-0.1.0.tgz
+npm install formesquisse-builder
 ```
 
-Après publication du paquet sur npm, utilisez `npm install formesquisse-builder`.
+**Version publiée — 0.1.0.** L’exemple ci-dessous fonctionne avec cette version. La documentation de la branche présente aussi la **0.2.0 en préparation**, dont la soumission par API, les extensions et la coédition. Pour les essayer, ouvrez la [démo](./demo/) ou, avec accès au dépôt, utilisez [l’archive candidate](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/blob/main/docs/validation-livraison.md).
 
-Importez les styles de l’éditeur et ajoutez le composant à votre application.
+## Monter l’éditeur
 
 ```tsx
 import { FormesquisseBuilder } from 'formesquisse-builder';
@@ -21,12 +19,12 @@ export function Editeur() {
 }
 ```
 
-Pour raccorder la sauvegarde à votre application ou afficher un formulaire existant, consultez la [référence de l’API React](./api/).
+L’éditeur ouvre une première page vide. Avec un rendu serveur, montez-le côté client après hydratation. Pour conserver le brouillon, fournissez `document` et enregistrez la définition reçue par `onChange`.
 
-## Essayer la démo
+## Choisir votre parcours
 
-1. Ouvrez la [démo React](./demo/), puis ajoutez une question **Texte** depuis **Types de questions**.
-2. Saisissez « Nom complet » dans **Libellé**. Ouvrez **Aperçu** pour tester le champ, puis revenez à l’éditeur.
-3. Cliquez sur **Exporter le JSON**. Importez ce fichier avec **Importer le JSON**, confirmez avec **Remplacer le brouillon** et retrouvez la question en aperçu.
+- [Créer une demande de devis](./guide/) et tester ses conditions sur mobile.
+- [Consulter la référence React](./api/) pour connecter la sauvegarde, les fichiers et les réponses.
+- [Vérifier la compatibilité JSON](./compatibilite/) avant d’importer un formulaire SurveyJS existant.
 
-Le navigateur conserve le brouillon après actualisation. Vous pouvez aussi importer le [formulaire Demande de devis](./exemples/demande-de-devis.json) pour essayer un formulaire à deux pages avec une condition d’affichage.
+Dans la [démo](./demo/), les brouillons restent dans le navigateur. Les destinations de collecte sont simulées. Utilisez des données fictives.

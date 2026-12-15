@@ -1,4 +1,5 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
+import { useId } from 'react';
 import type { Ref } from 'react';
 import { useEditorLocalization } from './editor-localization.js';
 import { getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, hasRequiredCondition, isEditableQuestion } from './question-types.js';
@@ -41,6 +42,7 @@ function ElementCard({ entry, index, parentId, selection }: {
   selection: ElementListSelection;
 }) {
   const { t } = useEditorLocalization();
+  const summaryId = useId();
   const { id, definition } = entry;
   const drag = useDraggable({ id, data: { parentId, index }, disabled: selection.readOnly });
   const drop = useDroppable({ id });
@@ -82,25 +84,30 @@ function ElementCard({ entry, index, parentId, selection }: {
               {...drag.listeners}
             />
           )}
-          <button
-            className="fq-question-card"
-            type="button"
-            ref={selected ? selection.selectedRef : undefined}
-            aria-label={label}
-            aria-pressed={selected}
-            onClick={() => selection.onSelect(id)}
-          >
-            <span className="fq-question-title">
-              {title}
-              {required && !panel && <span className="fq-required" aria-hidden="true"> *</span>}
-            </span>
-            {description && <span className="fq-editor-hint">{description}</span>}
-            {panel ? <span className="fq-editor-hint">{panelLabel}</span> : editable ? <QuestionSummary question={definition} /> : (
-              <span className="fq-editor-hint">
-                {definition.name && definition.name !== title && `${definition.name} · `}{definition.type} {t('· Lecture seule')}
+          <div className="fq-question-card" data-selected={selected || undefined}>
+            <button
+              className="fq-card-select"
+              aria-describedby={summaryId}
+              type="button"
+              ref={selected ? selection.selectedRef : undefined}
+              aria-label={label}
+              aria-pressed={selected}
+              onClick={() => selection.onSelect(id)}
+            >
+              <span className="fq-question-title">
+                {title}
+                {required && !panel && <span className="fq-required" aria-hidden="true"> *</span>}
               </span>
-            )}
-          </button>
+            </button>
+            <span id={summaryId} className="fq-card-summary">
+              {description && <span className="fq-editor-hint">{description}</span>}
+              {panel ? <span className="fq-editor-hint">{panelLabel}</span> : editable ? <QuestionSummary question={definition} /> : (
+                <span className="fq-editor-hint">
+                  {definition.name && definition.name !== title && `${definition.name} · `}{definition.type} {t('· Lecture seule')}
+                </span>
+              )}
+            </span>
+          </div>
         </div>
       </div>
       {panel && <PanelContents panel={entry} title={title} selection={selection} />}

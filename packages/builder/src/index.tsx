@@ -3,11 +3,13 @@ import { QuestionEditor } from './question-editor.js';
 import type { QuestionEditorProps } from './question-editor.js';
 import { parseSurveyDocument, toSurveySchema } from './survey-document.js';
 import type { FormesquisseTheme } from './survey-theme.js';
-import { SurveyView } from './survey-view.js';
+import { isEnglishForm, SurveyView } from './survey-view.js';
 import type { FormesquisseAttachmentHandlers, FormesquisseSubmitHandler } from './survey-view.js';
 
 export type { FormesquisseDestination } from './survey-document.js';
 export type * from './editor-extensions.js';
+export type { FormesquisseOperation as FormesquisseEditorOperation } from './editor-extensions.js';
+export type { FormesquisseOperation as FormesquisseCollaborationOperation } from './collaboration.js';
 export type { FormesquissePersistence, FormesquisseSaveContext } from './editor-save.js';
 export type { FormesquisseSaveStatus } from './question-editor.js';
 export type {
@@ -26,14 +28,16 @@ export type { FormesquisseAttachmentHandlers, FormesquisseSubmitHandler } from '
 
 export interface FormesquisseBuilderProps extends QuestionEditorProps {
   schema?: object;
+  /** Heading for the public form. Pass null to use the host page heading. */
+  publicHeading?: string | null;
   theme?: FormesquisseTheme;
   attachmentHandlers?: FormesquisseAttachmentHandlers;
   onSubmit?: FormesquisseSubmitHandler;
 }
 
-export function FormesquisseBuilder({ schema, theme, attachmentHandlers, onSubmit, ...editorProps }: FormesquisseBuilderProps) {
+export function FormesquisseBuilder({ schema, publicHeading, theme, attachmentHandlers, onSubmit, ...editorProps }: FormesquisseBuilderProps) {
   return schema ? (
-    <SurveyPreview destinations={editorProps.destinations} schema={schema} theme={theme} attachmentHandlers={attachmentHandlers} onSubmit={onSubmit} />
+    <SurveyPreview publicHeading={publicHeading} destinations={editorProps.destinations} schema={schema} theme={theme} attachmentHandlers={attachmentHandlers} onSubmit={onSubmit} />
   ) : <QuestionEditor {...editorProps} />;
 }
 
@@ -41,15 +45,19 @@ export function parseFormesquisseDocument(text: string) {
   return toSurveySchema(parseSurveyDocument(text));
 }
 
-function SurveyPreview(props: Pick<FormesquisseBuilderProps, 'destinations' | 'theme' | 'attachmentHandlers' | 'onSubmit'> & {
+function SurveyPreview(props: Pick<FormesquisseBuilderProps, 'publicHeading' | 'destinations' | 'theme' | 'attachmentHandlers' | 'onSubmit'> & {
   schema: object;
 }) {
   const headingId = useId();
 
+  const { publicHeading, ...survey } = props;
+  const heading = publicHeading === undefined
+    ? isEnglishForm(survey.schema) ? 'Form preview' : 'Aperçu du formulaire'
+    : publicHeading;
   return (
-    <section aria-labelledby={headingId}>
-      <h1 id={headingId}>Aperçu du formulaire</h1>
-      <SurveyView {...props} />
+    <section aria-labelledby={heading ? headingId : undefined}>
+      {heading && <h1 id={headingId}>{heading}</h1>}
+      <SurveyView {...survey} />
     </section>
   );
 }

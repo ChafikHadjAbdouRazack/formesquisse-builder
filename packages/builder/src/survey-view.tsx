@@ -149,7 +149,14 @@ export function bindSubmission(
   };
 }
 
-function SubmittingSurvey({ model, onSubmit, destinationId, destinations = [] }: {
+// SurveyJS normalizes its default language to an empty string on the model.
+export function isEnglishForm(schema: object) {
+  const { locale } = schema as SurveyObject;
+  return typeof locale === 'string' && /^en(?:-|$)/i.test(locale);
+}
+
+function SubmittingSurvey({ model, onSubmit, destinationId, destinations = [], english }: {
+  english: boolean;
   model: Model;
   onSubmit?: FormesquisseSubmitHandler;
   destinationId?: unknown;
@@ -172,16 +179,16 @@ function SubmittingSurvey({ model, onSubmit, destinationId, destinations = [] }:
   return (
     <>
       <div hidden={state === 'pending' || failed}><Survey model={model} /></div>
-      {state === 'pending' && <p role="status">Envoi en cours…</p>}
+      {state === 'pending' && <p role="status">{english ? 'Sending…' : 'Envoi en cours…'}</p>}
       {failed && (
         <div>
           <p role="alert">{state.unavailable
-            ? 'Destination des réponses indisponible. Aucun envoi effectué.'
-            : 'L’envoi a échoué. Vos réponses sont conservées pour une nouvelle tentative.'}</p>
-          <button type="button" autoFocus onClick={state.retry}>Réessayer</button>
+            ? (english ? 'Response destination unavailable. Nothing was sent.' : 'Destination des réponses indisponible. Aucun envoi effectué.')
+            : (english ? 'Submission failed. Your answers are saved for another attempt.' : 'L’envoi a échoué. Vos réponses sont conservées pour une nouvelle tentative.')}</p>
+          <button type="button" autoFocus onClick={state.retry}>{english ? 'Try again' : 'Réessayer'}</button>
         </div>
       )}
-      {state === 'success' && !model.showCompletePage && <p role="status">Réponses envoyées.</p>}
+      {state === 'success' && !model.showCompletePage && <p role="status">{english ? 'Responses sent.' : 'Réponses envoyées.'}</p>}
     </>
   );
 }
@@ -195,13 +202,25 @@ export function SurveyView({ schema, theme, attachmentHandlers, onSubmit, destin
   preview?: boolean;
 }) {
   const { onUploadFiles, onDownloadFile, onClearFiles } = attachmentHandlers ?? {};
-  const model = useMemo(() => preview ? createPreviewSurveyModel(schema) : createSurveyModel(schema, theme, {
-    events: { onUploadFiles, onDownloadFile, onClearFiles },
-  }), [schema, theme, preview, onUploadFiles, onDownloadFile, onClearFiles]);
+  const model = useMemo(() => preview ? createPreviewSurveyModel(schema) : createSurveyModel(schema, theme),
+    [schema, theme, preview]);
+
+  // Rebind file events independently of the respondent's model and pending submission.
+  useLayoutEffect(() => {
+    if (preview) return;
+    if (onUploadFiles) model.onUploadFiles.add(onUploadFiles);
+    if (onDownloadFile) model.onDownloadFile.add(onDownloadFile);
+    if (onClearFiles) model.onClearFiles.add(onClearFiles);
+    return () => {
+      if (onUploadFiles) model.onUploadFiles.remove(onUploadFiles);
+      if (onDownloadFile) model.onDownloadFile.remove(onDownloadFile);
+      if (onClearFiles) model.onClearFiles.remove(onClearFiles);
+    };
+  }, [model, preview, onUploadFiles, onDownloadFile, onClearFiles]);
 
   const destinationId = (schema as SurveyObject)[surveyDestinationKey];
   if (!preview && (onSubmit || destinationId !== undefined)) {
-    return <SubmittingSurvey model={model} onSubmit={onSubmit} destinationId={destinationId} destinations={destinations} />;
+    return <SubmittingSurvey english={isEnglishForm(schema)} model={model} onSubmit={onSubmit} destinationId={destinationId} destinations={destinations} />;
   }
   const survey = <Survey model={model} />;
   return preview ? <div className="fq-survey-scope" dir={model.localeDir ?? 'ltr'} lang={model.rootLang}>{survey}</div> : survey;

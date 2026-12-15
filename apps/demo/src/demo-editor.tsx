@@ -36,6 +36,20 @@ export function readDraft(): StoredDraft {
 export function DemoEditor() {
   const { destinations, controls } = useDemoDestinations();
   const [draft, setDraft] = useState(readDraft);
+  const [session, setSession] = useState(0);
+  const [clearError, setClearError] = useState(false);
+
+  function clearDraft() {
+    if (!window.confirm('Effacer le brouillon et son historique dans ce navigateur ? Cette action est irréversible.')) return;
+    try {
+      window.localStorage.removeItem(storageKey);
+      setDraft({});
+      setSession(value => value + 1);
+      setClearError(false);
+    } catch {
+      setClearError(true);
+    }
+  }
   const [preset, setPreset] = useState(() => createFormesquissePreset());
   const { locale, direction, previewNavigation, designerNavigation, palette, properties } = preset;
   function update(changes: Partial<FormesquissePreset>) {
@@ -68,60 +82,66 @@ export function DemoEditor() {
 
   return (
     <>
-      <details className="demo-editor-preferences">
-        <summary>Langue et apparence de l’éditeur</summary>
-        <div>
-          <label>
-            Langue de l’éditeur
-            <select value={locale} onChange={(event) => update({ locale: event.currentTarget.value as typeof locale })}>
-              <option value="fr">Français</option>
-              <option value="en">English</option>
-            </select>
-          </label>
-          <label>
-            Sens de lecture de l’éditeur
-            <select value={direction} onChange={(event) => update({ direction: event.currentTarget.value as FormesquisseEditorDirection })}>
-              <option value="ltr">De gauche à droite</option>
-              <option value="rtl">De droite à gauche</option>
-            </select>
-          </label>
-          <label>
-            <input type="checkbox" checked={customStyle} onChange={(event) => setCustomStyle(event.currentTarget.checked)} />
-            Style violet
-          </label>
-          {locale === 'en' && (
+      <details className="demo-tools">
+        <summary>Options de la démo</summary>
+        <p>Le brouillon reste dans ce navigateur. Utilisez des données fictives. Les listes distantes peuvent contacter leur source.</p>
+        <button type="button" onClick={clearDraft}>Effacer le brouillon local</button>
+        {clearError && <p role="alert">Impossible d’effacer le brouillon local.</p>}
+        <details className="demo-editor-preferences">
+          <summary>Langue et apparence de l’éditeur</summary>
+          <div>
             <label>
-              <input type="checkbox" checked={customMessages} onChange={(event) => setCustomMessages(event.currentTarget.checked)} />
-              Libellé d’aperçu personnalisé
+              Langue de l’éditeur
+              <select value={locale} onChange={(event) => update({ locale: event.currentTarget.value as typeof locale })}>
+                <option value="fr">Français</option>
+                <option value="en">English</option>
+              </select>
             </label>
-          )}
-        </div>
+            <label>
+              Sens de lecture de l’éditeur
+              <select value={direction} onChange={(event) => update({ direction: event.currentTarget.value as FormesquisseEditorDirection })}>
+                <option value="ltr">De gauche à droite</option>
+                <option value="rtl">De droite à gauche</option>
+              </select>
+            </label>
+            <label>
+              <input type="checkbox" checked={customStyle} onChange={(event) => setCustomStyle(event.currentTarget.checked)} />
+              Style violet
+            </label>
+            {locale === 'en' && (
+              <label>
+                <input type="checkbox" checked={customMessages} onChange={(event) => setCustomMessages(event.currentTarget.checked)} />
+                Libellé d’aperçu personnalisé
+              </label>
+            )}
+          </div>
+        </details>
+        <details className="demo-editor-preferences">
+          <summary>Aperçu et réglages du concepteur</summary>
+          <div>
+            <label>
+              Navigation dans l’aperçu
+              <select value={previewNavigation} onChange={(event) => update({ previewNavigation: event.currentTarget.value as typeof previewNavigation })}>
+                <option value="select">Sélecteur de page</option>
+                <option value="stepper">Page précédente et suivante</option>
+                <option value="form">Navigation du formulaire</option>
+              </select>
+            </label>
+            <label>
+              Navigation dans le concepteur
+              <select value={designerNavigation} onChange={(event) => update({ designerNavigation: event.currentTarget.value as typeof designerNavigation })}>
+                <option value="buttons">Boutons de page</option>
+                <option value="select">Sélecteur de page</option>
+              </select>
+            </label>
+            <PanelPreference label="Panneau Types de questions" value={palette} onChange={palette => update({ palette })} />
+            <PanelPreference label="Panneau Propriétés" value={properties} onChange={properties => update({ properties })} />
+          </div>
+        </details>
+        {controls}
+        <FormesquissePresetEditor value={preset} onApply={setPreset} />
       </details>
-      <details className="demo-editor-preferences">
-        <summary>Aperçu et réglages du concepteur</summary>
-        <div>
-          <label>
-            Navigation dans l’aperçu
-            <select value={previewNavigation} onChange={(event) => update({ previewNavigation: event.currentTarget.value as typeof previewNavigation })}>
-              <option value="select">Sélecteur de page</option>
-              <option value="stepper">Page précédente et suivante</option>
-              <option value="form">Navigation du formulaire</option>
-            </select>
-          </label>
-          <label>
-            Navigation dans le concepteur
-            <select value={designerNavigation} onChange={(event) => update({ designerNavigation: event.currentTarget.value as typeof designerNavigation })}>
-              <option value="buttons">Boutons de page</option>
-              <option value="select">Sélecteur de page</option>
-            </select>
-          </label>
-          <PanelPreference label="Panneau Types de questions" value={palette} onChange={palette => update({ palette })} />
-          <PanelPreference label="Panneau Propriétés" value={properties} onChange={properties => update({ properties })} />
-        </div>
-      </details>
-      {controls}
-      <FormesquissePresetEditor value={preset} onApply={setPreset} />
-      <FormesquisseBuilder destinations={destinations} document={draft.document} onChange={saveDraft} saveStatus={saveStatus} configuration={{
+      <FormesquisseBuilder key={session} destinations={destinations} document={draft.document} onChange={saveDraft} saveStatus={saveStatus} configuration={{
         ...configurationFromPreset(preset), appearance: customStyle ? customAppearance : undefined,
         messages: customMessages && locale === 'en' ? customEnglishMessages : undefined,
       }} />

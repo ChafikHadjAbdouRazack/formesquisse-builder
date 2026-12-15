@@ -1,0 +1,47 @@
+# Concevoir une demande de devis
+
+Ce guide vous accompagne de la première question au fichier JSON réutilisable. Pour partir d’un formulaire déjà configuré, téléchargez la [demande de devis](exemples/demande-de-devis.json) et choisissez **Importer le JSON**.
+
+## Préparer le formulaire
+
+Dans la démo, les modifications sont enregistrées dans le navigateur. Exportez le brouillon actuel avant de le remplacer. Utilisez des données fictives, en particulier pour les fichiers, signatures et sources distantes. Pour repartir de zéro, choisissez **Options de la démo → Effacer le brouillon local** et confirmez.
+
+1. Cliquez sur **Modifier le titre** et saisissez « Demande de devis ».
+2. Sélectionnez **Page 1** et saisissez « Coordonnées » dans **Titre de la page**.
+3. Dans **Types de questions**, choisissez **Texte**. Dans **Propriétés**, indiquez « Nom complet » comme libellé et cochez **Réponse obligatoire**.
+4. Ajoutez un **Choix unique** appelé « Statut ». Donnez aux options les libellés « Particulier » et « Entreprise ». Cochez **Réponse obligatoire**.
+
+Sur mobile, ouvrez **Palette** ou **Propriétés** depuis la barre d’actions. Échap ferme le panneau et rend le focus au bouton qui l’a ouvert. Sur ordinateur, utilisez la recherche de la palette ou déposez un type sur la carte devant laquelle l’insérer.
+
+## Afficher une question selon la réponse
+
+1. Cliquez sur **Ajouter une page**, nommez-la « Projet » et ajoutez une question **Texte** appelée « Précisez votre activité ».
+2. Dans **Propriétés → Condition d’affichage**, choisissez la source **Statut**, l’opérateur **est égal à** et la valeur **Entreprise**. Cliquez sur **Appliquer la condition**.
+3. Ajoutez un **Texte long** appelé « Décrivez votre projet ». Ce champ reste visible pour les deux profils.
+
+Le nom technique identifie la réponse dans le JSON. Modifier le libellé ne change pas cet identifiant. Consultez les dépendances signalées avant de renommer ou supprimer un champ.
+
+## Réorganiser le questionnaire
+
+Sélectionnez une question puis utilisez **Monter**, **Descendre** ou **Page de destination → Déplacer**. Vous pouvez aussi la déplacer par sa poignée. Pour réordonner les pages, cliquez sur le nom de la page puis, dans **Propriétés**, choisissez **Avancer la page** ou **Reculer la page**.
+
+**Dupliquer la page** insère une copie immédiatement après la source. La copie utilise de nouveaux noms techniques pour ses champs globaux. Les noms locaux des modèles répétables sont conservés. Vérifiez les expressions spécifiques à votre application et les déclencheurs globaux dans **Règles**. **Annuler** retire la copie en une action.
+
+## Tester les deux parcours
+
+Ouvrez **Aperçu** et choisissez **Mobile**. Laissez le nom vide et essayez de passer à la page suivante. Renseignez ensuite un nom fictif et testez les deux profils.
+
+| Statut | Champs attendus sur la page Projet |
+| --- | --- |
+| Particulier | Décrivez votre projet |
+| Entreprise | Précisez votre activité et Décrivez votre projet |
+
+Consultez **Réponses de test**, puis utilisez **Réinitialiser les réponses**. Le mode aperçu ne soumet rien à la destination de collecte. Les images et les choix chargés par URL peuvent cependant contacter leur fournisseur.
+
+## Enregistrer et échanger
+
+- **Exporter le JSON** conserve le document complet, ses traductions, son thème et son éventuel identifiant de destination. Les réponses d’essai restent séparées.
+- **JSON → Exporter pour Creator** fournit un schéma sans les métadonnées Formesquisse. Ajoutez le fichier issu de **Thème → Exporter le thème** pour retrouver la présentation. [Compatibilité avec Creator](compatibilite-json.md#échange-avec-surveyjs-creator)
+- **Traductions → Exporter le CSV** permet de confier les libellés à une personne chargée de la traduction. Conservez la colonne `champ` et vérifiez le fichier avant de le réimporter.
+
+Pour ouvrir le formulaire à vos répondants, intégrez le document dans votre application avec le [composant React](api-react.md#rendu-du-formulaire). Sur la démo GitHub Pages, les destinations API A et API B sont simulées dans le navigateur.

@@ -1,4 +1,4 @@
-import type { FormesquisseExtensions, FormesquisseExtensionContext } from 'formesquisse-builder';
+import type { FormesquisseEditorOperation, FormesquisseExtensions, FormesquisseExtensionContext } from 'formesquisse-builder';
 import { createContext, useContext } from 'react';
 
 export const Journal = createContext<string[]>([]);
@@ -17,6 +17,16 @@ function JournalTab({ selection }: FormesquisseExtensionContext) {
   );
 }
 
+function validateFirstPage({ kind, target, property }: FormesquisseEditorOperation) {
+  if (target.pageIndex !== 0 || target.kind !== 'element') return;
+  if ((kind === 'add' || kind === 'move') && target.properties.type === 'boolean') {
+    return 'Question Oui / Non interdite sur la première page.';
+  }
+  if ((property === 'isRequired' || kind === 'move') && target.properties.isRequired === true) {
+    return 'Champ obligatoire interdit sur la première page.';
+  }
+}
+
 export function createExtensions(log: (message: string) => void): FormesquisseExtensions {
   return {
     tabs: [{ id: 'journal', label: 'Journal', component: JournalTab }],
@@ -25,14 +35,9 @@ export function createExtensions(log: (message: string) => void): FormesquisseEx
       run: ({ selection }) => log('Repère · ' + String(selection.properties.name ?? 'Sans nom')),
     }],
     validate({ operations, source }) {
-      for (const { kind, target, property } of operations) {
-        if (target.pageIndex !== 0 || target.kind !== 'element') continue;
-        if ((kind === 'add' || kind === 'move') && target.properties.type === 'boolean') {
-          return source + ' · Question Oui / Non interdite sur la première page.';
-        }
-        if ((property === 'isRequired' || kind === 'move') && target.properties.isRequired === true) {
-          return source + ' · Champ obligatoire interdit sur la première page.';
-        }
+      for (const operation of operations) {
+        const message = validateFirstPage(operation);
+        if (message) return source + ' · ' + message;
       }
     },
     onChange: ({ source }) => log('Modification · ' + source),
