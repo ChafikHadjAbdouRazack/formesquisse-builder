@@ -1,6 +1,6 @@
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { EditorLocalization, useEditorLanguage, useEditorLocalization } from './editor-localization.js';
 import type { FormesquisseDestination } from './survey-document.js';
@@ -22,6 +22,7 @@ import type {
 import { ElementList } from './element-list.js';
 import { ElementActions, ElementLayout, PanelProperties } from './element-settings.js';
 import { FormPreview } from './form-preview.js';
+import { SurveyLocales } from './survey-view.js';
 import { downloadJson } from './json-download.js';
 import { containerLayoutProperties, ElementLayoutSettings, PageLayoutSettings } from './layout-settings.js';
 import { MatrixSettings } from './matrix-settings.js';
@@ -56,9 +57,7 @@ import { applySettings, PageNavigationSettings, pageNavigationProperties, Survey
 import { EditorSave } from './editor-save.js';
 import type { FormesquissePersistence } from './editor-save.js';
 import type { FormesquisseTheme } from './survey-theme.js';
-import { SurveyThemeEditor } from './survey-theme-editor.js';
 import { getOpeningLocale, getSurveyLocales, getTranslationGroups, localeLabel } from './survey-translations.js';
-import { SurveyTranslationsEditor } from './survey-translations-editor.js';
 import { canMoveInto, getContainerId, getContainerPath, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
 import { getAffectedTriggers, getTriggerAnswers, getTriggerQuestions, getTriggerVariableNames, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from './survey-triggers.js';
@@ -73,6 +72,9 @@ type PanelType = keyof typeof panelTypes;
 export type FormesquisseSaveStatus =
   | { state: 'saving' | 'saved' }
   | { state: 'error'; message?: string; onRetry: () => void };
+
+const SurveyThemeEditor = lazy(async () => ({ default: (await import('./survey-theme-editor.js')).SurveyThemeEditor }));
+const SurveyTranslationsEditor = lazy(async () => ({ default: (await import('./survey-translations-editor.js')).SurveyTranslationsEditor }));
 
 export interface QuestionEditorProps {
   destinations?: readonly FormesquisseDestination[];
@@ -1647,7 +1649,11 @@ function DraftEditor({
           </>
         )}
       </dialog>
-      {preview && <FormPreview {...preview} onPreviewModel={extensions?.onPreviewModel} configuration={configuration.preview} onClose={closePreview} />}
+      {preview && (
+        <SurveyLocales locales={preview.locales}>
+          <FormPreview {...preview} onPreviewModel={extensions?.onPreviewModel} configuration={configuration.preview} onClose={closePreview} />
+        </SurveyLocales>
+      )}
     </section>
   );
 }
@@ -1660,11 +1666,18 @@ function EditorTabPanel({ headingId, name, active, visible, className, children 
   className?: string;
   children: ReactNode;
 }) {
+  const { t } = useEditorLocalization();
+  const deferred = name === 'theme' || name === 'translations';
+  // Keep local edits when leaving a panel after the first visit.
+  const [visited, setVisited] = useState(false);
+  if (deferred && active === name && !visited) setVisited(true);
   if (!visible) return null;
   const id = `${headingId}-${name}`;
   return (
     <div className={className} id={id} role="tabpanel" aria-labelledby={id + '-tab'} tabIndex={0} hidden={active !== name}>
-      {children}
+      {deferred ? visited && (
+        <Suspense fallback={<p role="status">{t('Chargement…')}</p>}>{children}</Suspense>
+      ) : children}
     </div>
   );
 }

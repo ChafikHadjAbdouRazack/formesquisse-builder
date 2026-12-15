@@ -2,12 +2,15 @@
 
 Avant de publier, validez les [tests](../CONTRIBUTING.md#vérifications) et la [recette de l’archive](validation-livraison.md) sur le même commit. Mettez à jour le manifeste du paquet, la dépendance de la démo, le verrou npm, les exemples d’installation et les notes de version. Une publication npm est définitive.
 
-## Avant de rendre le dépôt public
+## Préparer une ouverture séparée
 
-- Vérifiez l’historique complet, les captures, les journaux et les artefacts accessibles depuis le dépôt. Traitez les éventuelles données privées avant l’ouverture.
-- Activez le signalement privé ou indiquez un canal joignable dans [SECURITY.md](../SECURITY.md). Vérifiez les mentions de licence dans la démo compilée.
+- Gardez le dépôt de développement privé. Préparez une distribution à partir des fichiers suivis du commit validé avec `git archive`. Initialisez un dépôt neuf dans un dossier indépendant, configurez son adresse GitHub `noreply` et vérifiez qu’il contient un seul commit racine. Ne transférez ni ancien dossier `.git`, ni branches, tags, journaux ou artefacts de travail.
+- Conservez l’adresse [ChafikHadjAbdouRazack/formesquisse-builder](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder), le [site Pages](https://chafikhadjabdourazack.github.io/formesquisse-builder/) et le [nom npm](https://www.npmjs.com/package/formesquisse-builder). Les URL du dépôt et du site figurent dans le [manifeste du paquet](../packages/builder/package.json).
+- Tant que le dépôt privé occupe cette adresse, gardez la copie indépendante hors ligne. Le passage au public exige une décision distincte sur l’emplacement de l’historique privé. Vérifiez la destination de chaque clone avant tout envoi. Ne publiez jamais le dépôt qui contient l’historique privé.
+- Après le premier envoi autorisé et la première CI réussie du dépôt public, lancez `bash scripts/protect-repository.sh ChafikHadjAbdouRazack/formesquisse-builder` depuis son clone avec GitHub CLI authentifié en administrateur et `jq`. Le script ajoute les règles absentes et active le signalement privé sur une cible publique. Il ne change jamais la visibilité. Contrôlez les éventuelles règles préexistantes.
 - Confirmez que les versions indiquées dans le README, le guide d’installation et la référence React correspondent au registre. Tant que la version candidate reste inédite, identifiez les fonctions réservées à cette version.
-- Après le changement de visibilité, ouvrez les liens du README, les exemples JSON, le site et la démo dans une fenêtre sans session GitHub. Vérifiez **Essayer l’exemple Creator** et **Tester la coédition**.
+- Avant l’annonce, vérifiez **Settings → Rules → Rulesets** et le contrôle **Installation, types et compilation** sur une PR. Pour le [signalement privé](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository), vérifiez **Settings → Advanced Security → Private vulnerability reporting**. Testez le [lien de signalement](../SECURITY.md) avec un compte sans droit d’administration, sans envoyer de rapport.
+- Ouvrez les liens du README, les exemples JSON, le site et la démo sans session GitHub. Vérifiez **Essayer l’exemple Creator** et **Tester la coédition**.
 
 ## Site GitHub Pages
 
@@ -34,7 +37,7 @@ La CI des PR et de `main` simule la publication de l’archive après les tests.
 
 ### Publier depuis main
 
-1. Après fusion et accord de livraison, ouvrez [Actions → Publication npm](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/actions/workflows/publication-npm.yml), puis **Run workflow**. Gardez **main** comme branche.
+1. Après fusion et accord de livraison, ouvrez [Actions → Publication npm](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/actions/workflows/publication-npm.yml) sur le dépôt configuré dans npm, puis **Run workflow**. Gardez **main** comme branche.
 2. Cochez **Créer le tag et publier sur npm après vérification**, puis lancez le workflow. Laissez cette case décochée pour une simulation seule, sans écriture Git ni publication.
 3. Retrouvez le résultat dans le résumé. L’artefact **paquet-npm-1** contient l’archive vérifiée lors de la première tentative.
 
@@ -44,7 +47,7 @@ Le workflow contrôle la version et le commit, compile la bibliothèque et le si
 
 ### Configurer la publication de confiance
 
-Dans **npmjs.com → formesquisse-builder → Settings → Trusted publishing**, ajoutez **GitHub Actions**. Renseignez `ChafikHadjAbdouRazack` comme propriétaire, `formesquisse-builder` comme dépôt et `publication-npm.yml` comme fichier de workflow. Laissez le champ d’environnement vide et activez **Allow npm publish**. Vérifiez que le rôle et les droits du workflow sont actifs dans le registre. [Publication de confiance npm](https://docs.npmjs.com/trusted-publishers/)
+Dans **npmjs.com → formesquisse-builder → Settings → Trusted publishing**, vérifiez le propriétaire `ChafikHadjAbdouRazack` et le dépôt de livraison `formesquisse-builder`, avec `publication-npm.yml` comme fichier de workflow. Laissez le champ d’environnement vide et activez **Allow npm publish**. Vérifiez que le rôle et les droits du workflow sont actifs dans le registre. [Publication de confiance npm](https://docs.npmjs.com/trusted-publishers/)
 
 Les règles du dépôt doivent autoriser la création des tags de version par GitHub Actions. Seul le job de création du tag demande `contents: write`. Le job de publication utilise `id-token: write` pour npm. Une simulation réussie ne vérifie pas ces deux autorisations.
 

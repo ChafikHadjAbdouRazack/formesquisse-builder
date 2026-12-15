@@ -2,7 +2,7 @@
 
 Éditeur visuel de formulaires pour **React 19**, distribué sous licence MIT. Créez des questionnaires multipages, définissez des règles et testez les parcours de réponse à partir d’un document JSON SurveyJS.
 
-[Essayer la démo](https://chafikhadjabdourazack.github.io/formesquisse-builder/demo/) · [Guide de conception](docs/guide.md) · [API React](docs/api-react.md) · [npm](https://www.npmjs.com/package/formesquisse-builder) · [Notes de version](docs/notes-de-version.md)
+[Essayer la démo](https://chafikhadjabdourazack.github.io/formesquisse-builder/demo/) · [Documentation en ligne](https://chafikhadjabdourazack.github.io/formesquisse-builder/) · [Guide de conception](docs/guide.md) · [API React](docs/api-react.md) · [npm](https://www.npmjs.com/package/formesquisse-builder) · [Notes de version](docs/notes-de-version.md)
 
 ![Demande de devis dans Formesquisse Builder, avec les types de questions, les deux pages et les propriétés du champ sélectionné](docs/captures/concepteur.png)
 
@@ -14,7 +14,9 @@ Dans une application qui utilise React et React DOM 19, installez le paquet ESM.
 npm install formesquisse-builder
 ```
 
-**Versions disponibles** — Le registre propose la version [0.1.0](https://www.npmjs.com/package/formesquisse-builder/v/0.1.0). Cette branche prépare la **0.2.0**, qui ajoute notamment la coédition, les extensions et la soumission par API. Pour essayer ces fonctions avant publication, [installez l’archive candidate](docs/validation-livraison.md).
+Depuis la [version 0.2.0 publiée sur npm](https://www.npmjs.com/package/formesquisse-builder/v/0.2.0), vous pouvez connecter une API de collecte, personnaliser l’éditeur et intégrer la coédition. Consultez les [notes de version](docs/notes-de-version.md) pour les correctifs en cours.
+
+**Listes alimentées par une API en 0.2.0** — Vérifiez les références dans `choicesByUrl.url` après une duplication de page, un renommage ou une suppression de champ. Le [guide de conception](docs/guide.md#contrôler-les-choix-distants) explique comment repérer une liste liée au mauvais champ.
 
 ## Créer et afficher un formulaire
 

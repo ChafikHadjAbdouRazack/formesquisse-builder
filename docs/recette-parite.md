@@ -1,6 +1,6 @@
 # Recette de compatibilité React
 
-**Dépendances intégrées le 13 décembre 2026.** La base `64d3e0b` comprend les PR 30 à 55, la [soumission publique 57](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/57) et les [destinations 58](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/58). La [PR 56](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder/pull/56) est intégrée. Cette grille historique sert de base à la recette des versions suivantes. Les résultats de la version candidate sont à consigner séparément.
+Cette grille historique couvre la conception, la coédition, la soumission et les destinations. Pour chaque nouvelle livraison, consignez séparément les résultats des [parcours de validation](validation-livraison.md).
 
 ## Résultats de la grille de la PR 29
 

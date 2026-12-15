@@ -1,16 +1,16 @@
 import { FormesquisseBuilder, parseFormesquisseDocument } from 'formesquisse-builder';
 import { PublicDemo } from './collection-demo';
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'formesquisse-builder/editor.css';
 import contactSurvey from './contact-survey.json';
 import { DemoEditor, readDraft } from './demo-editor';
-import { CollaborationDemo } from './collaboration-demo';
-import { SaveDemo } from './save-demo';
 import creatorSurvey from '../../../docs/exemples/portabilite-creator.json';
 import creatorTheme from '../../../docs/exemples/portabilite-creator-theme.json';
 import './style.css';
 
+const CollaborationDemo = lazy(async () => ({ default: (await import('./collaboration-demo')).CollaborationDemo }));
+const SaveDemo = lazy(async () => ({ default: (await import('./save-demo')).SaveDemo }));
 const mode = new URLSearchParams(window.location.search).get('mode');
 const creatorDocument = mode === 'creator'
   ? parseFormesquisseDocument(JSON.stringify({ ...creatorSurvey, formesquisseTheme: creatorTheme }))
@@ -49,7 +49,11 @@ createRoot(document.getElementById('root')!).render(
           <FormesquisseBuilder document={creatorDocument} />
         </>
       )}
-      {!creatorDocument && !respondent && (mode === 'coedition' ? <CollaborationDemo /> : mode === 'sauvegarde' ? <SaveDemo /> : <DemoEditor />)}
+      {!creatorDocument && !respondent && (
+        <Suspense fallback={<p role="status">Chargement de la démo…</p>}>
+          {mode === 'coedition' ? <CollaborationDemo /> : mode === 'sauvegarde' ? <SaveDemo /> : <DemoEditor />}
+        </Suspense>
+      )}
     </main>
     {import.meta.env.PROD && (
       <footer className="demo-container demo-footer">

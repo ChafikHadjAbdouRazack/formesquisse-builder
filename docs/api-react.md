@@ -1,6 +1,6 @@
 # Référence React
 
-Cette référence décrit la version **0.2.0** en préparation. Pour installer la version publiée ou essayer cette branche, consultez le [guide d’installation](../README.md#installation).
+Cette référence couvre l’API disponible depuis la [version 0.2.0 publiée sur npm](https://www.npmjs.com/package/formesquisse-builder/v/0.2.0). Consultez le [guide d’installation](../README.md#installation) et les [précautions concernant les choix distants](guide.md#contrôler-les-choix-distants).
 
 | Besoin | Référence |
 | --- | --- |
@@ -65,7 +65,7 @@ Dans la [démo de sauvegarde](../apps/demo/src/save-demo.tsx), lancez `npm run d
 
 ## Rendu du formulaire
 
-En 0.2.0, donnez un titre au formulaire avec `publicHeading="Inscription"` ou passez `publicHeading={null}` si la page possède déjà son propre titre. Pour `locale: "en"`, le titre par défaut et les messages d’envoi sont en anglais. Les autres langues utilisent le français pour ces messages.
+Depuis la version 0.2.0, donnez un titre au formulaire avec `publicHeading="Inscription"` ou passez `publicHeading={null}` si la page possède déjà son propre titre. Pour `locale: "en"`, le titre par défaut et les messages d’envoi sont en anglais. Les autres langues utilisent le français pour ces messages.
 
 Pour afficher un formulaire SurveyJS interactif, importez `formesquisse-builder/survey.css` et passez le schéma JSON à `FormesquisseBuilder`. Gardez le même objet `schema` pendant la saisie. Le remplacer redémarre le formulaire. [Documentation des schémas SurveyJS](https://surveyjs.io/form-library/documentation/get-started-react#create-a-model)
 

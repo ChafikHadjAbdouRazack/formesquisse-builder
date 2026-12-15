@@ -31,4 +31,6 @@ export function Editeur() {
 
 La version 0.2.0 introduit notamment la soumission, la sauvegarde intégrée, les préréglages et le contrat de coédition. L’application hôte fournit les services de stockage, de transport et de contrôle des accès.
 
-[Compatibilité JSON](https://chafikhadjabdourazack.github.io/formesquisse-builder/compatibilite/) · [Code source et licence MIT](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder)
+Si vous reprenez des formulaires créés en 0.2.0, [contrôlez les URL des listes distantes](https://chafikhadjabdourazack.github.io/formesquisse-builder/guide/#contrôler-les-choix-distants) après copie ou renommage. Les documents existants ne sont pas réécrits automatiquement.
+
+[Compatibilité JSON](https://chafikhadjabdourazack.github.io/formesquisse-builder/compatibilite/) · [Code source](https://github.com/ChafikHadjAbdouRazack/formesquisse-builder) · [Licence MIT](https://chafikhadjabdourazack.github.io/formesquisse-builder/licence.txt) · [Signaler une faille](https://chafikhadjabdourazack.github.io/formesquisse-builder/securite/)

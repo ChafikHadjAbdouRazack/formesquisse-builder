@@ -1,5 +1,27 @@
+import { writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { confirmImport, exportForm } from './parcours';
+
+test('charge les autres langues à la demande avant le rendu espagnol et conserve la sélection', async ({ page }, info) => {
+  const path = info.outputPath('espagnol.json');
+  await writeFile(path, JSON.stringify({ locale: 'es', elements: [{ type: 'text', name: 'nombre', title: 'Nombre' }] }));
+  const scripts: string[] = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'script') scripts.push(request.url());
+  });
+  await page.goto('formesquisse-builder/');
+  await confirmImport(page, path);
+  expect(scripts.some(url => /survey\.i18n-|survey-theme-editor-|survey-translations-editor-/.test(url))).toBe(false);
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Completar' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Traductions' }).click();
+  const language = page.getByLabel('Ajouter une langue');
+  await language.selectOption('de');
+  await page.getByRole('tab', { name: 'Concepteur' }).click();
+  await page.getByRole('tab', { name: 'Traductions' }).click();
+  await expect(language).toHaveValue('de');
+});
 
 test('copie une page traduite, déplace la copie et restaure les libellés', async ({ page }, info) => {
   await page.goto('formesquisse-builder/?mode=creator');
@@ -43,7 +65,9 @@ test('filtre la palette et dépose une question avant une autre, puis efface le 
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 14 });
   await expect(page.locator('[data-drop-position="before"]')).toBeVisible();
   await page.mouse.up();
-  const { definition } = await exportForm(page, info);
+  await expect(page.locator('.fq-card-select')).toHaveCount(2);
+  // dnd-kit suppresses clicks for 50 ms after pointerup. Release this new click after that window.
+  const { definition } = await exportForm(page, info, { delay: 75 });
   expect(definition.pages[0].elements.map((q: {inputType: string}) => q.inputType)).toEqual(['date', 'number']);
   await page.getByRole('button', { name: 'Annuler', exact: true }).click();
   await expect(page.locator('.fq-card-select')).toHaveCount(1);
