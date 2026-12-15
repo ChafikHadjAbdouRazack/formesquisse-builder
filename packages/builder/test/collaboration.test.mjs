@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
-import { createFormesquisseCollaboration } from '../dist/collaboration.js';
+import { createFormesquisseCollaboration, FormesquisseWriteDenied } from '../dist/collaboration.js';
 
 function room() {
   const document = JSON.parse(readFileSync(new URL('../../../docs/exemples/demande-de-devis.json', import.meta.url)));
@@ -310,4 +310,25 @@ test('coupure pendant une écriture automatique, même opération à la reprise'
   assert.deepEqual(attempts[0], attempts[1]);
   assert.deepEqual(a.document, (await transport.read()).document);
   close();
+});
+
+test('Un refus conserve la dernière saisie sans la publier lors des synchronisations suivantes', async () => {
+  const { a, b, transport, attempts } = room();
+  const commit = transport.commit;
+  transport.commit = async () => {
+    change(b, 0, 'Dernière frappe');
+    throw new FormesquisseWriteDenied();
+  };
+  change(b, 0, 'En cours');
+  await b.sync();
+  assert.equal(b.hasPendingChanges, false);
+  assert.deepEqual(b.document, a.document);
+  transport.commit = commit;
+  change(a, 1, 'Nouvelle version');
+  await a.sync();
+  await b.sync();
+  assert.equal(attempts.length, 1);
+  assert.deepEqual(b.document, a.document);
+  assert.equal(b.takeRefusedDraft().pages[0].elements[0].title, 'Dernière frappe');
+  assert.equal(b.takeRefusedDraft(), undefined);
 });

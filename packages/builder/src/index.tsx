@@ -11,7 +11,7 @@ export type * from './editor-extensions.js';
 export type { FormesquisseOperation as FormesquisseEditorOperation } from './editor-extensions.js';
 export type { FormesquisseOperation as FormesquisseCollaborationOperation } from './collaboration.js';
 export type { FormesquissePersistence, FormesquisseSaveContext } from './editor-save.js';
-export type { FormesquisseSaveStatus } from './question-editor.js';
+export type { FormesquisseSaveStatus, FormesquisseLocation, FormesquisseNavigation } from './question-editor.js';
 export type {
   FormesquisseEditorAppearance, FormesquisseEditorConfiguration, FormesquisseEditorProperty,
   FormesquisseEditorTab, FormesquisseFieldTemplate, FormesquisseDesignerConfiguration, FormesquissePreviewConfiguration,
@@ -65,5 +65,5 @@ function SurveyPreview(props: Pick<FormesquisseBuilderProps, 'publicHeading' | '
 export { createFormesquissePreset, parseFormesquissePreset, configurationFromPreset } from './editor-preset.js';
 export type { FormesquissePreset } from './editor-preset.js';
 export { FormesquissePresetEditor } from './preset-editor.js';
-export { createFormesquisseCollaboration } from './collaboration.js';
+export { createFormesquisseCollaboration, FormesquisseWriteDenied } from './collaboration.js';
 export type { FormesquisseSnapshot, FormesquisseOperation, FormesquisseTransport } from './collaboration.js';

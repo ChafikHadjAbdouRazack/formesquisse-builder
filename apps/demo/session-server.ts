@@ -2,6 +2,16 @@ import type { ServerResponse } from 'node:http';
 import type { PreviewServer, ViteDevServer } from 'vite';
 import { parseSurveyDocument } from '../../packages/builder/src/survey-document.ts';
 
+const lifetime = 8000;
+interface Client {
+  stream: ServerResponse;
+  tab: number;
+  author: string;
+  expires: number;
+  location: { page: string; path: string[] } | null;
+  sequence: number;
+}
+
 function createRoom(id: string) {
   const document = {
     title: 'Demande de devis ' + id,
@@ -13,17 +23,29 @@ function createRoom(id: string) {
   return {
     snapshot: { revision: 0, document },
     accepted: new Map<string, string>(),
-    streams: new Set<ServerResponse>(),
+    clients: new Map<string, Client>(),
+    nextTab: 1,
+    locked: false,
   };
+}
+
+type Room = ReturnType<typeof createRoom>;
+
+function broadcast(room: Room) {
+  const people = [...room.clients.values()].map(({ tab, author, location }) => ({
+    tab, author, location, readOnly: author === 'benoit' && room.locked,
+  }));
+  const event = 'event: presence\ndata: ' + JSON.stringify(people) + '\n\n';
+  for (const { stream } of room.clients.values()) stream.write(event);
 }
 
 // Development only. No database, accounts or participant responses.
 export function installSessions(server: PreviewServer | ViteDevServer) {
   const rooms = new Map<string, ReturnType<typeof createRoom>>();
   server.middlewares.use(async (request, response, next) => {
-    const match = /^\/api\/devis\/([AB])(\/events)?$/.exec(request.url ?? '');
+    const match = /^\/api\/devis\/([AB])(?:\/events\/(aicha|benoit))?$/.exec(request.url ?? '');
     if (!match) return next();
-    const [, id, events] = match;
+    const [, id, author] = match;
     const { host, origin } = request.headers;
     if (!host?.startsWith('127.0.0.1:') || (origin && origin !== 'http://' + host)) {
       return response.writeHead(403).end();
@@ -32,17 +54,32 @@ export function installSessions(server: PreviewServer | ViteDevServer) {
     const room = rooms.get(id) ?? createRoom(id);
     rooms.set(id, room);
     response.setHeader('Cache-Control', 'no-store');
-    if (events && request.method === 'GET') {
+    if (author && request.method === 'GET') {
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      room.streams.add(response);
-      response.on('close', () => room.streams.delete(response));
+      const key = crypto.randomUUID();
+      const tab = room.nextTab++;
+      const client: Client = { stream: response, tab, author, expires: Date.now() + lifetime, location: null, sequence: -1 };
+      room.clients.set(key, client);
+      function leave() {
+        clearInterval(timer);
+        if (room.clients.delete(key)) broadcast(room);
+      }
+      const timer = setInterval(() => {
+        if (Date.now() >= client.expires) {
+          leave();
+          response.end();
+        }
+      }, 500);
+      response.on('close', leave);
+      response.write('event: ready\ndata: ' + JSON.stringify({ key, tab }) + '\n\n');
+      broadcast(room);
       response.write('data: ' + room.snapshot.revision + '\n\n');
       return;
     }
 
     response.setHeader('Content-Type', 'application/json');
     if (request.method === 'GET') return response.end(JSON.stringify(room.snapshot));
-    if (events || request.method !== 'POST' || request.headers['content-type'] !== 'application/json') {
+    if (author || !['PUT', 'PATCH', 'POST'].includes(request.method ?? '') || request.headers['content-type'] !== 'application/json') {
       return response.writeHead(405).end();
     }
     try {
@@ -52,7 +89,36 @@ export function installSessions(server: PreviewServer | ViteDevServer) {
         body += chunk;
         if (body.length > 1_000_000) return response.writeHead(413).end();
       }
-      const { id, baseRevision, document } = JSON.parse(body);
+      // Resolve identity and permissions after receiving the entire request, even for retries.
+      const key = request.headers['x-demo-session'];
+      const client = typeof key === 'string' && room.clients.get(key);
+      if (!client || client.expires <= Date.now()) return response.writeHead(401).end();
+      const payload = JSON.parse(body);
+      if (request.method === 'PUT') {
+        const { location, sequence } = payload;
+        if (!Number.isSafeInteger(sequence) || (location !== null && (!Array.isArray(location.path)
+          || ![location.page, ...location.path].every(name => typeof name === 'string' && name)))) {
+          return response.writeHead(400).end();
+        }
+        if (sequence > client.sequence) {
+          client.sequence = sequence;
+          client.expires = Date.now() + lifetime;
+          const next = location && { page: location.page, path: location.path };
+          const changed = JSON.stringify(client.location) !== JSON.stringify(next);
+          client.location = next;
+          if (changed) broadcast(room);
+        }
+        return response.end('true');
+      }
+      if (request.method === 'PATCH') {
+        if (client.author !== 'aicha') return response.writeHead(403).end();
+        if (typeof payload.locked !== 'boolean') return response.writeHead(400).end();
+        room.locked = payload.locked;
+        broadcast(room);
+        return response.end('true');
+      }
+      if (client.author === 'benoit' && room.locked) return response.writeHead(403).end();
+      const { id, baseRevision, document } = payload;
       if (typeof id !== 'string' || !id || !Number.isSafeInteger(baseRevision) || baseRevision < 0) {
         return response.writeHead(400).end();
       }
@@ -67,7 +133,7 @@ export function installSessions(server: PreviewServer | ViteDevServer) {
       room.snapshot = { revision, document };
       room.accepted.set(id, content);
       // Exercise duplicate delivery (including the author's own notification).
-      for (const stream of room.streams) stream.write(('data: ' + revision + '\n\n').repeat(2));
+      for (const { stream } of room.clients.values()) stream.write(('data: ' + revision + '\n\n').repeat(2));
       response.end('true');
     } catch {
       response.writeHead(400).end();

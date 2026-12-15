@@ -12,7 +12,8 @@ export interface PaletteEntry {
   onAdd: (container?: Container, index?: number) => boolean | undefined;
 }
 
-export function QuestionPalette({ entries, configuration }: {
+export function QuestionPalette({ entries, configuration, readOnly }: {
+  readOnly: boolean;
   entries: PaletteEntry[];
   configuration?: FormesquissePaletteConfiguration;
 }) {
@@ -29,7 +30,7 @@ export function QuestionPalette({ entries, configuration }: {
     if (!entry) return null;
     remaining.delete(id);
     const configured = { ...entry, label: item.label ?? entry.label };
-    return matches(configured) ? <PaletteButton key={id} {...configured} /> : null;
+    return matches(configured) ? <PaletteButton disabled={readOnly} key={id} {...configured} /> : null;
   }
 
   const categories = configuration?.categories?.map((category) => {
@@ -60,15 +61,15 @@ export function QuestionPalette({ entries, configuration }: {
       {!filtered.length && !categories?.length && <span role="status">{t('Aucun résultat.')}</span>}
       {filtered.length > 0 && (
         <div className="fq-editor-palette">
-          {filtered.map((entry) => <PaletteButton key={entry.id} {...entry} />)}
+          {filtered.map((entry) => <PaletteButton disabled={readOnly} key={entry.id} {...entry} />)}
         </div>
       )}
     </div>
   );
 }
 
-function PaletteButton({ id, label, description, icon, onAdd }: PaletteEntry) {
-  const drag = useDraggable({ id });
+function PaletteButton({ id, label, description, icon, onAdd, disabled }: PaletteEntry & { disabled: boolean }) {
+  const drag = useDraggable({ id, disabled });
   return (
     <button className="fq-palette-button" type="button" ref={drag.setNodeRef}
       {...drag.listeners} data-dragging={drag.isDragging || undefined} onClick={() => onAdd()}>

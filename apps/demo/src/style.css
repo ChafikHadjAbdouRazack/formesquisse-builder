@@ -211,3 +211,21 @@ body {
 .coedit-row button:last-child {
   margin-inline-start: auto;
 }
+
+.coedit-person {
+  padding: 0.75rem 1rem;
+  background: white;
+  border-inline-start: 3px solid #176d61;
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.coedit-person div {
+  margin-block: 0.375rem;
+  color: #486465;
+}
+
+.coedit textarea {
+  width: 100%;
+  min-height: 8rem;
+}

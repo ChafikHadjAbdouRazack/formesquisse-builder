@@ -13,6 +13,9 @@ export interface FormesquisseOperation {
   document: SurveyObject;
 }
 
+/** The host definitively refused this write. Network failures must use a different error. */
+export class FormesquisseWriteDenied extends Error {}
+
 /** One transport per document. Commits must be atomic and idempotent by id. */
 export interface FormesquisseTransport {
   read(signal?: AbortSignal): Promise<FormesquisseSnapshot>;
@@ -77,6 +80,7 @@ export function createFormesquisseCollaboration(
   let base = checkedSnapshot(initial);
   let local = base.document;
   let pending: FormesquisseOperation | undefined;
+  let refused: SurveyObject | undefined;
   let running: Promise<void> | undefined;
   const conflicts: string[][] = [];
 
@@ -90,7 +94,18 @@ export function createFormesquisseCollaboration(
     for (;;) {
       let stale = false;
       if (pending) {
-        const accepted = await transport.commit(structuredClone(pending), signal);
+        let accepted: boolean;
+        try {
+          accepted = await transport.commit(structuredClone(pending), signal);
+        } catch (error) {
+          signal?.throwIfAborted();
+          if (!(error instanceof FormesquisseWriteDenied)) throw error;
+          // Keep the latest draft (including typing during the request) outside the retry queue.
+          refused = local;
+          local = base.document;
+          pending = undefined;
+          continue;
+        }
         signal?.throwIfAborted();
         if (accepted) base = { revision: pending.baseRevision + 1, document: pending.document };
         stale = !accepted;
@@ -190,6 +205,11 @@ export function createFormesquisseCollaboration(
     get document() { return structuredClone(local); },
     get revision() { return base.revision; },
     get hasPendingChanges() { return !!pending || !equal(local, base.document); },
+    takeRefusedDraft() {
+      const draft = refused;
+      refused = undefined;
+      return draft && structuredClone(draft);
+    },
     takeConflicts() { return conflicts.splice(0); },
     edit(document: SurveyObject) {
       local = copyDocument(document);

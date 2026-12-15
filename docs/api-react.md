@@ -490,7 +490,7 @@ deconnecter();
 
 #### Vérifier trois profils de navigateur
 
-Depuis la racine du dépôt avec Node.js 24, exécutez `npm ci` puis `npm run dev:coedition`. Utilisez des données fictives. Ce service de développement en mémoire n’authentifie personne. Le redémarrage du serveur efface les devis et un rechargement perd les modifications non transmises. Les échanges portent sur le schéma et les métadonnées de révision. Gardez les réponses, pièces jointes et secrets hors du schéma.
+Depuis la racine du dépôt avec Node.js 24, exécutez `npm ci` puis `npm run dev:coedition`. Utilisez des données fictives. Ce service de développement en mémoire n’authentifie personne. Le redémarrage du serveur efface les devis et un rechargement perd les modifications non transmises. Les échanges portent sur le schéma, la révision et la présence. Gardez les réponses, pièces jointes et secrets hors du schéma.
 
 1. Ouvrez [le devis A](http://127.0.0.1:5176/?mode=coedition&devis=A) dans deux profils distincts et [le devis B](http://127.0.0.1:5176/?mode=coedition&devis=B) dans un troisième.
 2. Dans le second profil, placez le curseur dans **Libellé** pour **Adresse e-mail**. Dans le premier, renommez **Nom complet** en **Identité**. Vérifiez la mise à jour sans rechargement et le maintien du focus dans le second profil. Chaque révision est volontairement annoncée deux fois. Les deux compteurs doivent se stabiliser à la même valeur. Le devis B reste intact.
@@ -498,6 +498,21 @@ Depuis la racine du dépôt avec Node.js 24, exécutez `npm ci` puis `npm run de
 4. Pour le mode historique, lancez `npm run dev` et suivez la recette ci-dessous. GitHub Pages conserve ce mode local. Le [test Chromium](../tests/e2e/coedition.spec.ts) associe la démo compilée et l’exemple React installé depuis l’archive avec le service de test.
 
 [Voir la capture du devis A avec compteur de révision et commande de déconnexion](captures/pr-60-sessions.png).
+
+#### Présence et droits par devis
+
+1. Avec `npm run dev:coedition`, ouvrez [Aïcha](http://127.0.0.1:5176/?mode=coedition&devis=A) et [Benoît](http://127.0.0.1:5176/?mode=coedition&devis=A&auteur=benoit) dans deux profils. Dupliquez l’onglet de Benoît. Les deux numéros d’onglet diffèrent. Pour tester l’anglais et le sens droite à gauche, ajoutez `&lang=en&dir=rtl`.
+2. Chez Benoît, gardez le curseur dans **Libellé** du courriel. Chez Aïcha, sélectionnez **Nom complet**. La carte indique **contact › nom** sans déplacer le curseur de Benoît. Chez Benoît, activez **Rejoindre nom** avec Entrée. Vérifiez la sélection et le focus sur la question. La révision reste identique.
+3. Pendant que Benoît saisit un libellé, cochez **Benoît en lecture seule** chez Aïcha. Les deux onglets de Benoît passent en consultation. Les frappes déjà acceptées restent partagées. Une écriture arrivée après le retrait est refusée et son dernier brouillon reste copiable localement. Modifiez le courriel chez Aïcha. Benoît reçoit le changement et peut utiliser **Aperçu**. Rétablir ses droits ne renvoie pas la proposition refusée.
+4. Fermez un onglet. Sa carte disparaît à la fermeture du flux. Si la coupure reste invisible au serveur, la présence expire après 8 secondes sans signal, avec un contrôle toutes les 500 ms. Comptez jusqu’à 8,5 secondes après le dernier signal reçu. Un onglet suspendu peut expirer. Utilisez **Reconnecter** pour reprendre la session.
+
+[Voir la sélection distante et le mode lecture seule](captures/pr-61-presence.png) · [Vue mobile](captures/pr-61-mobile.png).
+
+Le Builder expose deux propriétés facultatives. Passez un callback stable à `onLocationChange` pour recevoir la sélection initiale et ses changements sous la forme `{ page: 'contact', path: ['nom'] }`. Le chemin contient les noms successifs des panneaux puis de l’élément. Il est vide pour une page. Une sélection sans nom donne `null`. Transmettez une référence React `navigationRef` de type `FormesquisseNavigation` et appelez `navigationRef.current?.join(location)` uniquement sur demande. Une cible absente ou ambiguë, un aperçu ouvert ou une confirmation en cours donne `false`. Les noms peuvent changer avec la structure. La présence reste hors du JSON, de l’historique et des sauvegardes.
+
+Le service de démonstration simule des identités choisies par URL. Chaque flux reçoit une clé éphémère privée et un numéro public. Le client signale sa sélection à chaque changement et toutes les deux secondes. Seule Aïcha peut changer le droit de Benoît sur le devis courant. En production, l’hôte doit authentifier chaque auteur, limiter les lectures et abonnements au document autorisé et revérifier le droit d’écriture dans chaque transaction, y compris lors d’une reprise. Appliquez aussi `configuration.readOnly` dans l’interface.
+
+Pour un refus définitif, faites lever `FormesquisseWriteDenied` par `commit`. La session continue de lire les révisions. Récupérez le dernier brouillon refusé avec `session.takeRefusedDraft()` lors de la notification suivante. Cette lecture vide la copie en mémoire. Réservez `false` aux révisions périmées et les autres erreurs aux interruptions, afin de conserver les reprises idempotentes.
 
 ### Tester la coédition dans la démo
 

@@ -112,3 +112,61 @@ test('synchronise deux profils avec le paquet installé et isole le second devis
     await Promise.all([peer.close(), other.close()]);
   }
 });
+
+test('rejoint sur demande et refuse une écriture en transit après retrait des droits', async ({ page, browser }) => {
+  const peer = await (await browser.newContext()).newPage();
+  const second = await peer.context().newPage();
+  const quote = '?mode=coedition&devis=B';
+  const editor = 'exemple-react/' + quote + '&auteur=benoit';
+  const field = peer.getByRole('textbox', { name: 'Libellé', exact: true });
+  const lock = page.getByRole('checkbox', { name: 'Benoît en lecture seule' });
+  try {
+    await page.goto('formesquisse-builder/' + quote);
+    await peer.goto(editor);
+    await second.goto(editor + '&lang=en&dir=rtl');
+    const tabs = page.locator('.coedit-person').filter({ hasText: 'Benoît' });
+    await expect(tabs).toHaveCount(2);
+    expect(new Set(await tabs.allTextContents()).size).toBe(2);
+    await expect(second.getByText('Benoît (you)')).toBeVisible();
+    await second.close();
+    await expect(tabs).toHaveCount(1);
+
+    await peer.getByRole('button', { name: 'Adresse e-mail' }).click();
+    await field.focus();
+    await page.getByRole('button', { name: 'Nom complet' }).click();
+    const join = peer.getByRole('button', { name: 'Rejoindre nom' });
+    await expect(join).toBeVisible();
+    await expect(field).toBeFocused();
+    await join.press('Enter');
+    await expect(peer.getByRole('button', { name: 'Nom complet', exact: true })).toBeFocused();
+    await expect(field).toHaveValue('Nom complet');
+
+    const gate = Promise.withResolvers<void>();
+    await peer.route('**/api/devis/B', async route => {
+      if (route.request().method() === 'POST') await gate.promise;
+      await route.continue();
+    });
+    const post = peer.waitForRequest(request => request.method() === 'POST');
+    await field.fill('Proposition de Benoît');
+    await post;
+    await lock.click();
+    await expect(lock).toBeChecked();
+    await expect(field).toBeDisabled();
+    gate.resolve();
+    await expect(peer.getByLabel('Brouillon refusé')).toHaveValue(/Proposition de Benoît/);
+    await expect(field).toHaveValue('Nom complet');
+    await page.getByRole('textbox', { name: 'Libellé', exact: true }).fill('Nom partagé');
+    await expect(field).toHaveValue('Nom partagé');
+    await expect(field).toBeDisabled();
+    await lock.click();
+    await expect(lock).not.toBeChecked();
+    await expect(field).toBeEnabled();
+    await expect(peer.getByText('Connecté · Révision 1')).toBeVisible();
+    await peer.route('**/api/devis/B', route => route.request().method() === 'PUT'
+      ? route.fulfill({ json: true }) : route.fallback());
+    await expect(tabs).toHaveCount(0, { timeout: 11000 });
+    await expect(peer.getByText(/Connexion interrompue/)).toBeVisible();
+  } finally {
+    await peer.context().close();
+  }
+});
