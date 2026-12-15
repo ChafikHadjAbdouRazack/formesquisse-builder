@@ -4,12 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       publier:
-        description: Publier sur npm l’archive vérifiée de ce tag
+        description: Créer le tag et publier sur npm après vérification
         type: boolean
         default: false
 
 permissions:
   contents: read
+
+concurrency:
+  group: publication-npm
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -17,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       fichier: ${{ steps.version.outputs.fichier }}
+      tag: ${{ steps.version.outputs.tag }}
+      sha256: ${{ steps.simulation.outputs.sha256 }}
       artefact: ${{ steps.archive.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,28 +35,7 @@ jobs:
           package-manager-cache: false
       - name: Contrôler la version et le commit
         id: version
-        shell: bash
-        run: |
-          nom=$(node -p "require('./packages/builder/package.json').name")
-          version=$(node -p "require('./packages/builder/package.json').version")
-          if [[ "$GITHUB_REF" != "refs/tags/v$version" ]]; then
-            echo "::error::Lancez ce workflow sur le tag v$version, qui correspond à $nom@$version."
-            exit 1
-          fi
-          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse refs/remotes/origin/main)" ]]; then
-            echo "::error::Le tag doit pointer vers la tête de main."
-            exit 1
-          fi
-
-          versions=$(npm view "$nom" versions --json --registry=https://registry.npmjs.org/)
-          if jq -e --arg version "$version" 'index($version) != null' <<< "$versions" >/dev/null; then
-            echo "::error::La version $nom@$version est déjà publiée."
-            exit 1
-          fi
-
-          printf 'fichier=%s-%s.tgz\n' "$nom" "$version" >> "$GITHUB_OUTPUT"
-          printf '### %s@%s\n\n- Tag `%s`\n- Commit `%s`\n' \
-            "$nom" "$version" "$GITHUB_REF_NAME" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/npm-release.sh check
       - run: npm ci
       - run: npm run check
       - run: npm run build
@@ -68,12 +53,8 @@ jobs:
           retention-days: 5
           if-no-files-found: ignore
       - name: Simuler la publication de l’archive
-        env:
-          FICHIER: ${{ steps.version.outputs.fichier }}
-        run: |
-          npm publish "./dist/npm/$FICHIER" --registry=https://registry.npmjs.org/ --access public --ignore-scripts --dry-run
-          printf '\nSHA-256 de l’archive\n\n' >> "$GITHUB_STEP_SUMMARY"
-          sha256sum "./dist/npm/$FICHIER" >> "$GITHUB_STEP_SUMMARY"
+        id: simulation
+        run: bash scripts/npm-release.sh simulate
       - name: Déposer l’archive vérifiée
         id: archive
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
@@ -82,15 +63,29 @@ jobs:
           path: dist/npm/${{ steps.version.outputs.fichier }}
           if-no-files-found: error
 
-  publish:
-    name: Publication de l’archive vérifiée
+  tag:
+    name: Créer ou vérifier le tag de la version
     if: inputs.publier
     needs: verify
     runs-on: ubuntu-latest
-    concurrency:
-      group: publication-npm
-      cancel-in-progress: false
     permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Contrôler à nouveau main et npm avant de créer le tag
+        env:
+          PUBLISH: ${{ inputs.publier }}
+        run: bash scripts/npm-release.sh tag
+
+  publish:
+    name: Publication de l’archive vérifiée
+    if: inputs.publier
+    needs: [verify, tag]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
       id-token: write
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -101,6 +96,26 @@ jobs:
         with:
           artifact-ids: ${{ needs.verify.outputs.artefact }}
           path: archive
+      - name: Vérifier l’empreinte, le tag distant et la tête de main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          FICHIER: ${{ needs.verify.outputs.fichier }}
+          SHA256: ${{ needs.verify.outputs.sha256 }}
+        shell: bash
+        run: |
+          printf '%s  %s\n' "$SHA256" "./archive/$FICHIER" | sha256sum --check
+          api="repos/$GITHUB_REPOSITORY/git"
+          ref=$(gh api "$api/ref/tags/$TAG" --jq '.object')
+          commit=$(jq -r '.sha' <<< "$ref")
+          if [[ "$(jq -r '.type' <<< "$ref")" == tag ]]; then
+            commit=$(gh api "$api/tags/$commit" --jq '.object.sha')
+          fi
+          main=$(gh api "$api/ref/heads/main" --jq '.object.sha')
+          if [[ "$commit" != "$GITHUB_SHA" || "$main" != "$GITHUB_SHA" ]]; then
+            echo "::error::Le tag ou main a changé depuis la vérification. Publication annulée."
+            exit 1
+          fi
       - name: Publier sur le registre npm via OIDC
         env:
           FICHIER: ${{ needs.verify.outputs.fichier }}
