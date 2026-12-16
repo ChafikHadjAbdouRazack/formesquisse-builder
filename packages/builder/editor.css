@@ -1592,3 +1592,39 @@
 .fq-presets .fq-preset-apply { background: #176d61; color: white; }
 .fq-presets button:disabled { opacity: .55; cursor: default; }
 .fq-presets [role=alert] { color: #a22336; }
+
+.fq-card-tools {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-start: 0.375rem;
+}
+
+.fq-card-tools details[open] {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.fq-card-tools summary {
+  cursor: pointer;
+  color: var(--fq-accent);
+  padding-block: 0.375rem;
+}
+
+.fq-card-tools .fq-editor-button[aria-pressed='true'] {
+  background: var(--fq-accent);
+  color: var(--fq-accent-text);
+}
+
+.fq-card-title-input {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 0.5rem;
+  font: inherit;
+  color: var(--fq-ink);
+  background: var(--fq-panel-background);
+  border: 1px solid var(--fq-accent);
+  border-radius: 0.375rem;
+}

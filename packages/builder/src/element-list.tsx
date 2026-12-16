@@ -1,6 +1,6 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useId } from 'react';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useEditorLocalization } from './editor-localization.js';
 import { getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, hasRequiredCondition, isEditableQuestion } from './question-types.js';
 import type { Question, SurveyElement } from './question-types.js';
@@ -11,6 +11,7 @@ import { QuestionPreview } from './survey-view.js';
 
 interface ElementListSelection {
   selectedId?: number;
+  actions?: ReactNode;
   previewQuestions?: SurveyElement[];
   previewCalculations?: unknown;
   previewLocale: string;
@@ -119,6 +120,7 @@ function ElementCard({ columns, entry, index, parentId, selection }: {
                 </span>
               )}
             </span>
+            {selected && selection.actions}
           </div>
         </div>
       </div>

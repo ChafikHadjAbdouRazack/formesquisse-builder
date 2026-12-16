@@ -21,6 +21,7 @@ import type {
   FormesquisseEditorConfiguration, FormesquisseEditorProperty, FormesquisseFieldTemplate,
   FormesquissePropertyValue,
 } from './editor-configuration.js';
+import { CardTitleEdit } from './card-title-edit.js';
 import { ElementList } from './element-list.js';
 import { ElementActions, ElementLayout, PanelProperties } from './element-settings.js';
 import { FormPreview } from './form-preview.js';
@@ -37,7 +38,7 @@ import { SearchableProperties } from './property-search.js';
 import { PreservedProperties, QuestionProperties } from './question-fields.js';
 import {
   createChoice, createQuestion, createTextItem, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion, isDisplayElement,
-  isEditableQuestion, isEditableText, isMatrixQuestion, panelTypes, questionTypes,
+  hasRequiredCondition, titleEditor, isEditableQuestion, isEditableText, isMatrixQuestion, panelTypes, questionTypes,
 } from './question-types.js';
 import { NativeQuestionSettings } from './native-question-settings.js';
 import type { Choice, ChoiceQuestion, ChoiceValue, MatrixQuestion, Question, QuestionType, SurveyElement, SurveyObject, TextItem } from './question-types.js';
@@ -1377,6 +1378,40 @@ function DraftEditor({
     })),
   ];
 
+  const editPageTitle = titleEditor(page.properties.title);
+  const editLabel = editableQuestion && titleEditor(editableQuestion.title);
+  const cardEditing = !readOnly && propertiesVisibility !== 'hidden' && displayedPage === page;
+  const elementActions = selected && (
+    <ElementActions
+      key={`${getContainerId(selected.parent.container)}-${selected.entry.id}-${fieldsVersion}`}
+      location={selected}
+      destinations={containers.filter((current) => current !== selected.parent && canMoveInto(selected, current))}
+      onReorder={(position) => moveElement(selected, selected.parent, position)}
+      onMove={(destination) => moveElement(selected, destination, destination.container.elements.length)}
+      onDuplicate={editableQuestion && showType(getPaletteType(editableQuestion)) ? duplicateQuestion : undefined}
+      onDelete={deleteElement}
+    />
+  );
+  const cardActions = cardEditing && editableQuestion && (
+    <div className="fq-card-tools">
+      {showProperty('title') && editLabel && editableQuestion.type !== 'html' && editableQuestion.type !== 'image' && (
+        <CardTitleEdit label={t('Modifier le libellé')} value={getSurveyText(editableQuestion.title)}
+          onCommit={title => updateElement({ ...editableQuestion, title: editLabel(title) })} />
+      )}
+      {showProperty('isRequired') && !isDisplayElement(editableQuestion) && editableQuestion.type !== 'expression'
+        && !hasRequiredCondition(editableQuestion) && (
+          <button className="fq-editor-button" type="button" aria-pressed={Boolean(editableQuestion.isRequired)}
+            onClick={() => updateElement({ ...editableQuestion, isRequired: !editableQuestion.isRequired })}>
+            {t('Obligatoire')}
+          </button>
+        )}
+      <details>
+        <summary>{t('Actions de la carte')}</summary>
+        {elementActions}
+      </details>
+    </div>
+  );
+
   const openJsonTab = showTab('json') && !readOnly ? () => focusTab('json') : undefined;
 
   return (
@@ -1562,6 +1597,10 @@ function DraftEditor({
 
             <div className="fq-page-heading">
               <h2 id={`${headingId}-page`}>{getPageTitle(displayedPage)}</h2>
+              {cardEditing && showProperty('title') && editPageTitle && (
+                <CardTitleEdit key={page.id} label={t('Renommer la page')} value={getSurveyText(page.properties.title)}
+                  onCommit={title => updatePage({ ...page, properties: { ...page.properties, title: editPageTitle(title) } })} />
+              )}
               {selected && propertiesVisibility !== 'hidden' && (
                 <button className="fq-editor-button" type="button" onClick={() => {
                   focusPageTitle();
@@ -1581,6 +1620,7 @@ function DraftEditor({
               <ElementList container={displayedPage} selection={{
                 selectedId: selection.elementId,
                 selectedRef: selectedCard,
+                actions: cardActions,
                 previewQuestions: previewQuestions || undefined,
                 previewCalculations: calculationList,
                 previewLocale: getOpeningLocale(draft.properties),
@@ -1705,23 +1745,15 @@ function DraftEditor({
               )}
               <CustomProperties key={`element-${selected.entry.id}-${fieldsVersion}`} definition={selectedDefinition}
                 groups={designerGroups} readOnly={readOnly} onChange={(name, value) => updateCustomProperty('designer', name, value)} />
-              <ElementActions
-                key={`${getContainerId(selected.parent.container)}-${selected.entry.id}-${fieldsVersion}`}
-                location={selected}
-                destinations={containers.filter((current) => current !== selected.parent && canMoveInto(selected, current))}
-                onReorder={(position) => moveElement(selected, selected.parent, position)}
-                onMove={(destination) => moveElement(selected, destination, destination.container.elements.length)}
-                onDuplicate={editableQuestion && showType(getPaletteType(editableQuestion)) ? duplicateQuestion : undefined}
-                onDelete={deleteElement}
-              />
+              {elementActions}
             </>
           ) : (
             <div className="fq-editor-fields">
               {showProperty('title') && <SurveyReferenceField propertyKey="title"
                 label={t('Titre de la page')} inputRef={pageTitleInput} references={globalReferences}
-                value={getSurveyText(page.properties.title)} readOnly={!isEditableText(page.properties.title)}
-                onChange={(title, fromInput) => updatePage(
-                  { ...page, properties: { ...page.properties, title } }, { fromInput },
+                value={getSurveyText(page.properties.title)} readOnly={!editPageTitle}
+                onChange={(title, fromInput) => editPageTitle && updatePage(
+                  { ...page, properties: { ...page.properties, title: editPageTitle(title) } }, { fromInput },
                 )}
               />}
               {showProperty('description') && <SurveyReferenceField propertyKey="description"
@@ -1740,7 +1772,7 @@ function DraftEditor({
               <CustomProperties key={`page-${page.id}-${fieldsVersion}`} definition={page.properties}
                 groups={designerGroups} readOnly={readOnly} onChange={(name, value) => updateCustomProperty('designer', name, value)} />
               <PreservedProperties names={Object.keys(page.properties).filter((key) => key !== 'name' && !customPropertyNames.has(key)
-                && (!(key === 'title' || key === 'description') || !isEditableText(page.properties[key]))
+                && (key === 'title' ? !editPageTitle : key !== 'description' || !isEditableText(page.properties[key]))
                 && (!showProperty('pageSettings') || !pageNavigationProperties.includes(key))
                 && (!showProperty('layout') || !containerLayoutProperties.includes(key)))} />
               <div className="fq-editor-actions">

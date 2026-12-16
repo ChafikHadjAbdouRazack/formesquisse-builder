@@ -348,6 +348,16 @@ export function getSurveyText(value: unknown): string {
   return [value.fr, value.default, ...Object.values(value)].find((text) => typeof text === 'string') ?? '';
 }
 
+// Edit only the translation shown by getSurveyText. Keep unknown metadata intact.
+export function titleEditor(value: unknown) {
+  if (isEditableText(value)) return (title: string) => title;
+  if (!isSurveyObject(value)) return;
+  const key = ['fr', 'default', ...Object.keys(value)].find(code => typeof value[code] === 'string');
+  if (key && /^(default|[a-z]{2,8}(-[a-z0-9]{1,8})*)$/i.test(key)) {
+    return (title: string) => ({ ...value, [key]: title });
+  }
+}
+
 export function isEditableText(value: unknown) {
   return value === undefined || typeof value === 'string';
 }
@@ -491,7 +501,7 @@ export function isEditableQuestion(element: SurveyElement): element is Question 
 export function getPreservedQuestionProperties(question: Question) {
   const editable = ['type', 'name', 'isRequired', 'visibleIf', 'requiredIf', 'enableIf', 'requiredErrorText'];
   if (question.startWithNewLine === undefined || typeof question.startWithNewLine === 'boolean') editable.push('startWithNewLine');
-  if (isEditableText(question.title)) editable.push('title');
+  if (titleEditor(question.title)) editable.push('title');
   if (isEditableText(question.description)) editable.push('description');
   if (isChoiceQuestion(question)) {
     editable.push('choices', 'choicesOrder', 'choicesFromQuestion', 'choicesFromQuestionMode', 'choicesByUrl',
