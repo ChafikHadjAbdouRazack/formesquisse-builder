@@ -64,9 +64,31 @@ test('signale le libellé écarté à la reconnexion', async ({ page }) => {
   await label.fill('Identité');
   await button(/^Aïcha/).click();
   await button('Reconnecter Aïcha').click();
-  await expect(page.getByRole('alert')).toContainText('pages.0.elements.0.title');
+  await expect(page.getByRole('alert')).toContainText('contact › nom › Libellé');
+  await expect(page.locator('.conflict pre')).toHaveText(['"Nom complet"', '"Nom local"', '"Identité"']);
+  const link = page.getByRole('link', { name: 'Récupérer une copie' });
+  const copy = JSON.parse(decodeURIComponent((await link.getAttribute('href'))!.split(',')[1]));
+  expect(copy.pages[0].elements[0].title).toBe('Nom local');
+  expect(copy.structure).toBeUndefined();
   await expect(button('Identité')).toBeVisible();
   await expect(button('Annuler')).toBeDisabled();
+  const lock = page.getByRole('checkbox', { name: 'Lecture seule' });
+  await lock.check();
+  await expect(button('Réappliquer ma proposition')).toBeDisabled();
+  await lock.uncheck();
+  await button(/^Benoît/).click();
+  await button('Identité').click();
+  await label.fill('Nouvelle identité');
+  await button(/^Aïcha/).click();
+  await button('Comparer à nouveau').press('Enter');
+  await expect(page.locator('.conflict pre').last()).toHaveText('"Nouvelle identité"');
+  await expect(button('Nouvelle identité')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 850 });
+  await expect(page.locator('.conflict')).toBeInViewport();
+  await button('Réappliquer ma proposition').press('Enter');
+  await expect(page.locator('.conflict')).toHaveCount(0);
+  await button(/^Benoît/).click();
+  await expect(button('Nom local')).toBeVisible();
 });
 
 test('synchronise deux profils avec le paquet installé et isole le second devis', async ({ browser, page }) => {
@@ -133,6 +155,22 @@ test('synchronise deux profils avec le paquet installé et isole le second devis
     for (const client of [page, peer]) {
       await expect(client.getByText('Connecté · Révision 7')).toBeVisible();
       await expect(client.getByRole('button', { name: 'Courriel professionnel (copie)', exact: true })).toHaveCount(2);
+    }
+
+    await page.getByText('Panneau', { exact: true }).first().click();
+    await expect(peer.getByText('Connecté · Révision 8')).toBeVisible();
+    await peer.getByRole('button', { name: 'Déconnecter' }).click();
+    await peer.getByText('Nouveau panneau', { exact: true }).first().click();
+    await peer.getByRole('textbox', { name: 'Titre du panneau' }).fill('Coordonnées locales');
+    await page.getByRole('button', { name: 'Supprimer le panneau' }).click();
+    await expect(page.getByText('Connecté · Révision 9')).toBeVisible();
+    await peer.getByRole('button', { name: 'Reconnecter' }).click();
+    await expect(peer.locator('.conflict')).toContainText('Coordonnées locales');
+    await expect(page.getByText('Coordonnées locales')).toHaveCount(0);
+    await peer.getByRole('button', { name: 'Restaurer cet élément' }).press('Enter');
+    for (const client of [page, peer]) {
+      await expect(client.getByText('Connecté · Révision 10')).toBeVisible();
+      await expect(client.getByText('Coordonnées locales', { exact: true }).first()).toBeVisible();
     }
   } finally {
     await Promise.all([peer.close(), other.close()]);

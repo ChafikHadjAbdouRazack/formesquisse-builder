@@ -332,3 +332,28 @@ test('Un refus conserve la dernière saisie sans la publier lors des synchronisa
   assert.equal(b.takeRefusedDraft().pages[0].elements[0].title, 'Dernière frappe');
   assert.equal(b.takeRefusedDraft(), undefined);
 });
+
+test('un changement entre lecture et écriture impose une nouvelle décision, même après retrait des droits', async () => {
+  const { a, b, transport, attempts } = room();
+  change(a, 0, 'A');
+  change(b, 0, 'B');
+  await a.sync();
+  await b.sync();
+  const [{ id }] = b.conflicts;
+  const commit = transport.commit;
+  transport.commit = async op => {
+    transport.commit = commit;
+    change(a, 0, 'C');
+    await a.sync();
+    return commit(op);
+  };
+  assert.equal(await b.reapply(id, 1), 'review');
+  assert.equal(attempts.length, 3);
+  assert.equal(b.conflicts[0].values[2], 'C');
+  transport.commit = async () => { throw new FormesquisseWriteDenied(); };
+  assert.equal(await b.reapply(id, 2), 'denied');
+  assert.equal(b.takeRefusedDraft().pages[0].elements[0].title, 'B');
+  assert.equal(b.conflicts[0].values[1], 'B');
+  assert.deepEqual(a.document, b.document);
+  assert.equal(b.hasPendingChanges, false);
+});

@@ -1,3 +1,4 @@
+import { Conflicts } from './conflicts';
 import { createFormesquisseCollaboration, FormesquisseBuilder, FormesquisseWriteDenied } from 'formesquisse-builder';
 import type { FormesquisseDocument, FormesquisseLocation, FormesquisseNavigation, FormesquisseTransport } from 'formesquisse-builder';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -56,7 +57,8 @@ export function RemoteSession() {
   const [session, setSession] = useState<ReturnType<typeof createFormesquisseCollaboration>>();
   const [state, setState] = useState<'connecting' | 'connected' | 'offline' | 'failed'>('connecting');
   const online = state === 'connecting' || state === 'connected';
-  const [snapshot, setSnapshot] = useState<{ document: FormesquisseDocument; revision: number; conflicts: string[]; refused?: string }>();
+  const [busy, setBusy] = useState(false);
+  const [snapshot, setSnapshot] = useState<{ document: FormesquisseDocument; revision: number; refused?: string }>();
   const [people, setPeople] = useState<Person[]>([]);
   const [readOnly, setReadOnly] = useState(true);
   const [tab, setTab] = useState<number>();
@@ -100,11 +102,11 @@ export function RemoteSession() {
       timer = window.setInterval(send.current, 2000);
       disconnect = session.connect(() => {
         setState('connected');
-        const conflicts = session.takeConflicts().map(path => path.join('.'));
+        session.takeConflicts();
         const refused = JSON.stringify(session.takeRefusedDraft(), null, 2);
         const { revision, document } = session;
         setSnapshot(previous => ({
-          document, revision, conflicts: [...(previous?.conflicts ?? []), ...conflicts], refused: refused ?? previous?.refused,
+          document, revision, refused: refused ?? previous?.refused,
         }));
       }, interrupt);
     });
@@ -167,13 +169,13 @@ export function RemoteSession() {
       </details>}
       {state === 'failed' && <p role="alert">{label('Connexion interrompue. Vérifiez le service local puis reconnectez-vous.',
         'Connection lost. Check the local service and reconnect.')}</p>}
-      {!!snapshot?.conflicts.length && <p role="alert">
-        {label('Version partagée conservée pour ', 'Shared version kept for ') + snapshot.conflicts.join(', ')}
-      </p>}
+      {session && <Conflicts session={session} writable={state === 'connected' && !readOnly} english={english}
+        busy={busy} setBusy={setBusy} refresh={() => setSnapshot(previous => previous && { ...previous,
+          revision: session.revision, document: session.document })} interrupt={() => setState('failed')} />}
     </section>
     {session && snapshot && <FormesquisseBuilder document={snapshot.document} preserveSelection
       navigationRef={navigation} onLocationChange={select}
-      configuration={{ readOnly: readOnly || state === 'connecting', tabs: ['designer'], locale: english ? 'en' : 'fr', direction }}
+      configuration={{ readOnly: busy || readOnly || state === 'connecting', tabs: ['designer'], locale: english ? 'en' : 'fr', direction }}
       onSessionEdit={session.edit} />}
   </div>;
 }

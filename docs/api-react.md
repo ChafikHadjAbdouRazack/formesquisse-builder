@@ -524,7 +524,7 @@ Dans le concepteur, branchez `onSessionEdit={session.edit}` et réservez `onChan
 
 Les propriétés suivent leur élément pendant les déplacements et renommages. Deux groupes ajoutés avant le même voisin conservé, ou en fin de liste, se classent selon l’identifiant de leur premier élément par ordre lexical. Un nouvel élément local qui porterait le même nom technique reçoit un suffixe disponible comme `_2`. Les références SurveyJS reconnues suivent leur cible, y compris dans les conditions. Les chaînes littérales et métadonnées personnalisées restent intactes.
 
-`takeConflicts()` indique l’identité et la propriété en concurrence, ou `order` pour un ordre incompatible. En cas d’ambiguïté globale (parent disparu, référence dont la cible a disparu, noms répétés entre modèles dynamiques), la session conserve la version acceptée et signale `structure`. Les expressions propres à une extension hôte ne sont pas interprétées. Conservez une copie locale avant la synchronisation pour pouvoir arbitrer manuellement.
+`takeConflicts()` indique l’identité et la propriété en concurrence, ou `order` pour un ordre incompatible. En cas d’ambiguïté globale (parent disparu, référence dont la cible a disparu, noms répétés entre modèles dynamiques), la session conserve la version acceptée et signale `structure`. Les expressions propres à une extension hôte ne sont pas interprétées.
 
 #### Recette avant fusion de la PR 62
 
@@ -532,6 +532,22 @@ Les propriétés suivent leur élément pendant les déplacements et renommages.
 2. Chez Aïcha, sélectionnez **Adresse e-mail** puis **Monter**. Reconnectez Benoît. Vérifiez dans les deux profils que la question est en tête, avec son aide et la même révision.
 3. Déconnectez à nouveau Benoît. Dans chaque profil, dupliquez la même question et donnez aux copies deux libellés distincts. Reconnectez Benoît. Vérifiez une occurrence de chaque copie, le même ordre et deux noms techniques distincts après rechargement.
 4. Exécutez `npm run build --workspace formesquisse-builder` puis `npx vitest run packages/builder/test/structure.test.mjs --reporter=verbose`. Vérifiez notamment la copie suivie du renommage, la suppression concurrente, les ordres incompatibles et l’absence d’identités dans le schéma.
+
+### Résoudre les conflits de coédition
+
+La session garde les propositions en mémoire jusqu’à la décision de l’auteur ou la destruction de la session. Un rechargement les perd. Chaque entrée de `session.conflicts` contient une copie de la base, du brouillon local (`proposal`) et de la révision partagée examinée (`accepted`). Lire ou vider les chemins avec `takeConflicts()` laisse ces comparaisons disponibles.
+
+- Affichez `names`, `property` et `values` dans l’ordre base, proposition, partage. Une valeur absente vaut `undefined`. Pour récupérer le formulaire local complet, exportez uniquement `JSON.stringify(conflict.proposal.document)`.
+- `session.keepShared(conflict.id)` ferme ce conflit localement, sans écriture.
+- Après confirmation, appelez `await session.reapply(conflict.id, conflict.accepted.revision)`. Suspendez les saisies pendant cet appel. La session relit le document et le transport doit contrôler les droits et la révision atomiquement à chaque `commit`. Le résultat `review` impose de relire les comparaisons et de demander une nouvelle décision. `busy` indique une session occupée ou un conflit déjà fermé. `denied` conserve la proposition après refus de l’hôte. `applied` confirme l’acceptation. En cas d’erreur réseau, reprenez la synchronisation avec la même session.
+- Une propriété suit son identité de session. La restauration d’un élément supprimé peut inclure son panneau et ses enfants. Si la cible est ambiguë, `wholeDocument` annonce un remplacement complet. Montrez alors les trois documents et prévenez l’auteur que cette action peut écraser d’autres changements. Le résultat `confirm` exige un accord explicite avant de passer `true` en troisième argument de `reapply`. L’auteur peut toujours télécharger sa copie et garder le partage.
+
+#### Recette avant fusion de la PR 63
+
+1. Lancez `npm run dev:coedition` et ouvrez [Aïcha](http://127.0.0.1:5176/?mode=coedition&devis=A) et [Benoît](http://127.0.0.1:5176/?mode=coedition&devis=A&auteur=benoit) dans deux profils. Déconnectez Benoît avec le bouton de la démo. Remplacez **Nom complet** par **Nom local** chez Benoît et **Identité** chez Aïcha. Reconnectez Benoît.
+2. Vérifiez le chemin, les trois libellés et la copie JSON de Benoît. Chez Aïcha, modifiez encore le libellé. **Comparer à nouveau** doit montrer le dernier texte sans publier. Activez la lecture seule de Benoît, vérifiez que la copie reste accessible et la publication désactivée. Réactivez l’édition puis réappliquez au clavier. Vérifiez la convergence des deux profils.
+3. Ajoutez un **Panneau** chez Aïcha et attendez sa réception. Déconnectez Benoît, changez son **Titre du panneau** puis supprimez le panneau chez Aïcha. Reconnectez Benoît. Téléchargez la seconde proposition et vérifiez que le panneau reste absent du partage. **Garder la version partagée** doit fermer le conflit sans changer de révision.
+4. Rejouez le dernier scénario avec **Restaurer cet élément**. Vérifiez une seule restauration, la même révision et la conservation des autres champs. Contrôlez également l’affichage étroit et les deux fichiers téléchargés, sans identités de session.
 
 ### Tester la coédition dans la démo
 

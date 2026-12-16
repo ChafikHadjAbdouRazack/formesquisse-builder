@@ -1,3 +1,4 @@
+import { Conflicts } from '../../../examples/react/src/conflicts';
 import { RemoteSession } from '../../../examples/react/src/remote-session';
 import { useReducer, useState } from 'react';
 import { createFormesquisseCollaboration, FormesquisseBuilder, parseFormesquisseDocument } from 'formesquisse-builder';
@@ -46,7 +47,7 @@ function createRoom() {
 
   const clients = ['Aïcha', 'Benoît'].map(name => ({
     name, session: createFormesquisseCollaboration(snapshot, transport),
-    online: true, interrupted: false, readOnly: false, selection: 'Page 1', conflicts: [] as string[],
+    online: true, interrupted: false, readOnly: false, selection: 'Page 1',
   }));
 
   return {
@@ -76,7 +77,7 @@ function createRoom() {
           client.interrupted = true;
         }
         if (before !== JSON.stringify(client.session.document)) client.selection = 'Page 1';
-        client.conflicts.push(...client.session.takeConflicts().map(path => path.join('.')));
+        client.session.takeConflicts();
       }
     },
   };
@@ -92,6 +93,7 @@ export function CollaborationDemo() {
 
 function LocalSession() {
   const [room] = useState(createRoom);
+  const [busy, setBusy] = useState(false);
   const [active, setActive] = useState(0);
   const [, refresh] = useReducer(value => value + 1, 0);
   const current = room.clients[active];
@@ -123,23 +125,22 @@ function LocalSession() {
         <button onClick={() => { current.online = !current.online; synchronize(current); }}>
           {current.online ? 'Déconnecter' : 'Reconnecter'} {current.name}
         </button>
-        <label><input type="checkbox" checked={current.readOnly} disabled={current.session.hasPendingChanges}
+        <label><input type="checkbox" checked={current.readOnly} disabled={busy || current.session.hasPendingChanges}
           onChange={event => { current.readOnly = event.target.checked; refresh(); }} /> Lecture seule</label>
         <button disabled={!current.online || current.readOnly || current.session.hasPendingChanges}
           onClick={() => { room.save(); refresh(); }}>Enregistrer la révision partagée</button>
       </div>
       {current.interrupted && <p role="alert">Synchronisation interrompue. Reconnectez la session pour réessayer.</p>}
       {room.error && <p role="alert">{room.error}</p>}
-      {current.conflicts.length > 0 && <p role="alert">
-        Version partagée conservée pour {current.conflicts.join(', ')}.{' '}
-        <button onClick={() => { current.conflicts = []; refresh(); }}>Fermer</button>
-      </p>}
+      <Conflicts key={current.name} session={current.session} writable={current.online && !current.readOnly}
+        busy={busy} setBusy={setBusy} refresh={() => synchronize(current)}
+        interrupt={() => { current.interrupted = true; current.online = false; refresh(); }} />
     </section>
     {room.clients.map((client, index) => (
       <div hidden={active !== index} key={client.name}>
         <FormesquisseBuilder document={client.session.document}
           configuration={{
-            readOnly: client.readOnly,
+            readOnly: busy || client.readOnly,
             tabs: ['designer'],
             extensions: {
               onSelectionChange({ selection }) {

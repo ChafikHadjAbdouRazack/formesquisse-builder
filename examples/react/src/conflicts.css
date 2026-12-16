@@ -1,0 +1,35 @@
+.coedit .conflict {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid #dfc497;
+  border-inline-start: 4px solid #a05d09;
+  border-radius: .75rem;
+  background: #fffbf4;
+  color: #453319;
+  overflow-wrap: anywhere;
+}
+
+.conflict-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .75rem;
+  margin-block: .875rem;
+}
+
+.conflict-values pre {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 12rem;
+  margin: .375rem 0 0;
+  padding: .625rem;
+  border-radius: .375rem;
+  background: white;
+  color: #22383b;
+}
+
+.conflict .coedit-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  align-items: center;
+}

@@ -3,7 +3,7 @@ import { isPanel, parseSurveyDocument } from './survey-document.js';
 import type { ElementEntry, Page, SurveyDraft } from './survey-document.js';
 import type { SurveyObject } from './question-types.js';
 
-function walk(draft: SurveyDraft, visit: (entry: Page | ElementEntry, parent: number) => number) {
+export function walk(draft: SurveyDraft, visit: (entry: Page | ElementEntry, parent: number) => number) {
   function descend(entry: Page | ElementEntry, parent: number) {
     const index = visit(entry, parent);
     if ('elements' in entry) for (const child of entry.elements) descend(child, index);
@@ -184,6 +184,8 @@ export function mergeStructure(base: Version, local: Version, remote: Version, m
     if (deletionConflict) conflicts.push([id, 'order']);
     const row = deletionConflict ? r : merge(b, l, r, [id], conflicts) as Row | undefined;
     if (!row) continue;
+    // A rejected local deletion must not silently delete the accepted panel's children.
+    if (b && !l && theirs.lists.has(id)) return remote;
     rows.set(id, row);
     const group = children.get(row.parent) ?? new Set();
     group.add(id);
