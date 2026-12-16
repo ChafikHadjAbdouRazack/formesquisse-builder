@@ -1628,3 +1628,45 @@
   border: 1px solid var(--fq-accent);
   border-radius: 0.375rem;
 }
+
+.fq-compact-navigation {
+  position: sticky;
+  inset-block-start: var(--fq-viewport-top, 0px);
+  z-index: 4;
+  background: var(--fq-panel-background);
+  border-block-end: 1px solid var(--fq-line);
+  min-width: 0;
+}
+
+.fq-compact-navigation > div:first-child {
+  display: flex;
+  gap: .25rem;
+  padding: .25rem;
+  overflow-x: auto;
+}
+
+.fq-compact-navigation .fq-editor-button {
+  padding: .375rem .3125rem;
+  font-size: .875rem;
+  min-height: 2.5rem;
+  flex: none;
+}
+
+.fq-selection-path {
+  font-size: .8125rem;
+  color: var(--fq-muted);
+  overflow-wrap: anywhere;
+  max-height: 3em;
+  overflow: auto;
+}
+
+.fq-editor-button.fq-correct {
+  color: var(--fq-danger);
+  border-color: currentColor;
+}
+
+@container (max-width: 51rem) {
+  .fq-editor-layout :is(button, input, textarea, select, summary, [tabindex]):not(.fq-compact-navigation *) {
+    scroll-margin-block-start: 5rem;
+  }
+}

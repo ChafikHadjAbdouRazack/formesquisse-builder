@@ -289,6 +289,8 @@ export const englishMessages: FormesquisseEditorDictionary = Object.freeze(Objec
   'Éditeur de formulaires': 'Form editor',
   'Lecture seule': 'Read-only',
   'Modifier le titre': 'Edit title',
+  'Corriger {0}': 'Fix {0}',
+  'Corriger {0} · {1}': 'Fix {0} · {1}',
   'Palette': 'Toolbox',
   'Propriétés': 'Properties',
   'Historique': 'History',

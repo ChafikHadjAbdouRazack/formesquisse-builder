@@ -150,3 +150,49 @@ export function SearchableProperties({ children, readOnly, clearRef }: {
     </>
   );
 }
+
+// Validation belongs to individual fields. Keep an index scoped to this editor,
+// including controls hidden by the property filter or a closed details section.
+export function PropertyErrors({ panelId, reveal }: { panelId: string; reveal: () => void }) {
+  const { t } = useEditorLocalization();
+  const [errors, setErrors] = useState<{ field: HTMLElement; message: string }[]>([]);
+  const [destination, setDestination] = useState<HTMLElement>();
+
+  useLayoutEffect(() => {
+    const panel = document.getElementById(panelId);
+    if (!panel) return;
+    const update = () => {
+      const fields = panel.querySelectorAll<HTMLElement>('[aria-invalid="true"]:not(:disabled)');
+      setErrors(Array.from(fields, field => {
+        const descriptions = field.getAttribute('aria-describedby')?.split(/\s+/) ?? [];
+        const message = descriptions.map(id => document.getElementById(id))
+          .find(node => node?.matches('.fq-field-error'))?.textContent;
+        return { field, message: message || field.closest('label')?.textContent?.trim() || t('Propriétés') };
+      }));
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(panel, { subtree: true, attributes: true, attributeFilter: ['aria-invalid', 'disabled', 'aria-describedby'],
+      childList: true, characterData: true });
+    return () => observer.disconnect();
+  }, [panelId, t]);
+
+  useLayoutEffect(() => {
+    if (!destination) return;
+    for (let node = destination.parentElement; node && node.id !== panelId; node = node.parentElement) {
+      if (node instanceof HTMLDetailsElement) node.open = true;
+    }
+    destination.focus({ preventScroll: true });
+    destination.scrollIntoView({ block: 'center' });
+    setDestination(undefined);
+  }, [destination, panelId]);
+
+  return errors.map(({ field, message }, index) => (
+    <button type="button" key={index} className="fq-editor-button fq-correct" title={message}
+      aria-label={t('Corriger {0} · {1}', index + 1, message)} onClick={() => {
+        reveal();
+        document.getElementById(panelId)?.querySelector<HTMLButtonElement>('.fq-property-search button')?.click();
+        setDestination(field);
+      }}>{t('Corriger {0}', index + 1)}</button>
+  ));
+}
