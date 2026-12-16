@@ -21,6 +21,10 @@ Les sections correspondantes s’ouvrent automatiquement. Par exemple, cherchez 
 
 Utilisez **Palette** et **Propriétés** pour réduire ou rouvrir les panneaux. Sur grand écran, vous pouvez garder les deux ouverts. Sur petit écran, ouvrir l’un referme l’autre. Échap ferme le panneau et rend le focus au bouton qui l’a ouvert. Pour insérer au toucher ou au clavier, choisissez **Insérer à…** sous le type ou le modèle, puis la page, le conteneur et la position. La racine de la page place le champ hors des panneaux. Choisissez **Insérer** pour rejoindre le nouveau champ, ou **Échap** pour revenir à la palette. Cette commande fonctionne aussi avec le sélecteur de page.
 
+Sur petit écran, la barre du concepteur indique la page, les panneaux imbriqués et le champ sélectionné. **Formulaire** ramène à la carte sélectionnée ou au début de la page. **Fermer** rétablit la position de lecture et le focus à l’ouverture du panneau. Quand une recherche de propriété est active, le premier Échap efface le filtre.
+
+Si un champ de propriété est invalide, activez **Corriger 1** pour ouvrir les propriétés, effacer le filtre, déplier la section et placer le curseur dans le champ. Les corrections sont numérotées dans l’ordre des champs de la sélection. Corrigez la valeur avant de changer de sélection.
+
 Pour faire glisser un type ou un modèle, partez de son icône au toucher. Faites défiler la palette depuis le texte. À la souris, vous pouvez saisir toute la carte. Son nom suit le pointeur. La ligne indique la position du nouvel élément dans le formulaire et dans le JSON.
 
 - Visez le haut ou le bas d’une carte pour insérer avant ou après. Pour des cartes en colonnes, visez le côté de début ou de fin de la carte dans le sens de lecture.

@@ -34,7 +34,7 @@ import {
   questionConditionLabels,
 } from './question-conditions.js';
 import type { QuestionConditionProperty } from './question-conditions.js';
-import { SearchableProperties } from './property-search.js';
+import { PropertyErrors, SearchableProperties } from './property-search.js';
 import { PreservedProperties, QuestionProperties } from './question-fields.js';
 import {
   createChoice, createQuestion, createTextItem, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion, isDisplayElement,
@@ -305,6 +305,7 @@ function DraftEditor({
       if (previous === next) return;
       previous = next;
       setWide(next);
+      returnPosition.current = undefined;
       // Keep the focused input visible when zoom changes the number of columns.
       const focused = editor.ownerDocument.activeElement;
       const panel = focused?.closest<HTMLElement>('.fq-editor-side-panel');
@@ -328,7 +329,39 @@ function DraftEditor({
   const editorTabList = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const importAttempt = useRef(0);
-  const pendingFocus = useRef<'page' | 'element' | SidePanelName | 'preview'>(null);
+  const pendingFocus = useRef<'page' | 'element' | 'form' | SidePanelName | 'preview'>(null);
+  // A virtual keyboard can shrink and pan the visual viewport without
+  // changing the editor width or the layout viewport.
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const editor = header.current?.parentElement;
+    if (wide || !viewport || !editor) return;
+    const align = () => {
+      editor.style.setProperty('--fq-viewport-top', `${viewport.offsetTop}px`);
+    };
+    const resize = () => {
+      align();
+      const field = editor.querySelector<HTMLElement>('.fq-editor-layout :is(input, textarea, select):focus');
+      if (!field) return;
+      const rect = field.getBoundingClientRect();
+      const bar = editor.querySelector('.fq-compact-navigation')?.clientHeight ?? 0;
+      if (rect.bottom > viewport.offsetTop + viewport.height || rect.top < viewport.offsetTop + bar) {
+        window.scrollBy({ top: rect.top - viewport.offsetTop - (viewport.height + bar - rect.height) / 2 });
+      }
+    };
+    align();
+    viewport.addEventListener('scroll', align);
+    viewport.addEventListener('resize', resize);
+    return () => {
+      viewport.removeEventListener('scroll', align);
+      viewport.removeEventListener('resize', resize);
+      editor.style.removeProperty('--fq-viewport-top');
+    };
+  }, [wide]);
+
+  const formPage = useRef<HTMLElement>(null);
+  const returnPosition = useRef<{ target: HTMLElement; top: number } | undefined>(undefined);
+  const restorePosition = useRef(false);
   const paletteId = `${headingId}-palette`;
   const propertiesId = `${headingId}-properties`;
   const pointerSensor = useSensor(PointerSensor, { activationConstraint: { distance: 6 } });
@@ -469,8 +502,21 @@ function DraftEditor({
   }, [currentDocument, draft, onChange, extensions, context, selectionKey]);
 
   useLayoutEffect(() => {
+    if (restorePosition.current) {
+      restorePosition.current = false;
+      const saved = returnPosition.current;
+      returnPosition.current = undefined;
+      if (saved?.target.isConnected) {
+        saved.target.focus({ preventScroll: true });
+        window.scrollTo({ top: saved.top, behavior: 'instant' });
+      }
+    }
+    if (pendingFocus.current === 'form') focusForm();
     if (pendingFocus.current === 'page') pageTitleInput.current?.focus();
-    if (pendingFocus.current === 'element') selectedCard.current?.focus();
+    if (pendingFocus.current === 'element') {
+      selectedCard.current?.focus();
+      if (!wide) selectedCard.current?.scrollIntoView({ block: 'center' });
+    }
     if (pendingFocus.current === 'palette') paletteClose.current?.focus();
     if (pendingFocus.current === 'properties') propertiesClose.current?.focus();
     if (pendingFocus.current === 'preview') previewButton.current?.focus();
@@ -508,16 +554,33 @@ function DraftEditor({
     else setOpenPanel(value ? panel : undefined);
   }
 
-  function togglePanel(panel: SidePanelName) {
-    const opening = !expanded(panel);
-    if (opening) pendingFocus.current = panel;
+  function openSidePanel(panel: SidePanelName, target = header.current?.ownerDocument.activeElement) {
+    if (!wide && !openPanel && target instanceof HTMLElement && header.current?.parentElement?.contains(target)) {
+      returnPosition.current = { target, top: window.scrollY };
+    }
+    setExpanded(panel, true);
+  }
+
+  function togglePanel(panel: SidePanelName, source?: HTMLElement) {
+    if (!expanded(panel)) {
+      pendingFocus.current = panel;
+      openSidePanel(panel, source);
+      return;
+    }
+    if (!wide && returnPosition.current?.target.isConnected) restorePosition.current = true;
     else (panel === 'palette' ? paletteToggle : propertiesToggle).current?.focus();
-    setExpanded(panel, opening);
+    setExpanded(panel, false);
+  }
+
+  function focusForm() {
+    const target = selectedCard.current ?? formPage.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: selectedCard.current ? 'center' : 'start' });
   }
 
   function focusPageTitle() {
     pendingFocus.current = 'page';
-    if (propertiesVisibility !== 'hidden') setExpanded('properties', true);
+    if (propertiesVisibility !== 'hidden') openSidePanel('properties');
   }
 
   function openPreview() {
@@ -1190,6 +1253,7 @@ function DraftEditor({
 
   function insertAt(item: PaletteEntry, destination: ContainerLocation, position: number) {
     if (!canEdit() || !item.onAdd(destination.container, position)) return;
+    if (!wide) setOpenPanel(undefined);
     pendingFocus.current = 'element';
     setAnnouncement(t('Ajout dans « {0} », position {1}.', getContainerPath(destination), position + 1));
   }
@@ -1412,6 +1476,39 @@ function DraftEditor({
     </div>
   );
 
+  const path = selected
+    ? [getContainerPath(selected.parent), getQuestionTitle(selected.entry.definition)].join(' › ')
+    : getPageTitle(page);
+  const panelButtons = (
+    <>
+      {paletteVisibility !== 'hidden' && <button
+        className="fq-editor-button fq-panel-toggle"
+        data-visibility={paletteVisibility}
+        type="button"
+        ref={paletteToggle}
+        aria-controls={paletteId}
+        aria-expanded={expanded('palette')}
+        onClick={event => togglePanel('palette', event.currentTarget)}
+      >
+        {t('Palette')}
+      </button>}
+      {propertiesVisibility !== 'hidden' && <button
+        className="fq-editor-button fq-panel-toggle"
+        data-visibility={propertiesVisibility}
+        type="button"
+        ref={propertiesToggle}
+        aria-controls={propertiesId}
+        aria-expanded={expanded('properties')}
+        onClick={event => togglePanel('properties', event.currentTarget)}
+      >
+        {t('Propriétés')}
+      </button>}
+      {propertiesVisibility !== 'hidden' && !readOnly && (
+        <PropertyErrors panelId={propertiesId} reveal={() => openSidePanel('properties', propertiesToggle.current)} />
+      )}
+    </>
+  );
+
   const openJsonTab = showTab('json') && !readOnly ? () => focusTab('json') : undefined;
 
   return (
@@ -1440,28 +1537,7 @@ function DraftEditor({
                 readOnly ? <button className="fq-editor-button" type="button" disabled>{t('Modifier le titre')}</button>
                   : <FormTitleEditor title={formTitle} references={globalReferences} onSave={updateFormTitle} />
               )}
-              {paletteVisibility !== 'hidden' && <button
-                className="fq-editor-button fq-panel-toggle"
-                data-visibility={paletteVisibility}
-                type="button"
-                ref={paletteToggle}
-                aria-controls={paletteId}
-                aria-expanded={expanded('palette')}
-                onClick={() => togglePanel('palette')}
-              >
-                {t('Palette')}
-              </button>}
-              {propertiesVisibility !== 'hidden' && <button
-                className="fq-editor-button fq-panel-toggle"
-                data-visibility={propertiesVisibility}
-                type="button"
-                ref={propertiesToggle}
-                aria-controls={propertiesId}
-                aria-expanded={expanded('properties')}
-                onClick={() => togglePanel('properties')}
-              >
-                {t('Propriétés')}
-              </button>}
+              {wide && panelButtons}
             </>
           )}
           <div className="fq-editor-actions" role="group" aria-label={t('Historique')}>
@@ -1519,6 +1595,20 @@ function DraftEditor({
         className="fq-editor-layout"
         headingId={headingId} name="designer" active={activeTab} visible={showTab('designer')}
       >
+        {!wide && (
+          <nav className="fq-compact-navigation" aria-label={t('Concepteur')}>
+            <div>
+              <button type="button" className="fq-editor-button" onClick={() => {
+                if (!openPanel) return focusForm();
+                returnPosition.current = undefined;
+                pendingFocus.current = 'form';
+                setOpenPanel(undefined);
+              }}>{t('Formulaire')}</button>
+              {panelButtons}
+            </div>
+            <div className="fq-selection-path" title={path}>{path}</div>
+          </nav>
+        )}
         <DndContext
           sensors={[pointerSensor]}
           collisionDetection={detectEditorDrop}
@@ -1571,7 +1661,7 @@ function DraftEditor({
               containers={containers} initial={insertInto} onInsert={insertAt} onMissing={missingDestination} />
           </SidePanel>}
 
-          <section className="fq-editor-panel fq-editor-page" aria-labelledby={`${headingId}-page`}>
+          <section ref={formPage} tabIndex={-1} className="fq-editor-panel fq-editor-page" aria-labelledby={`${headingId}-page`}>
             <nav className="fq-page-navigation" aria-label={t('Pages du formulaire')}>
               {designer?.pageNavigation === 'select' ? (
                 <div className="fq-editor-fields">
@@ -1639,6 +1729,7 @@ function DraftEditor({
           selectionKey={selected ? `element-${selected.entry.id}` : `page-${page.id}`}
           visibility={propertiesVisibility}
           title={t('Propriétés')}
+          path={wide && selected ? path : undefined}
           closeLabel={t('Fermer les propriétés')}
           expanded={expanded('properties')}
           closeRef={propertiesClose}
@@ -2027,8 +2118,9 @@ function SaveStatus({ status, readOnly }: { status: FormesquisseSaveStatus; read
   );
 }
 
-function SidePanel({ id, selectionKey, placement, visibility, title, closeLabel, expanded, closeRef, onClose, readOnly, children }: {
+function SidePanel({ id, path, selectionKey, placement, visibility, title, closeLabel, expanded, closeRef, onClose, readOnly, children }: {
   id: string;
+  path?: string;
   selectionKey?: string;
   placement: SidePanelName;
   visibility: 'auto' | 'collapsible';
@@ -2074,6 +2166,7 @@ function SidePanel({ id, selectionKey, placement, visibility, title, closeLabel,
           {t('Fermer')}
         </button>
       </div>
+      {path && <div className="fq-selection-path">{path}</div>}
       {placement === 'properties' ? (
         <SearchableProperties clearRef={clearSearch} key={selectionKey} readOnly={readOnly}>{children}</SearchableProperties>
       ) : <fieldset className="fq-editor-controls" disabled={readOnly}>{children}</fieldset>}

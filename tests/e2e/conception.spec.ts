@@ -385,3 +385,85 @@ test('garde les avertissements et la sélection depuis les actions de la carte',
   await card.getByRole('button', { name: 'Monter' }).click();
   await expect(page.locator('.fq-question-card').first()).toContainText('Nom complet (copie)');
 });
+
+for (const width of [390, 768, 1366]) {
+  test(`retrouve un nom en double masqué et revient au devis à ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 });
+    await page.goto('formesquisse-builder/');
+    await confirmImport(page, 'docs/exemples/demande-de-devis.json');
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const properties = button('Propriétés');
+    const card = page.locator('.fq-card-select').first();
+    await card.press('Enter');
+    if (width < 820) {
+      await expect(page.locator('.fq-selection-path')).toHaveText('Coordonnées › Nom complet');
+      await properties.focus();
+      const top = await page.evaluate(() => scrollY);
+      await page.keyboard.press('Enter');
+      await expect(button('Fermer les propriétés')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(properties).toBeFocused();
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(top);
+      await properties.press('Enter');
+    }
+    const name = page.getByLabel('Nom technique', { exact: true });
+    await name.fill('statut');
+    await expect(name).toHaveAttribute('aria-invalid', 'true');
+    const search = page.getByLabel('Rechercher une propriété');
+    await search.fill('introuvable');
+    await expect(name).toBeHidden();
+    await button('Fermer les propriétés').press('Enter');
+    await page.getByRole('button', { name: /^Corriger 1 ·/ }).press('Enter');
+    await expect(search).toHaveValue('');
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport({ ratio: 1 });
+    await name.fill('client');
+    await expect(page.locator('.fq-correct')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await button('Projet').press('Enter');
+    await card.press('Enter');
+    await button('Aperçu').press('Enter');
+    const preview = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
+    await preview.getByRole('textbox', { name: /Nom complet/ }).fill('Amina');
+    const activity = preview.getByRole('textbox', { name: /Précisez votre activité/ });
+    await preview.getByRole('radio', { name: 'Particulier' }).press('Space');
+    await preview.getByRole('button', { name: 'Suivant' }).press('Enter');
+    await expect(preview.getByRole('textbox', { name: /Décrivez votre projet/ })).toBeVisible();
+    await expect(activity).toBeHidden();
+    await preview.getByRole('button', { name: 'Précédent' }).press('Enter');
+    await preview.getByRole('radio', { name: 'Entreprise' }).press('Space');
+    await preview.getByRole('button', { name: 'Suivant' }).press('Enter');
+    await expect(activity).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(card).toBeFocused();
+    await expect(card).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test('garde le chemin et la position dans une longue page imbriquée', async ({ page }, info) => {
+  const path = info.outputPath('long.json');
+  const elements = Array.from({ length: 40 }, (_, i) => ({ type: 'text', name: 'champ' + i }));
+  await writeFile(path, JSON.stringify({ pages: [{ name: 'Devis', elements: [
+    ...elements, { type: 'panel', name: 'Contact', elements: [
+      { type: 'panel', name: 'Adresse', elements: [{ type: 'text', name: 'Ville' }] },
+    ] },
+  ] }] }));
+  await page.setViewportSize({ width: 390, height: 420 });
+  await page.goto('formesquisse-builder/');
+  await confirmImport(page, path);
+  const card = page.locator('.fq-card-select').last();
+  await card.press('Enter');
+  await expect(page.locator('.fq-selection-path')).toHaveText('Devis › Contact › Adresse › Ville');
+  const palette = page.getByRole('button', { name: 'Palette', exact: true });
+  await expect(palette).toBeInViewport();
+  const top = await page.evaluate(() => scrollY);
+  await palette.click();
+  await expect(page.getByRole('button', { name: 'Fermer la palette' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(palette).toBeFocused();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(top);
+  await page.getByRole('button', { name: 'Formulaire', exact: true }).press('Enter');
+  await expect(card).toBeFocused();
+  await expect(card).toBeInViewport();
+});
