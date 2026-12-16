@@ -43,14 +43,14 @@ export function CustomProperties({ definition, groups, readOnly, onChange }: {
   onChange: (name: string, value: FormesquissePropertyValue | undefined) => void;
 }) {
   return groups.map(({ id, label, properties }) => (
-    <fieldset key={id} className="fq-custom-property-group fq-option-properties fq-editor-fields" disabled={readOnly}>
-      <legend>{label}</legend>
+    <details key={id} open aria-label={label} className="fq-custom-property-group fq-option-properties fq-editor-fields">
+      <summary data-fq-group={id}>{label}</summary>
       {properties.map((property) => (
         <PropertyControl key={property.name} property={property}
           value={Object.hasOwn(definition, property.name) ? definition[property.name] : undefined}
           readOnly={readOnly} onChange={onChange} />
       ))}
-    </fieldset>
+    </details>
   ));
 }
 
@@ -67,9 +67,9 @@ function PropertyControl({ property, value, readOnly, onChange }: {
   const editorValue = useMemo(() => value !== null && typeof value === 'object' ? structuredClone(value) : value, [value]);
 
   return (
-    <div className="fq-custom-property">
-      <label htmlFor={id} id={labelledBy}>{label}</label>
-      {description && <p className="fq-editor-hint" id={describedBy}>{description}</p>}
+    <div className="fq-custom-property" data-fq-property={name}>
+      <label data-fq-caption="" htmlFor={id} id={labelledBy}>{label}</label>
+      {description && <p data-fq-caption="" className="fq-editor-hint" id={describedBy}>{description}</p>}
       <Editor id={id} labelledBy={labelledBy} describedBy={describedBy} readOnly={readOnly}
         value={editorValue}
         onChange={(next) => { if (!readOnly) onChange(name, next); }} />

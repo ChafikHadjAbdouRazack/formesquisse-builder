@@ -1209,6 +1209,7 @@
   border-block-start: 1px solid var(--fq-line);
 }
 
+.fq-custom-property-group > summary,
 .fq-advanced-validations > summary {
   font-size: 0.875rem;
   font-weight: 650;
