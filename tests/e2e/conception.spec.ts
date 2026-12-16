@@ -328,3 +328,60 @@ test('préserve la sélection et la saisie pendant le repli, l’aperçu et le c
   await expect(properties).toHaveAttribute('aria-expanded', 'false');
   await expect(button('Fermer la palette')).toBeFocused();
 });
+
+test('édite sur la carte sans modifier les autres traductions ni les identifiants', async ({ page }, info) => {
+  await page.goto('formesquisse-builder/?mode=creator');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const input = page.locator('.fq-card-title-input');
+  await button('Renommer la page').click();
+  await input.fill('Participants');
+  await input.press('Enter');
+  await expect(button('Renommer la page')).toBeFocused();
+  await expect(page.getByLabel('Titre de la page', { exact: true })).toHaveValue('Participants');
+  await button('Nom complet, obligatoire').click();
+  await button('Modifier le libellé').press('Enter');
+  await input.fill('Abandon');
+  await input.press('Escape');
+  await expect(button('Modifier le libellé')).toBeFocused();
+  const label = page.getByLabel('Libellé', { exact: true });
+  await expect(label).toHaveValue('Nom complet');
+  await button('Modifier le libellé').click();
+  await input.fill('Identité');
+  await input.press('Enter');
+  await expect(label).toHaveValue('Identité');
+  await button('Annuler').click();
+  await expect(label).toHaveValue('Nom complet');
+  await button('Rétablir').click();
+  await expect(label).toHaveValue('Identité');
+  await label.fill('Nom du participant');
+  await expect(button('Nom du participant, obligatoire')).toBeVisible();
+  await button('Obligatoire').click();
+  await expect(page.getByRole('checkbox', { name: 'Réponse obligatoire', exact: true })).not.toBeChecked();
+  const { definition } = await exportForm(page, info);
+  expect(definition.pages[0]).toMatchObject({ name: 'inscription', title: { default: 'Registration', fr: 'Participants' } });
+  expect(definition.pages[0].elements[1]).toMatchObject({
+    name: 'nom', title: { default: 'Full name', fr: 'Nom du participant' }, isRequired: false,
+  });
+});
+
+test('garde les avertissements et la sélection depuis les actions de la carte', async ({ page }) => {
+  await page.goto('formesquisse-builder/?mode=creator');
+  const card = page.locator('.fq-question-card[data-selected]');
+  await page.getByRole('button', { name: 'Comment participez-vous ?, obligatoire' }).click();
+  await card.getByText('Actions de la carte').click();
+  const remove = card.getByRole('button', { name: 'Supprimer la question' });
+  await remove.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Votre groupe');
+  await page.keyboard.press('Escape');
+  await expect(remove).toBeFocused();
+  await remove.click();
+  await dialog.getByRole('button', { name: 'Supprimer la question' }).click();
+  await expect(card.getByRole('button', { name: 'Nom complet, obligatoire' })).toBeFocused();
+  await card.getByText('Actions de la carte').click();
+  await card.getByRole('button', { name: 'Dupliquer' }).click();
+  await expect(card).toContainText('Nom complet (copie)');
+  await card.getByText('Actions de la carte').click();
+  await card.getByRole('button', { name: 'Monter' }).click();
+  await expect(page.locator('.fq-question-card').first()).toContainText('Nom complet (copie)');
+});

@@ -784,6 +784,7 @@ test('verrouille l’édition en lecture seule et garde l’aperçu interactif',
 
   await page.getByRole('tab', { name: 'Concepteur' }).click();
   await page.getByRole('button', { name: 'Précisions', exact: true }).click();
+  await expect(page.locator('.fq-card-tools')).toHaveCount(0);
   await expect(page.getByLabel('Libellé', { exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Dupliquer', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Supprimer la question' })).toBeDisabled();
@@ -820,6 +821,7 @@ test('verrouille l’édition en lecture seule et garde l’aperçu interactif',
   await page.getByRole('tab', { name: 'Concepteur' }).click();
   await page.getByRole('button', { name: 'Coordonnées', exact: true }).click();
   await page.getByRole('button', { name: 'Précisions', exact: true }).click();
+  await page.getByText('Actions de la carte').click();
   await expect(page.getByRole('button', { name: 'Dupliquer', exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Libellé', { exact: true })).toBeEditable();
   expect((await exportForm(page, testInfo)).definition).toEqual(expected);

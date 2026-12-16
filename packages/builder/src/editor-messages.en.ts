@@ -1,6 +1,10 @@
 import type { FormesquisseEditorDictionary } from './editor-localization.js';
 
 export const englishMessages: FormesquisseEditorDictionary = Object.freeze(Object.assign(Object.create(null), {
+  'Modifier le libellé': 'Edit label',
+  'Renommer la page': 'Rename page',
+  'Actions de la carte': 'Card actions',
+  'Obligatoire': 'Required',
   ' (copie)': ' (copy)',
   'Chargement…': 'Loading…',
   'Dupliquer la page': 'Duplicate page',
