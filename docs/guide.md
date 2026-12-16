@@ -50,6 +50,8 @@ Si les deux auteurs changent le même libellé, comparez **Base**, **Ma proposit
 
 Le nom technique identifie la réponse dans le JSON. Modifier le libellé ne change pas cet identifiant. Consultez les dépendances signalées avant de renommer ou supprimer un champ.
 
+Quand une adresse de redirection ou un message de fin utilise `{code}`, le renommage de la question met aussi à jour ses références et les conditions de fin. Un alias explicite (`valueName`) reste la clé de réponse. **Compatibilité SurveyJS** signale les références manquantes ou ambiguës. Avant de supprimer la question, retirez ses références dans **Réglages → Fin du formulaire** et, pour les règles conditionnelles, dans **JSON**. [Tester les deux destinations](parcours.md#vérifier-les-références-des-redirections)
+
 ## Réorganiser le questionnaire
 
 Sélectionnez une question puis utilisez **Monter**, **Descendre** ou **Page de destination → Déplacer**. Vous pouvez aussi la déplacer par sa poignée. Pour réordonner les pages, cliquez sur le nom de la page puis, dans **Propriétés**, choisissez **Avancer la page** ou **Reculer la page**.

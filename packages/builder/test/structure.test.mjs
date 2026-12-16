@@ -6,7 +6,7 @@ const text = name => ({ type: 'text', name });
 const form = (...elements) => ({ pages: [{ name: 'contact', elements }] });
 
 function pair(document = form(text('nom'), text('mail')), structure = ['p', 'a', 'b']) {
-  let snapshot = { revision: 0, document, structure };
+  let snapshot = { revision: 0, document, structure: structure ?? undefined };
   const transport = {
     async read() { return structuredClone(snapshot); },
     async commit(operation) {
@@ -256,4 +256,47 @@ test('un refus de droits laisse les piles intactes et une nouvelle tentative a s
   assert.equal(client.revision, 2);
   assert.equal(new Set(writes).size, 3);
   assert.deepEqual(client.document, form(text('nom')));
+});
+
+for (const first of ['renommage', 'redirection']) {
+  test(`fusionne les URL ajoutées en parallèle, ${first} en premier`, async () => {
+    const metadata = { navigateToUrl: '/hote/{code}', url: '{code}' };
+    const doc = name => form({ ...text(name), ...metadata });
+    const ending = name => ({
+      navigateToUrl: '/fin/{ ' + name + ' }',
+      navigateToUrlOnCondition: [{ expression: `{${name}} != '{code}'`, url: '/ok/{' + name + '}', metadata }],
+      completedHtml: { fr: 'Merci {' + name + '}' }, metadata,
+    });
+    const { a, b, converge } = pair(doc('code'), ['p', 'q']);
+    const [rename, redirect] = first === 'renommage' ? [a, b] : [b, a];
+    rename.edit(doc('reference'), [0, 1]);
+    redirect.edit({ ...doc('code'), ...ending('code') });
+    assert.deepEqual(await converge(), { ...doc('reference'), ...ending('reference') });
+    assert.deepEqual(b.takeConflicts(), []);
+  });
+
+  test(`sans identités, signale le conflit entre renommage et URL, ${first} en premier`, async () => {
+    const { a, b, converge } = pair(form(text('code')), null);
+    const [rename, redirect] = first === 'renommage' ? [a, b] : [b, a];
+    rename.edit(form(text('reference')));
+    redirect.edit({ ...form(text('code')), navigateToUrl: '/fin/{code}' });
+    const accepted = a.document;
+    assert.deepEqual(await converge(), accepted);
+    assert.equal(b.conflicts.length, 1);
+    assert.equal(b.conflicts[0].wholeDocument, true);
+  });
+}
+
+test('garde une destination liée à un alias et refuse de la réaffecter après suppression', async () => {
+  const doc = name => form({ ...text(name), valueName: 'dossier' });
+  const { a, b, converge } = pair(doc('code'), ['p', 'q']);
+  a.edit(doc('reference'), [0, 1]);
+  b.edit({ ...doc('code'), navigateToUrl: '/fin/{dossier}' });
+  assert.deepEqual(await converge(), { ...doc('reference'), navigateToUrl: '/fin/{dossier}' });
+  assert.deepEqual(b.takeConflicts(), []);
+  const other = pair(doc('code'), ['p', 'q']);
+  other.a.edit(doc('nouveau'), [0, -1]);
+  other.b.edit({ ...other.b.document, navigateToUrl: '/suite/{dossier}' });
+  assert.deepEqual(await other.converge(), doc('nouveau'));
+  assert.deepEqual(other.b.takeConflicts(), [['structure']]);
 });

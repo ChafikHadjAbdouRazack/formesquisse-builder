@@ -47,8 +47,9 @@ import {
   isDynamicPanel, isPanel, parseSurveyDocument, splitSurveyDocument, surveyThemeKey, toSurveySchema,
 } from './survey-document.js';
 import type { Container, ElementEntry, Page, PanelEntry, SurveyDraft } from './survey-document.js';
-import { getCalculationScope, inspectSurveyCalculations } from './survey-calculations.js';
+import { canInsertReference, getCalculationScope, inspectSurveyCalculations } from './survey-calculations.js';
 import { SurveyCalculationsEditor } from './survey-calculations-editor.js';
+import { remapEndings, renamableEndings } from './survey-endings.js';
 import { SurveyCompatibility } from './survey-compatibility.js';
 import { getAffectedPreservedExpressions, getCalculationUsages, inspectPreservedExpressions, inspectSurveyConditions } from './survey-expressions.js';
 import { SurveyJsonEditor } from './survey-json-editor.js';
@@ -115,6 +116,7 @@ interface PendingChange {
   description?: string;
   affected: AffectedConditions;
   preserved?: string[];
+  renameEndings?: string[];
   triggers?: SurveyTrigger[];
   label: string;
   destructive?: boolean;
@@ -389,8 +391,10 @@ function DraftEditor({
   const calculations = useMemo(() => inspectSurveyCalculations(calculationList, calculationScope), [calculationList, calculationScope]);
   const previewQuestions = useMemo(() => editableQuestion && !selectedTemplate && getConditionQuestions(editableQuestion, conditions),
     [editableQuestion, selectedTemplate, conditions]);
-  const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions, elements), [draft, conditions, elements]);
-  const selectedDependents = editableQuestion && getAffectedRules([editableQuestion]);
+  const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions, elements, t('Formulaire')),
+    [draft, conditions, elements, t]);
+  const renameEndings = editableQuestion && !selectedTemplate ? renamableEndings(preservedExpressions.endings, editableQuestion) : [];
+  const selectedDependents = editableQuestion && getAffectedRules([editableQuestion], { renameEndings });
   const selectedConditions = editableQuestion ? conditions.get(editableQuestion) : undefined;
   const conditionSources = editableQuestion ? getConditionSources(editableQuestion, selectedTemplate) : [];
   const hasComplexConditions = Boolean(pendingChange?.preserved?.length);
@@ -865,6 +869,7 @@ function DraftEditor({
   }
 
   function getAffectedRules(sources: SurveyElement[], options?: {
+    renameEndings?: string[];
     removingQuestions?: boolean;
     removedPage?: Page;
     choiceValue?: string;
@@ -1004,6 +1009,7 @@ function DraftEditor({
       title: t('Renommer « {0} » ?', getQuestionTitle(definition)),
       description: t('Le nom technique deviendra « {0} ».', name),
       ...selectedDependents,
+      renameEndings,
       label: 'Renommer la question',
       cancel: () => onFinish(false),
       confirm: () => {
@@ -1027,8 +1033,17 @@ function DraftEditor({
           }
           properties = { ...draft.properties, triggers: updated };
         }
-        setPages(applySurveyChanges(pages, rules, new Map([[definition, renamed]])), { properties });
-        onFinish(true);
+        if (renameEndings.length && !definition.valueName) {
+          if (!canInsertReference(name) || name.includes('.') || (name.toLowerCase() !== definition.name.toLowerCase()
+            && calculationScope.references.has(name.toLowerCase()))) {
+            setAnnouncement(t('Ce nom technique ne peut pas être utilisé dans les règles concernées.'));
+            onFinish(false);
+            return;
+          }
+          properties = remapEndings(properties ?? draft.properties, new Map([[definition.name.toLowerCase(), name]]));
+        }
+        const accepted = setPages(applySurveyChanges(pages, rules, new Map([[definition, renamed]])), { properties });
+        if (accepted) onFinish(true);
       },
     });
   }
@@ -1571,7 +1586,7 @@ function DraftEditor({
           {jsonFeedback.message}
         </p>
       )}
-      <SurveyCompatibility document={currentDocument} />
+      <SurveyCompatibility document={currentDocument} endings={preservedExpressions.endings} />
       {visibleTabs.length > 0 && (
         <div ref={editorTabList} className="fq-editor-tabs" role="tablist" aria-label={t('Vues de l’éditeur')} onKeyDown={navigateTabs}>
           {visibleTabs.map(({ name, label }) => (
@@ -1753,7 +1768,8 @@ function DraftEditor({
                   customPropertyNames={customPropertyNames}
                   isNameUsed={(name) => isNameUsed(name, selected)}
                   requiresRenameConfirmation={Boolean(
-                    selectedDependents.affected.length || selectedDependents.preserved.length || selectedDependents.triggers.length,
+                    renameEndings.length || selectedDependents.affected.length
+                    || selectedDependents.preserved.length || selectedDependents.triggers.length,
                   )}
                   onChange={updateElement}
                   onRename={renameQuestion}
@@ -1991,6 +2007,12 @@ function DraftEditor({
                       <li key={`${label}-${index}`}>{label} {t('· lecture seule')}</li>
                     ))}
                   </ul>
+                </>
+              )}
+              {!hasComplexConditions && !!pendingChange.renameEndings?.length && (
+                <>
+                  <p>{t('Les références de fin de formulaire suivront la clé de réponse.')}</p>
+                  <ul>{pendingChange.renameEndings.map(path => <li key={path}>{path}</li>)}</ul>
                 </>
               )}
               {!hasComplexConditions && !!pendingChange.triggers?.length && (

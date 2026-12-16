@@ -14,6 +14,8 @@ test('annonce l’insertion et les résultats, garde un focus visible en mode co
   await expect(page.getByRole('status').filter({ hasText: 'Ajout dans' })).toContainText('position 1');
   // Equivalent viewport for a 1440 × 1000 window at 200% browser zoom.
   await page.setViewportSize({ width: 720, height: 500 });
+  // Wait for ResizeObserver to collapse the wide panel before opening it by keyboard.
+  await expect(button('Propriétés')).toHaveAttribute('aria-expanded', 'false');
   await button('Propriétés').press('Enter');
   await expect(button('Fermer les propriétés')).toBeFocused();
   await page.keyboard.press('Tab');

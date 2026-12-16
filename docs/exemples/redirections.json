@@ -1,0 +1,15 @@
+{
+  "locale": "fr",
+  "completeText": "Valider",
+  "elements": [
+    { "type": "text", "name": "code", "title": "Code du dossier" }
+  ],
+  "completedHtml": {
+    "fr": "<p>Dossier {code}</p>",
+    "en": "<p>File {code}</p>"
+  },
+  "navigateToUrl": "?mode=confirmation-test&fin=standard/{code}",
+  "navigateToUrlOnCondition": [
+    { "expression": "{code} = 'R42'", "url": "?mode=confirmation-test&fin=prioritaire/{code}" }
+  ]
+}
