@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { useEditorLocalization } from './editor-localization.js';
 
 function normalize(text: string) {
@@ -17,17 +17,23 @@ function indexProperties(root: HTMLElement) {
   const branches: HTMLElement[] = [];
 
   function visit(element: HTMLElement, groups: string[]) {
-    if (element.matches('.fq-custom-property-group, .fq-question-actions, .fq-preserved-properties')) {
+    if (element.matches('.fq-question-actions, .fq-preserved-properties')) {
       branches.push(element);
       return;
     }
     const key = element.dataset.fqProperty;
     if (key) {
-      const labels = element.querySelectorAll('legend, label:not([data-fq-answer]), .fq-editor-hint:not([role]), small, .fq-editor-actions > button');
+      // Host editors may render arbitrary values, even inside labels.
+      const custom = element.matches('.fq-custom-property');
+      const labels = custom
+        ? element.querySelectorAll(':scope > [data-fq-caption]')
+        : element.querySelectorAll('legend, label:not([data-fq-answer]), .fq-editor-hint:not([role]), small, .fq-editor-actions > button');
       const terms = [key, ...Array.from(labels, caption), ...groups];
       if (element.matches('label')) terms.push(caption(element));
-      for (const nested of element.querySelectorAll<HTMLElement>('[data-fq-property]')) {
-        terms.push(nested.dataset.fqProperty!);
+      if (!custom) {
+        for (const nested of element.querySelectorAll<HTMLElement>('[data-fq-property]')) {
+          terms.push(nested.dataset.fqProperty!);
+        }
       }
       entries.push({ element, terms: terms.map(normalize) });
       branches.push(element);
@@ -52,7 +58,11 @@ function indexProperties(root: HTMLElement) {
   return { entries, branches };
 }
 
-export function SearchableProperties({ children, readOnly }: { children: ReactNode; readOnly: boolean }) {
+export function SearchableProperties({ children, readOnly, clearRef }: {
+  children: ReactNode;
+  readOnly: boolean;
+  clearRef: Ref<HTMLButtonElement>;
+}) {
   const { t } = useEditorLocalization();
   const controls = useRef<HTMLFieldSetElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -67,6 +77,7 @@ export function SearchableProperties({ children, readOnly }: { children: ReactNo
       index.current = null;
       return;
     }
+    const sections = new Map<HTMLDetailsElement, boolean>();
     function filter() {
       const { entries, branches } = index.current ??= indexProperties(root);
       const visible = new Set<HTMLElement>();
@@ -77,6 +88,11 @@ export function SearchableProperties({ children, readOnly }: { children: ReactNo
         for (let node: HTMLElement | null = element; node && node !== root; node = node.parentElement) visible.add(node);
       }
       for (const branch of branches) branch.toggleAttribute('data-fq-filtered', !visible.has(branch));
+      for (const node of visible) {
+        if (!(node instanceof HTMLDetailsElement)) continue;
+        if (!sections.has(node)) sections.set(node, node.open);
+        node.open = true;
+      }
       setCount(matches);
     }
     filter();
@@ -90,24 +106,44 @@ export function SearchableProperties({ children, readOnly }: { children: ReactNo
       attributeFilter: ['data-fq-property', 'data-fq-group'] });
     return () => {
       observer.disconnect();
+      for (const [section, open] of sections) section.open = open;
       for (const branch of index.current?.branches ?? []) branch.removeAttribute('data-fq-filtered');
     };
   }, [search]);
+
+  function clear() {
+    setQuery('');
+    input.current?.focus();
+  }
+
+  function focusResult(event: KeyboardEvent<HTMLInputElement>) {
+    if (!search || event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (readOnly) return;
+    for (const { element } of index.current?.entries ?? []) {
+      if (element.hasAttribute('data-fq-filtered')) continue;
+      const targets = element.querySelectorAll<HTMLElement>(
+        'input, textarea, select, button, [contenteditable="true"], [tabindex]',
+      );
+      for (const target of targets) {
+        if (target.matches(':disabled, [aria-disabled="true"]') || !target.getClientRects().length) continue;
+        target.focus();
+        if (document.activeElement === target) return;
+      }
+    }
+  }
 
   return (
     <>
       <div className="fq-editor-fields fq-property-search">
         <label>
           {t('Rechercher une propriété')}
-          <input ref={input} type="search" autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} />
+          <input ref={input} onKeyDown={focusResult} type="search" autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} />
         </label>
         <div className="fq-editor-actions">
           <span role="status">{search && (count === 0 ? t('Aucun résultat.') :
             count === 1 ? t('1 résultat') : t('{0} résultats', count))}</span>
-          {query && <button className="fq-editor-button" type="button" onClick={() => {
-            setQuery('');
-            input.current?.focus();
-          }}>{t('Effacer')}</button>}
+          {query && <button ref={clearRef} className="fq-editor-button" type="button" onClick={clear}>{t('Effacer')}</button>}
         </div>
       </div>
       <fieldset ref={controls} className="fq-editor-controls" disabled={readOnly}>{children}</fieldset>

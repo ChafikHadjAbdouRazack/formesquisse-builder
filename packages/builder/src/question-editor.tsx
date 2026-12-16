@@ -1969,6 +1969,7 @@ function SidePanel({ id, selectionKey, placement, visibility, title, closeLabel,
 }) {
   const { t } = useEditorLocalization();
   const { active } = useDndContext();
+  const clearSearch = useRef<HTMLButtonElement>(null);
   return (
     <aside
       id={id}
@@ -1978,7 +1979,11 @@ function SidePanel({ id, selectionKey, placement, visibility, title, closeLabel,
       data-visibility={visibility}
       data-expanded={expanded || undefined}
       onKeyDown={(event) => {
-        if (!active && expanded && event.key === 'Escape' && !event.defaultPrevented && closeRef.current?.getClientRects().length) {
+        if (active || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        if (clearSearch.current) {
+          event.preventDefault();
+          clearSearch.current.click();
+        } else if (expanded && closeRef.current?.getClientRects().length) {
           event.preventDefault();
           onClose();
         }
@@ -1997,7 +2002,7 @@ function SidePanel({ id, selectionKey, placement, visibility, title, closeLabel,
         </button>
       </div>
       {placement === 'properties' ? (
-        <SearchableProperties key={selectionKey} readOnly={readOnly}>{children}</SearchableProperties>
+        <SearchableProperties clearRef={clearSearch} key={selectionKey} readOnly={readOnly}>{children}</SearchableProperties>
       ) : <fieldset className="fq-editor-controls" disabled={readOnly}>{children}</fieldset>}
     </aside>
   );

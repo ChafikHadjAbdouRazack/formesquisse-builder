@@ -84,7 +84,7 @@ test('édite les propriétés de l’hôte et retrouve leurs valeurs après hist
   await page.getByRole('tab', { name: 'Concepteur' }).click();
   await palette.getByText('Modèles de contact', { exact: true }).press('Enter');
   await addComposite.press('Enter');
-  await expect(properties.locator('legend').filter({ hasText: /Suivi du contact|Classement/ }))
+  await expect(properties.locator('summary').filter({ hasText: /Suivi du contact|Classement/ }))
     .toHaveText(['Suivi du contact', 'Classement']);
   await expect(properties.getByRole('group', { name: 'Suivi du contact' }).locator('label'))
     .toHaveText(['Canal de suivi', 'Code interne']);
