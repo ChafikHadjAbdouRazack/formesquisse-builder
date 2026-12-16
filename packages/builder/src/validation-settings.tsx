@@ -17,7 +17,7 @@ export function ValidationSettings({ question, references, onChange }: {
   const { t } = useEditorLocalization();
   function messageField(property: MessageProperty, label: string) {
     return (
-      <label>
+      <label data-fq-property={property}>
         {t(label)}
         <input
           value={getSurveyText(question[property])}
@@ -139,7 +139,7 @@ export function ValidatorSettings({ value, questionType, multiple = false, legen
   }
 
   return (
-    <fieldset className="fq-option-properties">
+    <fieldset data-fq-property="validators" className="fq-option-properties">
       <legend>{t(legend)}</legend>
       {validators.length > 0 && (
         <ul className="fq-validation-list">
@@ -219,11 +219,11 @@ function ValidatorEditor({ type, validator, references, onApply, onCancel }: {
       <legend>{t(validatorDefinitions[type].label)}</legend>
       {type === 'answercount' && <p className="fq-editor-hint">{t('Pour exiger une sélection, rendez aussi la réponse obligatoire.')}</p>}
       {fields.map((field) => field === 'expression' ? (
-        <SurveyReferenceField key={field} label={t(inputLabels[field])} value={draft[field]} rows={2} references={references}
+        <SurveyReferenceField propertyKey={field} key={field} label={t(inputLabels[field])} value={draft[field]} rows={2} references={references}
           invalid={validation?.fields.includes(field) || undefined} describedBy={validation ? errorId : undefined}
           onChange={(expression) => setDraft({ ...draft, expression })} />
       ) : (
-        <label key={field}>
+        <label data-fq-property={field} key={field}>
           {t(inputLabels[field])}
           <input
             value={draft[field]}

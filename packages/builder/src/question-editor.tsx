@@ -33,6 +33,7 @@ import {
   questionConditionLabels,
 } from './question-conditions.js';
 import type { QuestionConditionProperty } from './question-conditions.js';
+import { SearchableProperties } from './property-search.js';
 import { PreservedProperties, QuestionProperties } from './question-fields.js';
 import {
   createChoice, createQuestion, createTextItem, getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, isChoiceQuestion, isDisplayElement,
@@ -1554,6 +1555,7 @@ function DraftEditor({
         {propertiesVisibility !== 'hidden' && <SidePanel
           id={propertiesId}
           placement="properties"
+          selectionKey={selected ? `element-${selected.entry.id}` : `page-${page.id}`}
           visibility={propertiesVisibility}
           title={t('Propriétés')}
           closeLabel={t('Fermer les propriétés')}
@@ -1674,14 +1676,14 @@ function DraftEditor({
             </>
           ) : (
             <div className="fq-editor-fields">
-              {showProperty('title') && <SurveyReferenceField
+              {showProperty('title') && <SurveyReferenceField propertyKey="title"
                 label={t('Titre de la page')} inputRef={pageTitleInput} references={globalReferences}
                 value={getSurveyText(page.properties.title)} readOnly={!isEditableText(page.properties.title)}
                 onChange={(title, fromInput) => updatePage(
                   { ...page, properties: { ...page.properties, title } }, { fromInput },
                 )}
               />}
-              {showProperty('description') && <SurveyReferenceField
+              {showProperty('description') && <SurveyReferenceField propertyKey="description"
                 label={t('Description de la page')} rows={2} references={globalReferences}
                 value={getSurveyText(displayedPage.properties.description)} readOnly={!isEditableText(page.properties.description)}
                 onChange={(description, fromInput) => updatePage(
@@ -1952,8 +1954,9 @@ function SaveStatus({ status, readOnly }: { status: FormesquisseSaveStatus; read
   );
 }
 
-function SidePanel({ id, placement, visibility, title, closeLabel, expanded, closeRef, onClose, readOnly, children }: {
+function SidePanel({ id, selectionKey, placement, visibility, title, closeLabel, expanded, closeRef, onClose, readOnly, children }: {
   id: string;
+  selectionKey?: string;
   placement: SidePanelName;
   visibility: 'auto' | 'collapsible';
   title: string;
@@ -1993,7 +1996,9 @@ function SidePanel({ id, placement, visibility, title, closeLabel, expanded, clo
           {t('Fermer')}
         </button>
       </div>
-      <fieldset className="fq-editor-controls" disabled={readOnly}>{children}</fieldset>
+      {placement === 'properties' ? (
+        <SearchableProperties key={selectionKey} readOnly={readOnly}>{children}</SearchableProperties>
+      ) : <fieldset className="fq-editor-controls" disabled={readOnly}>{children}</fieldset>}
     </aside>
   );
 }

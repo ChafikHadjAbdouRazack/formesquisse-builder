@@ -74,7 +74,7 @@ export function ConditionSettings({ question, property, condition, sources, onCh
   const editInRules = condition && !savedDraft?.sourceName;
 
   return (
-    <fieldset className="fq-condition-properties fq-editor-fields">
+    <fieldset data-fq-property={property} className="fq-condition-properties fq-editor-fields">
       <legend>{t(questionConditionLabels[property])}</legend>
       {hasCondition && (!condition || editInRules) ? (
         <>

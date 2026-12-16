@@ -1,0 +1,116 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { useEditorLocalization } from './editor-localization.js';
+
+function normalize(text: string) {
+  return text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+// Only direct caption text is searchable. Descendants can contain answers,
+// imported JSON, reference names, select options or the text of a textarea.
+function caption(element: Element) {
+  return Array.from(element.childNodes, node => node.nodeType === Node.TEXT_NODE ? node.textContent : '').join(' ');
+}
+
+function indexProperties(root: HTMLElement) {
+  const entries: { element: HTMLElement; terms: string[] }[] = [];
+  const branches: HTMLElement[] = [];
+
+  function visit(element: HTMLElement, groups: string[]) {
+    if (element.matches('.fq-custom-property-group, .fq-question-actions, .fq-preserved-properties')) {
+      branches.push(element);
+      return;
+    }
+    const key = element.dataset.fqProperty;
+    if (key) {
+      const labels = element.querySelectorAll('legend, label:not([data-fq-answer]), .fq-editor-hint:not([role]), small, .fq-editor-actions > button');
+      const terms = [key, ...Array.from(labels, caption), ...groups];
+      if (element.matches('label')) terms.push(caption(element));
+      for (const nested of element.querySelectorAll<HTMLElement>('[data-fq-property]')) {
+        terms.push(nested.dataset.fqProperty!);
+      }
+      entries.push({ element, terms: terms.map(normalize) });
+      branches.push(element);
+      return;
+    }
+    const heading = element.querySelector<HTMLElement>(':scope > legend, :scope > summary');
+    const context = heading ? [...groups, heading.dataset.fqGroup ?? '', caption(heading),
+      ...Array.from(element.querySelectorAll(':scope > .fq-editor-hint:not([role])'), caption)] : groups;
+    const start = entries.length;
+    for (const child of Array.from(element.children)) {
+      if (!(child instanceof HTMLElement) || child === heading) continue;
+      if (child.matches('[data-fq-property], div, fieldset, details')) visit(child, context);
+      else if (!heading && !child.matches('.fq-field-error')) branches.push(child);
+    }
+    // A collection with no rows still exposes its Add button.
+    if (heading?.dataset.fqGroup && entries.length === start && element.querySelector('button')) {
+      entries.push({ element, terms: context.map(normalize) });
+    }
+    if (element !== root) branches.push(element);
+  }
+  visit(root, []);
+  return { entries, branches };
+}
+
+export function SearchableProperties({ children, readOnly }: { children: ReactNode; readOnly: boolean }) {
+  const { t } = useEditorLocalization();
+  const controls = useRef<HTMLFieldSetElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [count, setCount] = useState(0);
+  const search = normalize(query);
+  const index = useRef<ReturnType<typeof indexProperties> | null>(null);
+
+  useLayoutEffect(() => {
+    const root = controls.current!;
+    if (!search) {
+      index.current = null;
+      return;
+    }
+    function filter() {
+      const { entries, branches } = index.current ??= indexProperties(root);
+      const visible = new Set<HTMLElement>();
+      let matches = 0;
+      for (const { element, terms } of entries) {
+        if (!terms.some(term => term.includes(search))) continue;
+        matches++;
+        for (let node: HTMLElement | null = element; node && node !== root; node = node.parentElement) visible.add(node);
+      }
+      for (const branch of branches) branch.toggleAttribute('data-fq-filtered', !visible.has(branch));
+      setCount(matches);
+    }
+    filter();
+    // Conditional controls and localized captions can change inside a child
+    // without rendering this component. Never observe our own visibility flags.
+    const observer = new MutationObserver(() => {
+      index.current = indexProperties(root);
+      filter();
+    });
+    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true,
+      attributeFilter: ['data-fq-property', 'data-fq-group'] });
+    return () => {
+      observer.disconnect();
+      for (const branch of index.current?.branches ?? []) branch.removeAttribute('data-fq-filtered');
+    };
+  }, [search]);
+
+  return (
+    <>
+      <div className="fq-editor-fields fq-property-search">
+        <label>
+          {t('Rechercher une propriété')}
+          <input ref={input} type="search" autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} />
+        </label>
+        <div className="fq-editor-actions">
+          <span role="status">{search && (count === 0 ? t('Aucun résultat.') :
+            count === 1 ? t('1 résultat') : t('{0} résultats', count))}</span>
+          {query && <button className="fq-editor-button" type="button" onClick={() => {
+            setQuery('');
+            input.current?.focus();
+          }}>{t('Effacer')}</button>}
+        </div>
+      </div>
+      <fieldset ref={controls} className="fq-editor-controls" disabled={readOnly}>{children}</fieldset>
+    </>
+  );
+}

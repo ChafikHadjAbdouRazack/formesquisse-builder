@@ -86,17 +86,17 @@ export function MatrixSettings(props: MatrixSettingsProps) {
       <details className="fq-option-properties">
         <summary>{t('Expressions de la matrice')}</summary>
         <div className="fq-editor-fields">
-          <InputExpressionSetting label={t('Filtrer les lignes si')} value={question.rowsVisibleIf} references={rowReferences}
+          <InputExpressionSetting propertyKey="rowsVisibleIf" label={t('Filtrer les lignes si')} value={question.rowsVisibleIf} references={rowReferences}
             onChange={(rowsVisibleIf) => onChange(applySettings(question, { rowsVisibleIf }))} />
-          <InputExpressionSetting label={t('Filtrer les colonnes si')} value={question.columnsVisibleIf} references={itemReferences}
+          <InputExpressionSetting propertyKey="columnsVisibleIf" label={t('Filtrer les colonnes si')} value={question.columnsVisibleIf} references={itemReferences}
             onChange={(columnsVisibleIf) => onChange(applySettings(question, { columnsVisibleIf }))} />
           {question.type === 'matrixdynamic' && canSetCount && (
-            <InputExpressionSetting label={t('Nombre de lignes calculé')} value={question.rowCountExpression} references={references}
+            <InputExpressionSetting propertyKey="rowCountExpression" label={t('Nombre de lignes calculé')} value={question.rowCountExpression} references={references}
               onChange={(rowCountExpression) => onChange(applySettings(question, { rowCountExpression }))} />
           )}
           {question.type === 'matrix' && showValidators
             && (question.eachRowRequired === undefined || typeof question.eachRowRequired === 'boolean') && (
-            <label className="fq-required-checkbox">
+            <label data-fq-property="eachRowRequired" className="fq-required-checkbox">
               <input type="checkbox" checked={question.eachRowRequired === true}
                 onChange={(event) => onChange(applySettings(question, { eachRowRequired: event.target.checked || undefined }))} />
               {t('Exiger une réponse sur chaque ligne')}
@@ -152,7 +152,7 @@ function MatrixChoiceList({ kind, title, choices, references, rowEnable, nextOpt
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>{t(title ?? labels.title)}</legend>
+      <legend data-fq-group={{ ligne: 'rows', colonne: 'columns', option: 'choices' }[kind]}>{t(title ?? labels.title)}</legend>
       {choices.map((choice, index) => {
         const value = String(getChoiceValue(choice));
         const definition = typeof choice === 'object' ? choice : { value: choice };
@@ -162,7 +162,7 @@ function MatrixChoiceList({ kind, title, choices, references, rowEnable, nextOpt
         if (rowEnable) expressions.push(['enableIf', `Activer ${itemLabel} si`]);
         return (
           <div className="fq-choice-property" key={value}>
-            <label>
+            <label data-fq-property="text">
               {t('Libellé')} {t(labels.label)} {index + 1}
               <input
                 value={typeof text === 'string' ? text : getChoiceText(choice)}
@@ -232,14 +232,14 @@ function MatrixCellSettings({ question, references, sources, showValidators, nex
         />
       )}
       <fieldset className="fq-option-properties">
-        <legend>{t('Colonnes')}</legend>
+        <legend data-fq-group="columns">{t('Colonnes')}</legend>
         {columns.map((column, index) => {
           const cellType = column.cellType ?? 'default';
           const effectiveType = cellType === 'default' ? defaultType : cellType;
           return (
             <fieldset className="fq-option-properties" key={column.name}>
               <legend>{t('Colonne')} {index + 1}</legend>
-              <label>
+              <label data-fq-property="title">
                 {t('Libellé de la colonne')} {index + 1}
                 <input
                   value={column.title === undefined ? column.name : getSurveyText(column.title)}
@@ -254,7 +254,7 @@ function MatrixCellSettings({ question, references, sources, showValidators, nex
                 onChange={(nextType) => onChange(withColumn(column, { cellType: nextType }))}
               />
               {effectiveType === 'text' && isEditableText(column.inputType) && (
-                <label>
+                <label data-fq-property="inputType">
                   {t('Type de saisie de la colonne')} {index + 1}
                   <select
                     value={typeof column.inputType === 'string' ? column.inputType : 'text'}
@@ -348,7 +348,7 @@ function MatrixColumnExpressions({ column, matrix, effectiveType, references, so
         )}
         {choiceCellTypes.includes(effectiveType) && (
           <>
-            {canSelectSource && <label>
+            {canSelectSource && <label data-fq-property="choicesFromQuestion">
               {t('Source des choix de la cellule')}
               <select value={linked} onChange={(event) => onChange({ choicesFromQuestion: event.target.value || undefined })}>
                 <option value="">{t('Options de la matrice ou de la colonne')}</option>
@@ -357,7 +357,7 @@ function MatrixColumnExpressions({ column, matrix, effectiveType, references, so
               </select>
             </label>}
             {linked && canSelectSource && (
-              <SelectSetting label={t('Choix à reprendre dans la cellule')} value={column.choicesFromQuestionMode ?? 'all'}
+              <SelectSetting propertyKey="choicesFromQuestionMode" label={t('Choix à reprendre dans la cellule')} value={column.choicesFromQuestionMode ?? 'all'}
                 options={choiceSourceModes} onChange={(choicesFromQuestionMode) => onChange({ choicesFromQuestionMode })} />
             )}
             {!column.choicesFromQuestion && <ExpressionSettings definition={column} fields={choiceExpressionFields}
@@ -366,7 +366,7 @@ function MatrixColumnExpressions({ column, matrix, effectiveType, references, so
         )}
         {showValidators && (
           <>
-            <label>
+            <label data-fq-property="requiredErrorText">
               {t('Message pour une cellule obligatoire')}
               <input value={getSurveyText(column.requiredErrorText)} readOnly={!isEditableText(column.requiredErrorText)}
                 onChange={(event) => onChange({ requiredErrorText: event.target.value || undefined })} />
@@ -394,7 +394,7 @@ function CellTypeSetting({ label, value, inherited, onChange }: {
 }) {
   const { t } = useEditorLocalization();
   return (
-    <label>
+    <label data-fq-property="cellType">
       {label}
       <select value={value} onChange={(event) => onChange(event.target.value)}>
         {inherited !== undefined && (
@@ -449,7 +449,7 @@ function DynamicRowSettings({ question, onChange }: {
     <fieldset className="fq-option-properties">
       <legend>{t('Lignes dynamiques')}</legend>
       {canEditMatrixRowCounts(question) ? rowCountFields.map(({ name, label }) => (
-        <label key={name}>
+        <label data-fq-property={name} key={name}>
           {t(label)}
           <input
             ref={(input) => { inputs.current[name] = input; }}

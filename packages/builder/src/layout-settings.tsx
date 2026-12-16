@@ -78,21 +78,21 @@ export function ElementLayoutSettings({ definition, panel, grid, onChange }: {
     <fieldset className="fq-editor-fields fq-option-properties">
       <legend>{t('Mise en page')}</legend>
       {Object.entries(dimensions).map(([key, label]) => (
-        <DimensionSetting key={key} label={label} value={definition[key]} onChange={(value) => onChange({ [key]: value })} />
+        <DimensionSetting propertyKey={key} key={key} label={label} value={definition[key]} onChange={(value) => onChange({ [key]: value })} />
       ))}
       {grid && <>
-        {editableSpan ? <IntegerSetting label={t('Colonnes occupées')} value={span} min={1} max={maxGridColumns} placeholder={t('Automatique')}
+        {editableSpan ? <IntegerSetting propertyKey="colSpan" label={t('Colonnes occupées')} value={span} min={1} max={maxGridColumns} placeholder={t('Automatique')}
           onChange={(colSpan) => onChange({ colSpan })} /> : <p className="fq-editor-hint">{t('La portée de colonnes importée reste dans le JSON.')}</p>}
         <p className="fq-editor-hint">{t('La grille peut prendre la priorité sur les largeurs individuelles dans le rendu.')}</p>
       </>}
       {panel && !dynamic ? <ContainerLayout properties={definition} container={panel} grid={grid} onChange={onChange} /> : (
-        <SelectSetting label={t('Position du titre')} value={definition.titleLocation ?? 'default'} options={inheritedTitlePositions}
+        <SelectSetting propertyKey="titleLocation" label={t('Position du titre')} value={definition.titleLocation ?? 'default'} options={inheritedTitlePositions}
           onChange={(value) => onChange({ titleLocation: value === 'default' ? undefined : value })} />
       )}
-      {dynamic && <SelectSetting label={t('Position des titres du modèle')} value={definition.templateQuestionTitleLocation ?? 'default'}
+      {dynamic && <SelectSetting propertyKey="templateQuestionTitleLocation" label={t('Position des titres du modèle')} value={definition.templateQuestionTitleLocation ?? 'default'}
         options={{ default: 'Hériter', ...titlePositions }}
         onChange={(value) => onChange({ templateQuestionTitleLocation: value === 'default' ? undefined : value })} />}
-      {hasChoiceColumns(definition.type) && <SelectSetting label={t('Colonnes des options')} options={options}
+      {hasChoiceColumns(definition.type) && <SelectSetting propertyKey="colCount" label={t('Colonnes des options')} options={options}
         value={typeof optionColumns === 'number' ? String(optionColumns) : optionColumns}
         onChange={(value) => onChange({ colCount: Number(value) })} />}
     </fieldset>
@@ -118,9 +118,9 @@ function ContainerLayout({ properties, container, grid, onChange }: {
 
   return (
     <>
-      <SelectSetting label={t('Position des titres des questions')} value={properties.questionTitleLocation ?? 'default'}
+      <SelectSetting propertyKey="questionTitleLocation" label={t('Position des titres des questions')} value={properties.questionTitleLocation ?? 'default'}
         options={inheritedTitlePositions} onChange={(value) => onChange({ questionTitleLocation: value === 'default' ? undefined : value })} />
-      <DimensionSetting label={t('Largeur des titres alignés à gauche')} value={properties.questionTitleWidth}
+      <DimensionSetting propertyKey="questionTitleWidth" label={t('Largeur des titres alignés à gauche')} value={properties.questionTitleWidth}
         onChange={(questionTitleWidth) => onChange({ questionTitleWidth })} />
       {grid && (importedColumns !== undefined && !columns || columnCount > maxGridColumns ? (
         <p className="fq-editor-hint">{t('La configuration de cette grille reste dans le JSON.')}</p>
@@ -133,7 +133,12 @@ function ContainerLayout({ properties, container, grid, onChange }: {
   );
 }
 
-function DimensionSetting({ label, value, onChange }: { label: string; value: unknown; onChange: (value?: string) => void }) {
+function DimensionSetting({ propertyKey, label, value, onChange }: {
+  propertyKey: string;
+  label: string;
+  value: unknown;
+  onChange: (value?: string) => void;
+}) {
   const { t } = useEditorLocalization();
   const errorId = useId();
   const [invalid, setInvalid] = useState(false);
@@ -152,7 +157,7 @@ function DimensionSetting({ label, value, onChange }: { label: string; value: un
 
   return (
     <div>
-      <label>
+      <label data-fq-property={propertyKey}>
         {t(label)}
         <input defaultValue={typeof value === 'string' ? value : ''} placeholder={editable ? t('Automatique, ex. 50% ou 180px') : t('Valeur importée dans le JSON')}
           readOnly={!editable} spellCheck={false} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
@@ -216,11 +221,11 @@ function GridColumns({ count, columns = [], onChange }: { count: number; columns
 
   return (
     <fieldset className="fq-editor-fields fq-option-properties">
-      <legend>{t('Colonnes de la grille')}</legend>
+      <legend data-fq-group="gridLayoutColumns">{t('Colonnes de la grille')}</legend>
       <p className="fq-editor-hint">{t('Laissez une largeur vide pour répartir l’espace restant.')}</p>
       {indices.map((index) => (
         <div className="fq-editor-fields" key={index}>
-          <label>
+          <label data-fq-property="width">
             {t('Largeur de la colonne')} {index + 1} (%)
             <input type="number" min={0} max={100} step="any" placeholder={t('Automatique')}
               value={widths[index] ?? getWidth(index) ?? ''}
@@ -230,7 +235,7 @@ function GridColumns({ count, columns = [], onChange }: { count: number; columns
                 setWidths({ ...widths, [index]: value });
               }} />
           </label>
-          <DimensionSetting label={t('Largeur des titres de la colonne {0}', index + 1)} value={columns[index]?.questionTitleWidth}
+          <DimensionSetting propertyKey="questionTitleWidth" label={t('Largeur des titres de la colonne {0}', index + 1)} value={columns[index]?.questionTitleWidth}
             onChange={(questionTitleWidth) => {
               const next = [...columns];
               updateColumn(index, { questionTitleWidth }, next);

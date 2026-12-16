@@ -7,7 +7,8 @@ import type { SurveyReferenceOptions } from './survey-reference-field.js';
 
 const formatDate = new Intl.DateTimeFormat('fr', { dateStyle: 'long', timeZone: 'UTC' });
 
-export function SelectSetting({ label, value, options, onChange }: {
+export function SelectSetting({ propertyKey, label, value, options, onChange }: {
+  propertyKey?: string;
   label: string;
   value: unknown;
   options: Record<string, string>;
@@ -16,7 +17,7 @@ export function SelectSetting({ label, value, options, onChange }: {
   const { t } = useEditorLocalization();
   const normalized = typeof value === 'string' ? Object.keys(options).find((key) => key.toLowerCase() === value.toLowerCase()) : undefined;
   return (
-    <label>
+    <label data-fq-property={propertyKey}>
       {label}
       <select value={normalized ?? ''} onChange={(event) => onChange(event.target.value)}>
         {!normalized && <option value="" disabled>{t('Valeur importée dans le JSON')}</option>}
@@ -33,13 +34,13 @@ export function CommentSettings({ question, onChange }: {
   const { t } = useEditorLocalization();
   return (
     <>
-      <IntegerSetting
+      <IntegerSetting propertyKey="rows"
         label={t('Nombre de lignes')}
         value={question.rows}
         placeholder="4"
         onChange={(rows) => onChange({ ...question, rows })}
       />
-      <IntegerSetting
+      <IntegerSetting propertyKey="maxLength"
         label={t('Nombre maximal de caractères')}
         value={question.maxLength}
         placeholder={t('Sans limite')}
@@ -49,7 +50,8 @@ export function CommentSettings({ question, onChange }: {
   );
 }
 
-export function IntegerSetting({ label, value, placeholder, min = 1, max, onChange }: {
+export function IntegerSetting({ propertyKey, label, value, placeholder, min = 1, max, onChange }: {
+  propertyKey?: string;
   label: string;
   value?: number;
   placeholder: string;
@@ -62,7 +64,7 @@ export function IntegerSetting({ label, value, placeholder, min = 1, max, onChan
   const [invalid, setInvalid] = useState(false);
 
   return (
-    <div>
+    <div data-fq-property={propertyKey}>
       <label>
         {label}
         <input
@@ -150,7 +152,7 @@ export function RangeSettings({ question, references, onChange }: {
 
         return (
           <div key={bound}>
-            <label>
+            <label data-fq-property={bound}>
               {t(label)}
               <input
                 ref={ref}
@@ -165,7 +167,7 @@ export function RangeSettings({ question, references, onChange }: {
               />
             </label>
             {fieldError && <p className="fq-field-error" id={errorId} role="status">{t(fieldError)}</p>}
-            <InputExpressionSetting label={expressionLabel} value={expression} references={references} onChange={(next) => {
+            <InputExpressionSetting propertyKey={property} label={expressionLabel} value={expression} references={references} onChange={(next) => {
               setError(undefined);
               editedBounds.current.delete(bound);
               onChange({ ...question, [bound]: legacyExpression ? undefined : value, [property]: next });

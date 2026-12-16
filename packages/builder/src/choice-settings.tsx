@@ -70,7 +70,7 @@ export function ChoiceSettings({ question, sources, references, onChange, onAddC
     <>
       <fieldset className="fq-option-properties">
         <legend>{t('Source des options')}</legend>
-        <label>
+        <label data-fq-property="choicesFromQuestion choicesByUrl">
           {t('Source des choix')}
           <select value={source} onChange={(event) => changeSource(event.target.value)}>
             <option value="local">{t('Options de cette question')}</option>
@@ -83,12 +83,12 @@ export function ChoiceSettings({ question, sources, references, onChange, onAddC
             </optgroup>
           </select>
         </label>
-        {linkedQuestion && <SelectSetting label={t('Choix à reprendre')} value={question.choicesFromQuestionMode ?? 'all'}
+        {linkedQuestion && <SelectSetting propertyKey="choicesFromQuestionMode" label={t('Choix à reprendre')} value={question.choicesFromQuestionMode ?? 'all'}
           options={choiceSourceModes} onChange={(choicesFromQuestionMode) => onChange({ ...question, choicesFromQuestionMode })} />}
         {!linkedQuestion && hasRemote && (
           <>
             {apiFields.filter(([key]) => key !== 'imageLinkName' || question.type === 'imagepicker').map(([key, label]) => (
-              <label key={key}>
+              <label data-fq-property={key} key={key}>
                 {t(label)}
                 <input value={getSurveyText(remote[key])} readOnly={!isEditableText(remote[key])}
                   placeholder={key === 'url' ? '/api/salles-test' : undefined}
@@ -101,7 +101,7 @@ export function ChoiceSettings({ question, sources, references, onChange, onAddC
                 />
               </label>
             ))}
-            <label className="fq-required-checkbox">
+            <label data-fq-property="allowEmptyResponse" className="fq-required-checkbox">
               <input type="checkbox" checked={remote.allowEmptyResponse === true}
                 onChange={(event) => changeRemote('allowEmptyResponse', event.target.checked)} />
               {t('Accepter une liste vide')}
@@ -113,11 +113,11 @@ export function ChoiceSettings({ question, sources, references, onChange, onAddC
       {!linkedQuestion && (
         <fieldset className="fq-option-properties">
           <legend>{t('Tri et filtres')}</legend>
-          <SelectSetting label={t('Ordre des choix')} value={question.choicesOrder ?? 'none'} options={orders}
+          <SelectSetting propertyKey="choicesOrder" label={t('Ordre des choix')} value={question.choicesOrder ?? 'none'} options={orders}
             onChange={(choicesOrder) => onChange({ ...question, choicesOrder })} />
-          <InputExpressionSetting label={t('Afficher les choix si')} value={question.choicesVisibleIf} references={references}
+          <InputExpressionSetting propertyKey="choicesVisibleIf" label={t('Afficher les choix si')} value={question.choicesVisibleIf} references={references}
             onChange={(choicesVisibleIf) => onChange({ ...question, choicesVisibleIf })} />
-          <InputExpressionSetting label={t('Activer les choix si')} value={question.choicesEnableIf} references={references}
+          <InputExpressionSetting propertyKey="choicesEnableIf" label={t('Activer les choix si')} value={question.choicesEnableIf} references={references}
             onChange={(choicesEnableIf) => onChange({ ...question, choicesEnableIf })} />
         </fieldset>
       )}
@@ -131,13 +131,13 @@ export function ChoiceSettings({ question, sources, references, onChange, onAddC
         <legend>{t('Options spéciales')}</legend>
         {special.map(([flag, text, label]) => (
           <div className="fq-editor-fields" key={flag}>
-            <label className="fq-required-checkbox">
+            <label data-fq-property={flag} className="fq-required-checkbox">
               <input type="checkbox" checked={question[flag] === true}
                 onChange={(event) => onChange({ ...question, [flag]: event.target.checked })} />
               {t(label)}
             </label>
             {question[flag] === true && (
-              <label>
+              <label data-fq-property={text}>
                 {t('Libellé ·')} {t(label)}
                 <input value={getSurveyText(question[text])} readOnly={!isEditableText(question[text])}
                   placeholder={t(label)} onChange={(event) => onChange({ ...question, [text]: event.target.value || undefined }, true)} />
@@ -181,14 +181,14 @@ function LocalChoices({ question, references, onChange, onAddChoice, onRemoveCho
 
   return (
     <fieldset className="fq-option-properties" ref={list}>
-      <legend>{t('Options')}</legend>
+      <legend data-fq-group="choices">{t('Options')}</legend>
       {choices.length === 0 && <small className="fq-editor-hint">{t('Ajoutez une option pour permettre la saisie.')}</small>}
       {choices.map((choice, index) => {
         const imageLink = typeof choice === 'object' ? choice.imageLink : undefined;
         const imageAddress = getSurveyText(imageLink);
         return (
           <div className="fq-choice-property" key={JSON.stringify(getChoiceValue(choice))}>
-            <label>
+            <label data-fq-property="text">
               {imagePicker ? t('Libellé de l’image {0}', index + 1) : t('Option {0}', index + 1)}
               <input
                 value={typeof choice === 'object' && typeof choice.text === 'string' ? choice.text : getChoiceText(choice)}
@@ -203,7 +203,7 @@ function LocalChoices({ question, references, onChange, onAddChoice, onRemoveCho
               />
             </label>
             {imagePicker && (
-              <label>
+              <label data-fq-property="imageLink">
                 {t('Adresse de l’image')} {index + 1}
                 <input
                   inputMode="url"
@@ -226,10 +226,10 @@ function LocalChoices({ question, references, onChange, onAddChoice, onRemoveCho
                     if (confirmed) valueToFocus.current = value;
                     else restoreFocus();
                   })} />
-                <InputExpressionSetting label={t('Afficher l’option {0} si', index + 1)}
+                <InputExpressionSetting propertyKey="visibleIf" label={t('Afficher l’option {0} si', index + 1)}
                   value={typeof choice === 'object' ? choice.visibleIf : undefined} references={references}
                   onChange={(value) => updateChoice(choice, 'visibleIf', value)} />
-                <InputExpressionSetting label={t('Activer l’option {0} si', index + 1)}
+                <InputExpressionSetting propertyKey="enableIf" label={t('Activer l’option {0} si', index + 1)}
                   value={typeof choice === 'object' ? choice.enableIf : undefined} references={references}
                   onChange={(value) => updateChoice(choice, 'enableIf', value)} />
               </div>
@@ -279,7 +279,7 @@ function ChoiceValueSetting({ index, choice, choices, onApply }: {
   }
 
   return (
-    <>
+    <div data-fq-property="value" className="fq-editor-fields">
       <SelectSetting label={t('Type de la valeur {0}', index + 1)} value={type} options={valueTypes}
         onChange={setType} />
       <label>
@@ -293,6 +293,6 @@ function ChoiceValueSetting({ index, choice, choices, onApply }: {
         onClick={() => onApply(value, () => field.current?.focus())}>
         {t('Appliquer la valeur')} {index + 1}
       </button>
-    </>
+    </div>
   );
 }
