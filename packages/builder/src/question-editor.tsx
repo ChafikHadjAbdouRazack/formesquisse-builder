@@ -2,7 +2,7 @@ import type { createFormesquisseCollaboration } from './collaboration.js';
 import { draftKeys } from './collaboration-structure.js';
 import { DndContext, PointerSensor, useDndContext, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
-import { lazy, Suspense, useImperativeHandle, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useImperativeHandle, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, CSSProperties, KeyboardEvent, ReactNode, Ref, RefObject } from 'react';
 import { EditorLocalization, useEditorLanguage, useEditorLocalization } from './editor-localization.js';
 import type { FormesquisseDestination } from './survey-document.js';
@@ -390,7 +390,6 @@ function DraftEditor({
   const previewQuestions = useMemo(() => editableQuestion && !selectedTemplate && getConditionQuestions(editableQuestion, conditions),
     [editableQuestion, selectedTemplate, conditions]);
   const preservedExpressions = useMemo(() => inspectPreservedExpressions(draft, conditions, elements), [draft, conditions, elements]);
-  const translationGroups = useMemo(() => getTranslationGroups(draft, elements, t), [draft, elements, t]);
   const selectedDependents = editableQuestion && getAffectedRules([editableQuestion]);
   const selectedConditions = editableQuestion ? conditions.get(editableQuestion) : undefined;
   const conditionSources = editableQuestion ? getConditionSources(editableQuestion, selectedTemplate) : [];
@@ -462,7 +461,7 @@ function DraftEditor({
   const [refusal, setRefusal] = useState<string>();
 
   // Run host code in the event handler, outside React's replayable state updaters.
-  function setHistory(update: (previous: typeof history) => typeof history, source: FormesquisseChangeSource = 'editor') {
+  const setHistory = useCallback((update: (previous: typeof history) => typeof history, source: FormesquisseChangeSource = 'editor') => {
     const previous = latest.current;
     const next = update(previous);
     if (next.current.document !== previous.current.document) {
@@ -485,7 +484,7 @@ function DraftEditor({
     latest.current = next;
     renderHistory(next);
     return true;
-  }
+  }, []);
 
   useEffect(() => {
     if (currentDocument === latest.current.current.document && currentDocument !== reportedDocument.current) {
@@ -585,7 +584,7 @@ function DraftEditor({
 
   function openPreview() {
     const schema = structuredClone(toSurveySchema(draft));
-    const locales = getSurveyLocales(draft, translationGroups.flatMap((group) => group.fields));
+    const locales = getSurveyLocales(draft, getTranslationGroups(draft, elements, t).flatMap((group) => group.fields));
     setPreview({ schema, locales });
   }
 
@@ -748,10 +747,11 @@ function DraftEditor({
     else setAnnouncement(definition ? t('Calcul appliqué.') : t('Calcul retiré.'));
   }
 
-  function select(selection: EditorSelection) {
+  const select = useCallback((selection: EditorSelection) => {
     setFallback(false);
     setHistory((previous) => ({ ...previous, current: { ...previous.current, selection } }));
-  }
+  }, [setHistory]);
+  const selectElement = useCallback((elementId: number) => select({ pageId: page.id, elementId }), [page.id, select]);
 
   // Only named, unambiguous paths can be shared across independent drafts.
   const locationKey = onLocationChange && JSON.stringify([page.properties.name,
@@ -1716,7 +1716,7 @@ function DraftEditor({
                 previewLocale: getOpeningLocale(draft.properties),
                 previewTheme: draft.properties[surveyThemeKey],
                 readOnly,
-                onSelect: (elementId) => select({ pageId: page.id, elementId }),
+                onSelect: selectElement,
               }} />
             )}
           </section>
@@ -1939,7 +1939,7 @@ function DraftEditor({
         <SurveyThemeEditor value={draft.properties[surveyThemeKey]} onChange={changeTheme} readOnly={readOnly} />
       </EditorTabPanel>
       <EditorTabPanel headingId={headingId} name="translations" active={activeTab} visible={showTab('translations')}>
-        <SurveyTranslationsEditor draft={draft} groups={translationGroups} onRemoveLocale={removeTranslationLocale} readOnly={readOnly}
+        <SurveyTranslationsEditor draft={draft} elements={elements} onRemoveLocale={removeTranslationLocale} readOnly={readOnly}
           onChange={(next, fromInput) => setPages(next.pages, { properties: next.properties, fromInput })} />
       </EditorTabPanel>
       <EditorTabPanel headingId={headingId} name="json" active={activeTab} visible={showTab('json')}>
