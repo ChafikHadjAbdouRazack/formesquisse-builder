@@ -429,10 +429,71 @@
   max-width: 100%;
 }
 
-.fq-card-slot {
+.fq-palette-preview {
+  display: block;
+  width: fit-content;
+  max-width: 16rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--fq-accent);
+  color: var(--fq-accent-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  box-shadow: 0 3px 10px #15282d33;
+}
+
+.fq-question-list,
+.fq-question-slot,
+.fq-card-slot,
+.fq-panel-contents,
+.fq-editor-empty-page,
+.fq-page-button {
   position: relative;
 }
 
+/* Extend each half through the gap without shifting the layout during a drag. */
+.fq-insert-before,
+.fq-insert-after,
+.fq-page-end {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+}
+
+.fq-insert-before { inset-block: -0.3125rem 50%; }
+.fq-insert-after { inset-block: 50% -0.3125rem; }
+.fq-question-slot[data-panel] > .fq-card-slot > .fq-insert-after { inset-block-end: 0; }
+.fq-page-end { top: 100%; height: 1rem; }
+
+.fq-question-slot[data-columns] > .fq-card-slot > .fq-insert-before {
+  inset-block: -0.3125rem;
+  inset-inline: -0.3125rem 50%;
+}
+
+.fq-question-slot[data-columns] > .fq-card-slot > .fq-insert-after {
+  inset-block: -0.3125rem;
+  inset-inline: 50% -0.3125rem;
+}
+
+.fq-question-slot[data-columns][data-drop-position]::after {
+  inset-block: 0;
+  width: 0.1875rem;
+  height: auto;
+}
+
+.fq-question-slot[data-columns][data-drop-position='before']::after {
+  inset-inline: -0.375rem auto;
+}
+
+.fq-question-slot[data-columns][data-drop-position='after']::after {
+  inset-inline: auto -0.375rem;
+}
+
+.fq-editor-empty-page[data-drop-target]::after,
+.fq-panel-contents[data-drop-target]::after,
+.fq-page-button[data-drop-target]::after,
+.fq-page-end[data-drop-target]::after,
+.fq-question-slot[data-drop-position]::after,
 .fq-card-slot[data-drop-position]::after {
   position: absolute;
   inset-inline: 2.375rem 0;
@@ -443,10 +504,23 @@
   content: '';
 }
 
+.fq-editor-empty-page[data-drop-target]::after,
+.fq-panel-contents[data-drop-target]::after,
+.fq-page-button[data-drop-target]::after {
+  inset-inline: 0.25rem;
+  bottom: 0.125rem;
+}
+
+.fq-page-end[data-drop-target]::after {
+  top: 0.25rem;
+}
+
+.fq-question-slot[data-drop-position='before']::after,
 .fq-card-slot[data-drop-position='before']::after {
   top: -0.375rem;
 }
 
+.fq-question-slot[data-drop-position='after']::after,
 .fq-card-slot[data-drop-position='after']::after {
   bottom: -0.375rem;
 }

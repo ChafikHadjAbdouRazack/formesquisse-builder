@@ -1,4 +1,5 @@
-import { useDraggable } from '@dnd-kit/core';
+import { DragOverlay, pointerWithin, useDndContext, useDraggable } from '@dnd-kit/core';
+import type { CollisionDetection, Modifier } from '@dnd-kit/core';
 import { useState } from 'react';
 import type { Container } from './survey-document.js';
 import { useEditorLocalization } from './editor-localization.js';
@@ -69,7 +70,7 @@ export function QuestionPalette({ entries, configuration, readOnly }: {
 }
 
 function PaletteButton({ id, label, description, icon, onAdd, disabled }: PaletteEntry & { disabled: boolean }) {
-  const drag = useDraggable({ id, disabled });
+  const drag = useDraggable({ id, disabled, data: { paletteLabel: label } });
   return (
     <button className="fq-palette-button" type="button" ref={drag.setNodeRef}
       {...drag.listeners} data-dragging={drag.isDragging || undefined} onClick={() => onAdd()}>
@@ -80,5 +81,37 @@ function PaletteButton({ id, label, description, icon, onAdd, disabled }: Palett
       </span>
       <span className="fq-palette-add" aria-hidden="true">+</span>
     </button>
+  );
+}
+
+// Card moves keep their original targets. Palette inserts use the two halves
+// of each card and prefer descendants over enclosing panel drop zones.
+export const detectEditorDrop: CollisionDetection = (args) => {
+  const palette = args.active.data.current?.paletteLabel !== undefined;
+  const droppableContainers = args.droppableContainers.filter(({ data }) =>
+    palette ? !data.current?.moveOnly : !data.current?.insertion);
+  const hits = pointerWithin({ ...args, droppableContainers });
+  if (!palette) return hits;
+
+  return hits.filter(hit => !hits.some(other => other.id !== hit.id &&
+    hit.data?.droppableContainer.node.current?.contains(other.data?.droppableContainer.node.current)));
+};
+
+const followPointer: Modifier = ({ transform, activatorEvent, activeNodeRect }) => {
+  if (!(activatorEvent instanceof PointerEvent) || !activeNodeRect) return transform;
+  return {
+    ...transform,
+    x: transform.x + activatorEvent.clientX - activeNodeRect.left + 12,
+    y: transform.y + activatorEvent.clientY - activeNodeRect.top + 12,
+  };
+};
+
+export function PalettePreview() {
+  const { active } = useDndContext();
+  const label = active?.data.current?.paletteLabel;
+  return (
+    <DragOverlay dropAnimation={null} modifiers={[followPointer]} style={{ pointerEvents: 'none' }}>
+      {label && <span aria-hidden="true" className="fq-palette-preview">{label}</span>}
+    </DragOverlay>
   );
 }

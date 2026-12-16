@@ -40,6 +40,23 @@ export function getContainerId(container: Container) {
   return `${isPanel(container) ? 'panel' : 'page'}-${container.id}`;
 }
 
+// Resolve the anchor against the current layout, even if the document
+// changed during the drag. Never append silently when an anchor disappeared.
+export function getPaletteInsertion(
+  elements: ElementLocation[],
+  containers: ContainerLocation[],
+  target: string | { anchor: number; side: 'before' | 'after' },
+) {
+  if (typeof target === 'string') {
+    const destination = containers.find(({ container }) => getContainerId(container) === target);
+    if (destination) return { destination, position: destination.container.elements.length };
+    return;
+  }
+
+  const anchor = elements.find(({ entry }) => entry.id === target.anchor);
+  if (anchor) return { destination: anchor.parent, position: anchor.index + (target.side === 'after' ? 1 : 0) };
+}
+
 export function getContainerPath({ page, panels }: ContainerLocation) {
   return [getPageTitle(page), ...panels.map(({ definition }) => getQuestionTitle(definition))].join(' › ');
 }
