@@ -1,6 +1,9 @@
 import { DragOverlay, pointerWithin, useDndContext, useDraggable } from '@dnd-kit/core';
 import type { CollisionDetection, Modifier } from '@dnd-kit/core';
-import { useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { getContainerId, getContainerPath, type ContainerLocation } from './survey-layout.js';
+import { getPageTitle } from './survey-document.js';
+import { getQuestionTitle } from './question-types.js';
 import type { Container } from './survey-document.js';
 import { useEditorLocalization } from './editor-localization.js';
 import type { FormesquissePaletteConfiguration, FormesquissePaletteItem } from './editor-configuration.js';
@@ -13,12 +16,27 @@ export interface PaletteEntry {
   onAdd: (container?: Container, index?: number) => boolean | undefined;
 }
 
-export function QuestionPalette({ entries, configuration, readOnly }: {
+type Insert = (item: PaletteEntry, destination: ContainerLocation, position: number) => void;
+
+export function QuestionPalette({ entries, configuration, readOnly, containers, initial, onInsert, onMissing }: {
+  containers: ContainerLocation[];
+  initial: Container;
+  onInsert: Insert;
+  onMissing: () => void;
   readOnly: boolean;
   entries: PaletteEntry[];
   configuration?: FormesquissePaletteConfiguration;
 }) {
   const { t } = useEditorLocalization();
+  const [choice, setChoice] = useState<{ id: string; source: HTMLButtonElement }>();
+  const item = entries.find(entry => entry.id === choice?.id);
+  function close() {
+    choice?.source.focus();
+    setChoice(undefined);
+  }
+  function choose(id: string, source: HTMLButtonElement) {
+    setChoice({ id, source });
+  }
   const [query, setQuery] = useState('');
   const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const search = normalize(query.trim());
@@ -31,7 +49,7 @@ export function QuestionPalette({ entries, configuration, readOnly }: {
     if (!entry) return null;
     remaining.delete(id);
     const configured = { ...entry, label: item.label ?? entry.label };
-    return matches(configured) ? <PaletteButton disabled={readOnly} key={id} {...configured} /> : null;
+    return matches(configured) ? <PaletteButton choose={choose} disabled={readOnly} key={id} {...configured} /> : null;
   }
 
   const categories = configuration?.categories?.map((category) => {
@@ -58,29 +76,117 @@ export function QuestionPalette({ entries, configuration, readOnly }: {
     <div className="fq-palette-layout" data-compact={configuration?.compact || undefined}>
       <input type="search" className="fq-palette-search" aria-label={t('Rechercher un type')}
         placeholder={t('Rechercher un type')} value={query} onChange={event => setQuery(event.target.value)} />
+      {choice && <InsertionDialog initial={initial} containers={containers} item={readOnly ? undefined : item}
+        onCancel={close} onMissing={() => { close(); onMissing(); }}
+        onInsert={(entry, destination, position) => { close(); onInsert(entry, destination, position); }} />}
       {categories}
       {!filtered.length && !categories?.length && <span role="status">{t('Aucun résultat.')}</span>}
       {filtered.length > 0 && (
         <div className="fq-editor-palette">
-          {filtered.map((entry) => <PaletteButton disabled={readOnly} key={entry.id} {...entry} />)}
+          {filtered.map((entry) => <PaletteButton choose={choose} disabled={readOnly} key={entry.id} {...entry} />)}
         </div>
       )}
     </div>
   );
 }
 
-function PaletteButton({ id, label, description, icon, onAdd, disabled }: PaletteEntry & { disabled: boolean }) {
+function InsertionDialog({ initial, containers, item, onCancel, onMissing, onInsert }: {
+  initial: Container;
+  containers: ContainerLocation[];
+  item?: PaletteEntry;
+  onCancel: () => void;
+  onMissing: () => void;
+  onInsert: Insert;
+}) {
+  const { t } = useEditorLocalization();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useId();
+  const [containerId, setContainerId] = useState(() => getContainerId(initial));
+  // Keep the following element as an anchor across independent remote edits.
+  const [before, setBefore] = useState<number>();
+  const destination = containers.find(location => getContainerId(location.container) === containerId);
+  const fields = destination?.container.elements ?? [];
+  const position = before === undefined ? fields.length : fields.findIndex(field => field.id === before);
+  useLayoutEffect(() => {
+    if (!destination || !item || position < 0) onMissing();
+    else if (!dialog.current?.open) dialog.current?.showModal();
+  }, [destination, item, position, onMissing]);
+  if (!destination || !item || position < 0) return null;
+
+  function changeContainer(id: string) {
+    setContainerId(id);
+    setBefore(undefined);
+  }
+
+  function cancel() {
+    dialog.current?.close();
+    onCancel();
+  }
+
+  return (
+    <dialog ref={dialog} className="fq-delete-dialog fq-insertion-dialog" aria-labelledby={heading}
+      onKeyDown={event => event.stopPropagation()} onCancel={cancel}>
+      <h2 id={heading}>{t('Insérer à…')} {item.label}</h2>
+      <div className="fq-editor-fields">
+        <label>{t('Page de destination')}
+          <select value={getContainerId(destination.page)} onChange={event => changeContainer(event.target.value)}>
+            {containers.filter(location => !location.panels.length).map(({ page }, index) =>
+              <option key={page.id} value={getContainerId(page)}>{index + 1} · {getPageTitle(page)}</option>)}
+          </select>
+        </label>
+        <label>{t('Conteneur')}
+          <select value={containerId} onChange={event => changeContainer(event.target.value)}>
+            {containers.filter(location => location.page === destination.page).map((location, index) =>
+              <option key={getContainerId(location.container)} value={getContainerId(location.container)}>
+                {index + 1} · {location.panels.length ? getContainerPath(location) : t('À la racine de la page')}
+              </option>)}
+          </select>
+        </label>
+        <label>{t('Position d’insertion')}
+          <select value={before ?? ''} onChange={event => setBefore(event.target.value ? Number(event.target.value) : undefined)}>
+            {fields.map(({ id, definition }, index) =>
+              <option key={id} value={id}>{index + 1} · {t('Avant « {0} »', getQuestionTitle(definition))}</option>)}
+            <option value="">{fields.length + 1} · {t('En fin de liste')}</option>
+          </select>
+        </label>
+      </div>
+      <div className="fq-editor-actions">
+        <button type="button" className="fq-editor-button" onClick={cancel}>{t('Annuler')}</button>
+        <button type="button" className="fq-editor-button" onClick={() => {
+          dialog.current?.close();
+          onInsert(item, destination, position);
+        }}>{t('Insérer')}</button>
+      </div>
+    </dialog>
+  );
+}
+
+function PaletteButton({ id, label, description, icon, onAdd, disabled, choose }: PaletteEntry & {
+  disabled: boolean;
+  choose: (id: string, source: HTMLButtonElement) => void;
+}) {
+  const { t } = useEditorLocalization();
   const drag = useDraggable({ id, disabled, data: { paletteLabel: label } });
   return (
-    <button className="fq-palette-button" type="button" ref={drag.setNodeRef}
-      {...drag.listeners} data-dragging={drag.isDragging || undefined} onClick={() => onAdd()}>
-      <span className="fq-type-icon" aria-hidden="true">{icon}</span>
-      <span>
-        <strong>{label}</strong>
-        {description && <small>{description}</small>}
-      </span>
-      <span className="fq-palette-add" aria-hidden="true">+</span>
-    </button>
+    <div className="fq-palette-entry">
+      <button className="fq-palette-button" type="button" ref={drag.setNodeRef}
+        onPointerDown={event => {
+          if (event.pointerType !== 'touch' || (event.target as Element).closest('.fq-type-icon')) {
+            drag.listeners?.onPointerDown(event);
+          }
+        }} data-dragging={drag.isDragging || undefined} onClick={() => onAdd()}>
+        <span className="fq-type-icon" aria-hidden="true">{icon}</span>
+        <span>
+          <strong>{label}</strong>
+          {description && <small>{description}</small>}
+        </span>
+        <span className="fq-palette-add" aria-hidden="true">+</span>
+      </button>
+      {!disabled && <button type="button" className="fq-palette-insert" aria-haspopup="dialog"
+        aria-label={t('Insérer à… {0}', label)} onClick={event => choose(id, event.currentTarget)}>
+        {t('Insérer à…')}
+      </button>}
+    </div>
   );
 }
 

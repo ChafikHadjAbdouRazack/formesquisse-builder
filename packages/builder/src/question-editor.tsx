@@ -1,6 +1,6 @@
 import type { createFormesquisseCollaboration } from './collaboration.js';
 import { draftKeys } from './collaboration-structure.js';
-import { DndContext, PointerSensor, useDroppable, useSensor } from '@dnd-kit/core';
+import { DndContext, PointerSensor, useDndContext, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { lazy, Suspense, useImperativeHandle, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, CSSProperties, KeyboardEvent, ReactNode, Ref, RefObject } from 'react';
@@ -297,6 +297,10 @@ function DraftEditor({
   const propertiesId = `${headingId}-properties`;
   const pointerSensor = useSensor(PointerSensor, { activationConstraint: { distance: 6 } });
   const page = pages.find(({ id }) => id === selection.pageId) ?? pages[0];
+  const [hoverPage, setHoverPage] = useState<number>();
+  const displayedPage = pages.find(current => current.id === hoverPage) ?? page;
+  const dragSource = useRef<HTMLElement | null>(null);
+  const dragTarget = useRef<DragEndEvent['over']>(null);
   const selected = elements.find(({ entry }) => entry.id === selection.elementId);
   const selectedDefinition = selected?.entry.definition;
   const designerGroups = getPropertyGroups(propertyGroups, selectedDefinition ? { type: selectedDefinition.type } : 'page');
@@ -323,7 +327,7 @@ function DraftEditor({
   const conditionSources = editableQuestion ? getConditionSources(editableQuestion, selectedTemplate) : [];
   const hasComplexConditions = Boolean(pendingChange?.preserved?.length);
   const formTitle = getSurveyText(draft.properties.title);
-  const pageDescription = getSurveyText(page.properties.description);
+  const pageDescription = getSurveyText(displayedPage.properties.description);
   const gridLayout = draft.properties.gridLayoutEnabled === true;
   const globalReferences = getReferences();
   const selectedReferences = selectedTemplate ? getReferences(selectedTemplate) : globalReferences;
@@ -1143,18 +1147,54 @@ function DraftEditor({
     return true;
   }
 
+  function insertAt(item: PaletteEntry, destination: ContainerLocation, position: number) {
+    if (!canEdit() || !item.onAdd(destination.container, position)) return;
+    pendingFocus.current = 'element';
+    setAnnouncement(t('Ajout dans « {0} », position {1}.', getContainerPath(destination), position + 1));
+  }
+
+  function resolveDrop(over: DragEndEvent['over']) {
+    if (!over) return;
+    return getPaletteInsertion(elements, containers, over.data.current?.insertion ?? over.data.current?.containerId ?? over.id);
+  }
+
+  function missingDestination() {
+    setRefusal(t('Insertion annulée. La destination ou le type n’est plus disponible.'));
+  }
+
+  function resetDrag() {
+    setHoverPage(undefined);
+    dragSource.current?.focus({ preventScroll: true });
+    dragSource.current = null;
+    dragTarget.current = null;
+  }
+
+  useEffect(() => {
+    function interrupt() {
+      if (dragSource.current) document.dispatchEvent(new PointerEvent('pointercancel'));
+    }
+    window.addEventListener('blur', interrupt);
+    return () => window.removeEventListener('blur', interrupt);
+  }, []);
+
+  // Cancel the pointer sensor before a remote deletion can expose another
+  // drop zone under the stationary pointer.
+  useLayoutEffect(() => {
+    if (dragSource.current && (readOnly || (dragTarget.current && !resolveDrop(dragTarget.current)))) {
+      document.dispatchEvent(new PointerEvent('pointercancel'));
+      missingDestination();
+    }
+  }, [pages, readOnly]);
+
   function finishDrag({ active, over }: DragEndEvent) {
+    resetDrag();
     const targetId = over?.data.current?.containerId ?? over?.id;
-    const item = paletteEntries.find(item => item.id === active.id);
-    if (item && over && canEdit()) {
-      const target = over.data.current?.insertion ?? targetId;
-      const insertion = getPaletteInsertion(elements, containers, target);
-      if (!insertion) return;
-      const { destination, position } = insertion;
-      if (item.onAdd(destination.container, position)) {
-        pendingFocus.current = 'element';
-        setAnnouncement(t('Ajout dans « {0} », position {1}.', getContainerPath(destination), position + 1));
-      }
+    if (active.data.current?.paletteLabel !== undefined) {
+      const item = paletteEntries.find(item => item.id === active.id);
+      const insertion = resolveDrop(over);
+      if (!over) setAnnouncement(t('Déplacement annulé.'));
+      else if (!item || !insertion) missingDestination();
+      else insertAt(item, insertion.destination, insertion.position);
       return;
     }
 
@@ -1405,6 +1445,23 @@ function DraftEditor({
         <DndContext
           sensors={[pointerSensor]}
           collisionDetection={detectEditorDrop}
+          autoScroll={{ threshold: { x: 0.08, y: 0.12 } }}
+          onDragStart={({ active, activatorEvent }) => {
+            if (active.data.current?.paletteLabel !== undefined && activatorEvent.target instanceof Element) {
+              dragSource.current = activatorEvent.target.closest('button');
+              setAnnouncement('');
+            }
+          }}
+          onDragOver={({ over }) => {
+            if (!dragSource.current) return;
+            dragTarget.current = over;
+            const insertion = resolveDrop(over);
+            if (!insertion) return;
+            const { destination, position } = insertion;
+            if (over?.id === getContainerId(destination.page)) setHoverPage(destination.page.id);
+            setAnnouncement(t('Destination « {0} », position {1}.', getContainerPath(destination), position + 1));
+          }}
+          onDragCancel={resetDrag}
           onDragEnd={finishDrag}
           accessibility={{
             announcements: {
@@ -1433,7 +1490,8 @@ function DraftEditor({
               </p>
             )}
             {!hasPalette && <p className="fq-editor-hint">{t('Aucun type disponible.')}</p>}
-            <QuestionPalette readOnly={readOnly} configuration={palette} entries={paletteEntries} />
+            <QuestionPalette readOnly={readOnly} configuration={palette} entries={paletteEntries}
+              containers={containers} initial={insertInto} onInsert={insertAt} onMissing={missingDestination} />
           </SidePanel>}
 
           <section className="fq-editor-panel fq-editor-page" aria-labelledby={`${headingId}-page`}>
@@ -1451,7 +1509,7 @@ function DraftEditor({
                 <PageButton
                   key={current.id}
                   page={current}
-                  active={current === page}
+                  active={current === displayedPage}
                   onSelect={() => select({ pageId: current.id })}
                 />
               ))}
@@ -1461,7 +1519,7 @@ function DraftEditor({
             </nav>
 
             <div className="fq-page-heading">
-              <h2 id={`${headingId}-page`}>{getPageTitle(page)}</h2>
+              <h2 id={`${headingId}-page`}>{getPageTitle(displayedPage)}</h2>
               {selected && propertiesVisibility !== 'hidden' && (
                 <button className="fq-editor-button" type="button" onClick={() => {
                   focusPageTitle();
@@ -1472,13 +1530,13 @@ function DraftEditor({
               )}
             </div>
             {pageDescription && <p className="fq-page-description">{pageDescription}</p>}
-            {page.elements.length === 0 ? (
-              <EmptyPage page={page} onAdd={hasPalette && !readOnly ? () => {
+            {displayedPage.elements.length === 0 ? (
+              <EmptyPage page={displayedPage} onAdd={hasPalette && !readOnly ? () => {
                 if (paletteToggle.current?.getClientRects().length && openPanel !== 'palette') togglePanel('palette');
                 else document.getElementById(paletteId)?.querySelector('input')?.focus();
               } : undefined} />
             ) : (
-              <ElementList container={page} selection={{
+              <ElementList container={displayedPage} selection={{
                 selectedId: selection.elementId,
                 selectedRef: selectedCard,
                 previewQuestions: previewQuestions || undefined,
@@ -1625,7 +1683,7 @@ function DraftEditor({
               />}
               {showProperty('description') && <SurveyReferenceField
                 label={t('Description de la page')} rows={2} references={globalReferences}
-                value={getSurveyText(page.properties.description)} readOnly={!isEditableText(page.properties.description)}
+                value={getSurveyText(displayedPage.properties.description)} readOnly={!isEditableText(page.properties.description)}
                 onChange={(description, fromInput) => updatePage(
                   { ...page, properties: { ...page.properties, description } }, { fromInput },
                 )}
@@ -1907,6 +1965,7 @@ function SidePanel({ id, placement, visibility, title, closeLabel, expanded, clo
   children: ReactNode;
 }) {
   const { t } = useEditorLocalization();
+  const { active } = useDndContext();
   return (
     <aside
       id={id}
@@ -1916,7 +1975,7 @@ function SidePanel({ id, placement, visibility, title, closeLabel, expanded, clo
       data-visibility={visibility}
       data-expanded={expanded || undefined}
       onKeyDown={(event) => {
-        if (expanded && event.key === 'Escape' && !event.defaultPrevented && closeRef.current?.getClientRects().length) {
+        if (!active && expanded && event.key === 'Escape' && !event.defaultPrevented && closeRef.current?.getClientRects().length) {
           event.preventDefault();
           onClose();
         }

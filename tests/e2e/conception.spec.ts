@@ -169,3 +169,122 @@ test('déplace une carte sans recréer le champ référencé ni afficher le type
   await page.mouse.up();
   expect((await exportForm(page, info, { delay: 75 })).definition.pages[0].elements).toEqual([dependent, source]);
 });
+
+test.describe('Insertion depuis la palette', () => {
+  test.use({ hasTouch: true });
+
+  test('produit le même JSON à 390 px et au clavier en navigation par liste RTL', async ({ page }, info) => {
+    const path = info.outputPath('deux-pages.json');
+    await writeFile(path, JSON.stringify({ pages: [
+      { name: 'Accueil', elements: [] },
+      { name: 'Séjour', elements: [{ type: 'paneldynamic', name: 'Voyageurs', templateElements: [
+        { type: 'text', name: 'Nom' }, { type: 'text', name: 'Prénom', startWithNewLine: false },
+      ] }] },
+    ] }));
+    await page.goto('formesquisse-builder/');
+    async function configureDesigner() {
+      await page.getByText('Options de la démo').click();
+      await page.getByText('Aperçu et réglages du concepteur').click();
+      await page.getByLabel('Navigation dans le concepteur').selectOption('select');
+      await page.getByText('Langue et apparence de l’éditeur').click();
+      await page.getByLabel('Sens de lecture de l’éditeur').selectOption('rtl');
+      await page.getByText('Options de la démo').click();
+    }
+    await configureDesigner();
+    const source = page.getByRole('button', { name: 'Insérer à… Date', exact: true });
+    const dialog = page.getByRole('dialog');
+    await confirmImport(page, path);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Palette', exact: true }).tap();
+    await source.tap();
+    await dialog.getByLabel('Page de destination').selectOption({ index: 1 });
+    await dialog.getByLabel('Conteneur').selectOption({ index: 1 });
+    await dialog.getByLabel('Position d’insertion').selectOption({ index: 1 });
+    await expect(dialog).toBeInViewport();
+    await dialog.getByRole('button', { name: 'Insérer' }).tap();
+    await expect(page.locator('.fq-card-select').nth(2)).toBeFocused();
+    const mobile = (await exportForm(page, info)).definition;
+    expect(mobile.pages[1].elements[0].templateElements).toMatchObject([
+      { name: 'Nom' }, { inputType: 'date' }, { name: 'Prénom' },
+    ]);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await confirmImport(page, path);
+    // Start both gestures from the same saved draft and identity counter.
+    await page.reload();
+    await configureDesigner();
+    await source.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(source).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByLabel('Page de destination')).toBeFocused();
+    for (const select of await dialog.getByRole('combobox').all()) {
+      await expect(select).toBeFocused();
+      await page.keyboard.press('2');
+      await expect(select.locator('option:checked')).toHaveText(/^2 ·/);
+      await page.keyboard.press('Tab');
+    }
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.fq-card-select').nth(2)).toBeFocused();
+    expect((await exportForm(page, info)).definition).toEqual(mobile);
+  });
+});
+
+test('survole une autre page et annule sans ajout ni changement de sélection', async ({ page }, info) => {
+  await page.goto('formesquisse-builder/');
+  await page.getByRole('button', { name: 'Ajouter une page' }).click();
+  const pages = page.locator('.fq-page-button');
+  for (const cancel of ['escape', 'interruption', 'sortie']) {
+    await dragType(page, 'Date', pages.first());
+    await expect(pages.first()).toHaveAttribute('aria-current', 'page');
+    if (cancel === 'escape') await page.keyboard.press('Escape');
+    if (cancel === 'interruption') await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointercancel')));
+    if (cancel === 'sortie') await page.mouse.move(3, 3);
+    await page.mouse.up();
+    await expect(page.locator('.fq-palette-preview')).toHaveCount(0);
+    await expect(page.locator('.fq-palette-button').filter({ hasText: 'Date' }).first()).toBeFocused();
+    await expect(pages.last()).toHaveAttribute('aria-current', 'page');
+  }
+  expect((await exportForm(page, info, { delay: 75 })).definition.pages.map((p: { elements: unknown[] }) => p.elements.length)).toEqual([0, 0]);
+});
+
+test('respecte le refus de l’hôte dans l’archive React et rend le focus à la source', async ({ page }) => {
+  await page.goto('exemple-react/');
+  await page.getByLabel('Activer les extensions').check();
+  const source = page.getByRole('button', { name: 'Insérer à… Oui / Non' });
+  await source.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Insérer' }).click();
+  await expect(page.getByRole('alert')).toContainText('Question Oui / Non interdite');
+  await expect(source).toBeFocused();
+  await expect(page.locator('.fq-card-select')).toHaveCount(0);
+});
+
+test('défile au toucher sur le texte et entraîne la page au bord depuis l’icône', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('formesquisse-builder/');
+  await page.getByRole('button', { name: 'Palette', exact: true }).click();
+  const client = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchCancel', x: number, y: number) =>
+    client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchCancel' ? [] : [{ x, y }] });
+  const item = page.locator('.fq-palette-button').nth(3);
+  const scroll = () => page.evaluate(() => window.scrollY);
+  await item.evaluate(node => node.scrollIntoView({ block: 'center' }));
+  const start = await scroll();
+  const label = (await item.locator('strong').boundingBox())!;
+  await touch('touchStart', label.x + 4, label.y);
+  await touch('touchMove', label.x + 4, label.y - 50);
+  await touch('touchMove', label.x + 4, label.y - 100);
+  await touch('touchCancel', 0, 0);
+  await expect.poll(scroll).toBeGreaterThan(start);
+  await expect(page.locator('.fq-palette-preview')).toHaveCount(0);
+  const icon = (await item.locator('.fq-type-icon').boundingBox())!;
+  await touch('touchStart', icon.x + 10, icon.y + 10);
+  await touch('touchMove', icon.x + 10, icon.y + 30);
+  await expect(page.locator('.fq-palette-preview')).toBeVisible();
+  const previous = await scroll();
+  await touch('touchMove', icon.x + 10, 836);
+  await expect.poll(scroll).toBeGreaterThan(previous);
+  await touch('touchCancel', 0, 0);
+  await expect(item).toBeFocused();
+  await expect(page.locator('.fq-card-select')).toHaveCount(0);
+});
