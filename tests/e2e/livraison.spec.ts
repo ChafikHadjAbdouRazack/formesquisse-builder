@@ -15,9 +15,9 @@ test('organise la palette hôte et conserve ses types SurveyJS après réimport'
   await expect(specialized).toHaveCount(0);
   await preset.check();
   await expect(palette.getByRole('heading', { level: 3 })).toHaveText(['Contact', 'Champs courants']);
-  await expect(palette.getByRole('button', { name: /Confirmation Oui\/Non|Réponse courte/ }))
+  await expect(palette.getByRole('button', { name: /^(Confirmation Oui\/Non|Réponse courte)/ }))
     .toHaveText([/Confirmation Oui\/Non/, /Réponse courte/]);
-  await expect(palette.getByRole('button', { name: /Curseur/ })).toBeVisible();
+  await expect(palette.getByRole('button', { name: /^Curseur/ })).toBeVisible();
   const description = palette.getByText('Une réponse libre sur une ligne', { exact: true });
   await expect(description).toBeVisible();
   await page.getByRole('checkbox', { name: 'Palette compacte' }).check();
@@ -163,7 +163,7 @@ test('ajoute et règle les sept types natifs puis rejoue le formulaire réimport
   await properties.getByLabel('Code de la devise').fill('EUR');
   const expressionName = await properties.getByLabel('Nom technique').inputValue();
 
-  await palette.getByRole('button', { name: /Bloc HTML/ }).press('Enter');
+  await palette.getByRole('button', { name: /^Bloc HTML/ }).press('Enter');
   await properties.getByRole('textbox', { name: 'Contenu HTML', exact: true }).fill(
     '<p><strong>Consigne de la régie</strong></p><script type="application/json" data-bloc-test>{}</script>',
   );
@@ -705,7 +705,7 @@ test('personnalise l’éditeur installé et retrouve les modèles après réimp
   await expect(designer).toBeFocused();
 
   const palette = page.getByRole('complementary', { name: 'Types de questions' });
-  await expect(palette.getByRole('button')).toHaveCount(5);
+  await expect(palette.locator('.fq-palette-button')).toHaveCount(5);
   await expect(palette.getByRole('button', { name: /^Oui \/ Non/ })).toBeVisible();
   const contactTemplate = palette.getByRole('button', { name: /^Moyen de contact/ });
   const options = page.getByRole('group', { name: 'Options', exact: true });

@@ -286,6 +286,30 @@
   font-weight: 700;
 }
 
+.fq-palette-button .fq-type-icon {
+  touch-action: none;
+  cursor: grab;
+}
+
+.fq-palette-entry {
+  min-width: 0;
+  text-align: end;
+}
+
+.fq-palette-insert {
+  border: none;
+  background: transparent;
+  color: var(--fq-accent);
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 0.375rem 0.625rem;
+  cursor: pointer;
+}
+
+.fq-palette-insert:hover {
+  text-decoration: underline;
+}
+
 .fq-palette-add {
   color: var(--fq-accent);
   font-size: 1.125rem;
@@ -1231,6 +1255,10 @@
 .fq-delete-dialog::backdrop,
 .fq-preview-dialog::backdrop {
   background: rgb(21 40 45 / 45%);
+}
+
+.fq-insertion-dialog .fq-editor-fields {
+  margin-block: 1rem;
 }
 
 .fq-delete-dialog h2 {
