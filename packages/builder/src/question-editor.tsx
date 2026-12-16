@@ -1,6 +1,6 @@
 import type { createFormesquisseCollaboration } from './collaboration.js';
 import { draftKeys } from './collaboration-structure.js';
-import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
+import { DndContext, PointerSensor, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { lazy, Suspense, useImperativeHandle, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, CSSProperties, KeyboardEvent, ReactNode, Ref, RefObject } from 'react';
@@ -16,7 +16,7 @@ import { describeChange } from './editor-extensions.js';
 import type { FormesquisseChange, FormesquisseChangeSource, FormesquisseExtensionContext } from './editor-extensions.js';
 import { editorTabs, getFieldTemplates, getPaletteType } from './editor-configuration.js';
 import { copyTitle, duplicatePage } from './page-actions.js';
-import { QuestionPalette, type PaletteEntry } from './question-palette.js';
+import { detectEditorDrop, PalettePreview, QuestionPalette, type PaletteEntry } from './question-palette.js';
 import type {
   FormesquisseEditorConfiguration, FormesquisseEditorProperty, FormesquisseFieldTemplate,
   FormesquissePropertyValue,
@@ -60,7 +60,7 @@ import { EditorSave } from './editor-save.js';
 import type { FormesquissePersistence } from './editor-save.js';
 import type { FormesquisseTheme } from './survey-theme.js';
 import { getOpeningLocale, getSurveyLocales, getTranslationGroups, localeLabel } from './survey-translations.js';
-import { canMoveInto, getContainerId, getContainerPath, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
+import { canMoveInto, getContainerId, getContainerPath, getPaletteInsertion, getSurveyLayout, mapSurveyContainers, moveSurveyElement } from './survey-layout.js';
 import type { ContainerLocation, ElementLocation } from './survey-layout.js';
 import { getAffectedTriggers, getTriggerAnswers, getTriggerQuestions, getTriggerVariableNames, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from './survey-triggers.js';
 import type { SurveyTrigger } from './survey-triggers.js';
@@ -1144,18 +1144,23 @@ function DraftEditor({
   }
 
   function finishDrag({ active, over }: DragEndEvent) {
-    const source = elements.find(({ entry }) => entry.id === active.id);
-    const target = elements.find(({ entry }) => entry.id === over?.id);
-    const destination = target?.parent ?? containers.find(({ container }) => getContainerId(container) === over?.id || container === over?.data.current?.page);
+    const targetId = over?.data.current?.containerId ?? over?.id;
     const item = paletteEntries.find(item => item.id === active.id);
-    if (item && destination && canEdit()) {
-      const position = target?.index ?? destination.container.elements.length;
+    if (item && over && canEdit()) {
+      const target = over.data.current?.insertion ?? targetId;
+      const insertion = getPaletteInsertion(elements, containers, target);
+      if (!insertion) return;
+      const { destination, position } = insertion;
       if (item.onAdd(destination.container, position)) {
         pendingFocus.current = 'element';
         setAnnouncement(t('Ajout dans « {0} », position {1}.', getContainerPath(destination), position + 1));
       }
       return;
     }
+
+    const source = elements.find(({ entry }) => entry.id === active.id);
+    const target = elements.find(({ entry }) => entry.id === over?.id);
+    const destination = target?.parent ?? containers.find(({ container }) => getContainerId(container) === targetId);
     if (!source || !destination) {
       setAnnouncement(t('Déplacement annulé.'));
       return;
@@ -1399,7 +1404,7 @@ function DraftEditor({
       >
         <DndContext
           sensors={[pointerSensor]}
-          collisionDetection={pointerWithin}
+          collisionDetection={detectEditorDrop}
           onDragEnd={finishDrag}
           accessibility={{
             announcements: {
@@ -1485,6 +1490,7 @@ function DraftEditor({
               }} />
             )}
           </section>
+          <PalettePreview />
         </DndContext>
 
         {propertiesVisibility !== 'hidden' && <SidePanel
@@ -1935,7 +1941,7 @@ function SidePanel({ id, placement, visibility, title, closeLabel, expanded, clo
 
 function EmptyPage({ page, onAdd }: { page: Page; onAdd?: () => void }) {
   const { t } = useEditorLocalization();
-  const { isOver, setNodeRef } = useDroppable({ id: 'empty-page', data: { page } });
+  const { isOver, setNodeRef } = useDroppable({ id: `empty-${page.id}`, data: { containerId: getContainerId(page) } });
   return (
     <div ref={setNodeRef} className="fq-editor-empty-page" data-drop-target={isOver || undefined}>
       {onAdd ? <>

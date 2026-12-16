@@ -5,7 +5,7 @@ import { useEditorLocalization } from './editor-localization.js';
 import { getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, hasRequiredCondition, isEditableQuestion } from './question-types.js';
 import type { Question, SurveyElement } from './question-types.js';
 import { isDynamicPanel, isPanel } from './survey-document.js';
-import type { Container, ElementEntry, PanelEntry } from './survey-document.js';
+import type { Container, ElementEntry, Page, PanelEntry } from './survey-document.js';
 import { getContainerId, getElementRows } from './survey-layout.js';
 import { QuestionPreview } from './survey-view.js';
 
@@ -27,15 +27,22 @@ export function ElementList({ container, selection }: { container: Container; se
       {getElementRows(container.elements).map((row) => (
         <div className="fq-element-line" key={row[0].id}>
           {row.map((entry) => (
-            <ElementCard key={entry.id} entry={entry} index={index++} parentId={getContainerId(container)} selection={selection} />
+            <ElementCard columns={row.length > 1} key={entry.id} entry={entry} index={index++} parentId={getContainerId(container)} selection={selection} />
           ))}
         </div>
       ))}
+      {!isPanel(container) && <PageEnd page={container} />}
     </div>
   );
 }
 
-function ElementCard({ entry, index, parentId, selection }: {
+function PageEnd({ page }: { page: Page }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `end-${page.id}`, data: { insertion: getContainerId(page) } });
+  return <div ref={setNodeRef} className="fq-page-end" data-drop-target={isOver || undefined} />;
+}
+
+function ElementCard({ columns, entry, index, parentId, selection }: {
+  columns: boolean;
   entry: ElementEntry;
   index: number;
   parentId: string;
@@ -45,7 +52,9 @@ function ElementCard({ entry, index, parentId, selection }: {
   const summaryId = useId();
   const { id, definition } = entry;
   const drag = useDraggable({ id, data: { parentId, index }, disabled: selection.readOnly });
-  const drop = useDroppable({ id });
+  const drop = useDroppable({ id, data: { moveOnly: true } });
+  const before = useDroppable({ id: `before-${id}`, data: { insertion: { anchor: id, side: 'before' } } });
+  const after = useDroppable({ id: `after-${id}`, data: { insertion: { anchor: id, side: 'after' } } });
   const origin = drop.active?.data.current;
   const dropPosition = drop.isOver && drop.active?.id !== id
     ? origin?.parentId === parentId && origin.index < index ? 'after' : 'before'
@@ -65,8 +74,11 @@ function ElementCard({ entry, index, parentId, selection }: {
   else if (required) label = t('{0}, obligatoire', title);
 
   return (
-    <div className="fq-question-slot" data-panel={panel || undefined} role="listitem">
+    <div className="fq-question-slot" data-panel={panel || undefined} role="listitem"
+      data-columns={columns || undefined} data-drop-position={before.isOver ? 'before' : after.isOver ? 'after' : undefined}>
       <div className="fq-card-slot" ref={drop.setNodeRef} data-drop-position={dropPosition}>
+        <span className="fq-insert-before" ref={before.setNodeRef} />
+        <span className="fq-insert-after" ref={after.setNodeRef} />
         <div
           className="fq-question-row"
           ref={drag.setNodeRef}

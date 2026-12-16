@@ -8,7 +8,7 @@ import { getAffectedConditions, getConditionOperators } from '../dist/question-c
 import { canEditRatingScale, createQuestion, getPreservedQuestionProperties, isEditableQuestion, questionTypes } from '../dist/question-types.js';
 import { describeSurveyDocument, parseSurveyDocument, toSurveySchema } from '../dist/survey-document.js';
 import { getAffectedPreservedExpressions, inspectPreservedExpressions, inspectSurveyConditions } from '../dist/survey-expressions.js';
-import { getElementRows, getSurveyLayout, moveSurveyElement } from '../dist/survey-layout.js';
+import { getContainerId, getElementRows, getPaletteInsertion, getSurveyLayout, moveSurveyElement } from '../dist/survey-layout.js';
 import { getAffectedTriggers, getTriggerAnswers, getTriggerQuestions, hasUneditableTriggerReference, inspectSurveyTriggers, renameTriggerQuestions } from '../dist/survey-triggers.js';
 import { createPreviewSurveyModel, createSurveyModel } from '../dist/survey-view.js';
 
@@ -623,4 +623,21 @@ test('resolves nested trigger paths, runs both branches and reports a deleted su
 
   definition.elements[1].templateElements.pop();
   assert.equal(inspect().triggers[0].destination.problem, 'Destination introuvable « participants[1].reduction ».');
+});
+
+test('resolves palette positions in the current container and rejects missing targets', () => {
+  const { pages } = parseSurveyDocument(JSON.stringify({ elements: [
+    { type: 'panel', name: 'group', elements: [
+      { type: 'text', name: 'a' }, { type: 'text', name: 'b', startWithNewLine: false },
+    ] },
+  ] }));
+  const { elements, containers } = getSurveyLayout(pages);
+  const [page, panel] = containers;
+  const resolve = target => getPaletteInsertion(elements, containers, target);
+  const anchor = elements[2].entry.id;
+  assert.deepEqual(resolve({ anchor, side: 'before' }), { destination: panel, position: 1 });
+  assert.deepEqual(resolve({ anchor, side: 'after' }), { destination: panel, position: 2 });
+  assert.deepEqual(resolve(getContainerId(page.container)), { destination: page, position: 1 });
+  assert.equal(resolve({ anchor: -1, side: 'after' }), undefined);
+  assert.equal(resolve('missing'), undefined);
 });

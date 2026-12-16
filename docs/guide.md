@@ -11,7 +11,11 @@ Dans la démo, les modifications sont enregistrées dans le navigateur. Exportez
 3. Dans **Types de questions**, choisissez **Texte**. Dans **Propriétés**, indiquez « Nom complet » comme libellé et cochez **Réponse obligatoire**.
 4. Ajoutez un **Choix unique** appelé « Statut ». Donnez aux options les libellés « Particulier » et « Entreprise ». Cochez **Réponse obligatoire**.
 
-Sur mobile, ouvrez **Palette** ou **Propriétés** depuis la barre d’actions. Échap ferme le panneau et rend le focus au bouton qui l’a ouvert. Sur ordinateur, utilisez la recherche de la palette ou déposez un type sur la carte devant laquelle l’insérer.
+Sur mobile, ouvrez **Palette** ou **Propriétés** depuis la barre d’actions. Échap ferme le panneau et rend le focus au bouton qui l’a ouvert. Sur ordinateur, filtrez la palette puis faites glisser un type ou un modèle. Son nom suit le pointeur. La ligne indique la position du nouvel élément dans le formulaire et dans le JSON.
+
+- Visez le haut ou le bas d’une carte pour insérer avant ou après. Pour des cartes en colonnes, visez le côté de début ou de fin de la carte dans le sens de lecture.
+- Visez l’en-tête d’un panneau pour insérer à côté de celui-ci. Visez sa zone intérieure pour ajouter au panneau ou au modèle répétable. Une carte imbriquée permet de préciser la position.
+- Déposez sous la dernière carte, sur une page vide ou sur le bouton d’une autre page pour ajouter en fin de page. **Annuler** retire cet ajout.
 
 ## Afficher une question selon la réponse
 
