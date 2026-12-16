@@ -26,13 +26,13 @@ export function QuizAnswerSettings({ question, onChange }: {
     && (answer === undefined || typeof answer === 'string');
 
   return (
-    <fieldset className="fq-option-properties">
+    <fieldset data-fq-property="correctAnswer" className="fq-option-properties">
       <legend>{t('Évaluation')}</legend>
       {canSelect && multiple ? (
         <>
           <p className="fq-editor-hint">{t('Cochez toutes les bonnes réponses.')}</p>
           {choices.map(({ text }, index) => (
-            <label className="fq-required-checkbox" key={index}>
+            <label data-fq-answer="" className="fq-required-checkbox" key={index}>
               <input type="checkbox" checked={selected.includes(values[index])} onChange={({ currentTarget }) => {
                 const next = currentTarget.checked
                   ? values.filter((value) => value === values[index] || selected.includes(value))

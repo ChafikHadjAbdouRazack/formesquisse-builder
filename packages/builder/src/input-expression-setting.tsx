@@ -13,12 +13,13 @@ export function ExpressionSettings({ definition, fields, references, onChange }:
   onChange: (changes: SurveyObject) => void;
 }) {
   return fields.map(([property, label]) => (
-    <InputExpressionSetting key={property} label={label} value={definition[property]} references={references}
+    <InputExpressionSetting propertyKey={property} key={property} label={label} value={definition[property]} references={references}
       onChange={(value) => onChange({ [property]: value })} />
   ));
 }
 
-export function InputExpressionSetting({ label, value, references, onChange }: {
+export function InputExpressionSetting({ propertyKey, label, value, references, onChange }: {
+  propertyKey?: string;
   label: string;
   value: unknown;
   references: SurveyReferenceOptions;
@@ -34,7 +35,7 @@ export function InputExpressionSetting({ label, value, references, onChange }: {
   const canApply = !readOnly && !invalid && expression !== initial;
 
   return (
-    <div className="fq-editor-fields">
+    <div data-fq-property={propertyKey} className="fq-editor-fields">
       <SurveyReferenceField label={t(label)} rows={2} value={draft} references={references} readOnly={readOnly}
         invalid={invalid || undefined} describedBy={invalid ? errorId : undefined}
         onChange={setDraft}

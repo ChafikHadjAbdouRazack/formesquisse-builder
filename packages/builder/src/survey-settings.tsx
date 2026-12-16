@@ -93,7 +93,7 @@ function TextSetting({ label, name, value, locale, onChange, references }: {
   }
 
   return (
-    <label>
+    <label data-fq-property={name}>
       {localizedLabel}
       <input value={current} placeholder={fallback || undefined} onChange={(event) => update(event.target.value)} />
     </label>
@@ -284,7 +284,7 @@ function TimeLimitSetting({ label, name, legacyName, properties, onChange, place
   if (value !== undefined && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)) {
     return <PreservedProperties names={[properties[name] === undefined ? legacyName : name]} />;
   }
-  return <IntegerSetting label={label} min={0} value={value} placeholder={placeholder ?? t('Sans limite')}
+  return <IntegerSetting propertyKey={`${name} ${legacyName}`} label={label} min={0} value={value} placeholder={placeholder ?? t('Sans limite')}
     onChange={(limit) => onChange({ [name]: limit, [legacyName]: undefined }, true)} />;
 }
 
@@ -300,7 +300,7 @@ export function PageNavigationSettings({ properties, locale, onChange }: {
   return (
     <fieldset className="fq-editor-fields fq-option-properties">
       <legend>{t('Navigation de la page')}</legend>
-      <SelectSetting label={t('Boutons de navigation')} value={value} options={{
+      <SelectSetting propertyKey="showNavigationButtons navigationButtonsVisibility" label={t('Boutons de navigation')} value={value} options={{
         inherit: 'Comme le formulaire', show: 'Afficher', hide: 'Masquer',
       }} onChange={(choice) => onChange({
         showNavigationButtons: choice === 'inherit' ? undefined : choice === 'show',

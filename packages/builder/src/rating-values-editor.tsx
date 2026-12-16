@@ -64,7 +64,7 @@ export function RatingValuesEditor({ initial, limit, onApply, onCancel }: {
   }
 
   return (
-    <fieldset className="fq-option-properties">
+    <fieldset data-fq-property="rateValues" className="fq-option-properties">
       <legend>{t('Valeurs personnalisées')}</legend>
       {rows.map(({ id, original, kind, value, text }, index) => (
         <div className="fq-choice-property" key={id}>

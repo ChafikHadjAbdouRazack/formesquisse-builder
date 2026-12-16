@@ -24,14 +24,14 @@ export function FileSettings({ question, onChange }: {
   return (
     <fieldset className="fq-option-properties">
       <legend>{t('Téléversement')}</legend>
-      <SelectSetting label={t('Source des fichiers')} value={source} options={fileSources}
+      <SelectSetting propertyKey="sourceType" label={t('Source des fichiers')} value={source} options={fileSources}
         onChange={(sourceType) => onChange({ ...question, sourceType })} />
       {(source === 'camera' || source === 'file-camera') && (
-        <SelectSetting label={t('Caméra préférée')} value={question.cameraFacingMode ?? 'user'} options={cameraModes}
+        <SelectSetting propertyKey="cameraFacingMode" label={t('Caméra préférée')} value={question.cameraFacingMode ?? 'user'} options={cameraModes}
           onChange={(cameraFacingMode) => onChange({ ...question, cameraFacingMode })} />
       )}
       {(question.acceptedCategories === undefined || Array.isArray(question.acceptedCategories)) && (
-        <fieldset className="fq-option-properties">
+        <fieldset data-fq-property="acceptedCategories" className="fq-option-properties">
           <legend>{t('Catégories de fichiers acceptées')}</legend>
           {Object.keys(settings.acceptedFileCategories).map((category) => (
             <label key={category} className="fq-required-checkbox">
@@ -45,7 +45,7 @@ export function FileSettings({ question, onChange }: {
           ))}
         </fieldset>
       )}
-      <label>
+      <label data-fq-property="acceptedTypes">
         {t('Filtre du sélecteur de fichiers')}
         <input
           defaultValue={acceptedTypes} placeholder=".pdf, image/*" spellCheck={false}
@@ -56,25 +56,25 @@ export function FileSettings({ question, onChange }: {
           }}
         />
       </label>
-      <IntegerSetting label={t('Taille maximale par fichier (octets)')} value={question.maxSize} min={0} placeholder={t('Sans limite')}
+      <IntegerSetting propertyKey="maxSize" label={t('Taille maximale par fichier (octets)')} value={question.maxSize} min={0} placeholder={t('Sans limite')}
         onChange={(maxSize) => onChange({ ...question, maxSize }, true)} />
-      <label className="fq-required-checkbox">
+      <label data-fq-property="allowMultiple" className="fq-required-checkbox">
         <input type="checkbox" checked={question.allowMultiple ?? false} onChange={({ target }) => onChange({
           ...question, allowMultiple: target.checked, maxFiles: target.checked ? question.maxFiles : undefined,
         })} />
         {t('Autoriser plusieurs fichiers')}
       </label>
       {question.allowMultiple && (
-        <IntegerSetting label={t('Nombre maximal de fichiers')} value={question.maxFiles} min={0} placeholder="1000"
+        <IntegerSetting propertyKey="maxFiles" label={t('Nombre maximal de fichiers')} value={question.maxFiles} min={0} placeholder="1000"
           onChange={(maxFiles) => onChange({ ...question, maxFiles }, true)} />
       )}
-      <label className="fq-required-checkbox">
+      <label data-fq-property="showPreview" className="fq-required-checkbox">
         <input type="checkbox" checked={question.showPreview ?? true}
           onChange={({ target }) => onChange({ ...question, showPreview: target.checked })} />
         {t('Afficher les fichiers sélectionnés')}
       </label>
       <StorageSettings question={question} onChange={onChange} />
-      <label className="fq-required-checkbox">
+      <label data-fq-property="confirmDelete" className="fq-required-checkbox">
         <input type="checkbox" checked={confirmDelete} onChange={({ target }) => onChange({ ...question, confirmDelete: target.checked })} />
         {t('Demander confirmation avant la suppression')}
       </label>
@@ -87,7 +87,7 @@ export function FileSettings({ question, onChange }: {
             const current = localizations ? localizations.default : value;
             if (!isEditableText(current)) return null;
             return (
-              <label key={name}>
+              <label data-fq-property={name} key={name}>
                 {t(label)}
                 <input value={typeof current === 'string' ? current : ''}
                   placeholder={name === 'confirmRemoveMessage' ? t('Retirer le fichier {0} ?') : undefined}
@@ -113,16 +113,16 @@ export function SignatureSettings({ question, onChange }: {
   return (
     <fieldset className="fq-option-properties">
       <legend>{t('Pavé de signature')}</legend>
-      <IntegerSetting label={t('Largeur de la signature (px)')} value={question.signatureWidth} placeholder="300"
+      <IntegerSetting propertyKey="signatureWidth" label={t('Largeur de la signature (px)')} value={question.signatureWidth} placeholder="300"
         onChange={(signatureWidth) => onChange({ ...question, signatureWidth }, true)} />
-      <IntegerSetting label={t('Hauteur de la signature (px)')} value={question.signatureHeight} placeholder="200"
+      <IntegerSetting propertyKey="signatureHeight" label={t('Hauteur de la signature (px)')} value={question.signatureHeight} placeholder="200"
         onChange={(signatureHeight) => onChange({ ...question, signatureHeight }, true)} />
-      <label className="fq-required-checkbox">
+      <label data-fq-property="signatureAutoScaleEnabled" className="fq-required-checkbox">
         <input type="checkbox" checked={question.signatureAutoScaleEnabled ?? false}
           onChange={({ target }) => onChange({ ...question, signatureAutoScaleEnabled: target.checked })} />
         {t('Adapter l’affichage à la largeur disponible')}
       </label>
-      <label>
+      <label data-fq-property="dataFormat">
         {t('Format de la signature')}
         <select value={question.dataFormat ?? 'png'} onChange={({ target }) => onChange({
           ...question, dataFormat: target.value as SignatureQuestion['dataFormat'],
@@ -130,19 +130,19 @@ export function SignatureSettings({ question, onChange }: {
           {Object.entries(signatureFormats).map(([value, label]) => <option value={value} key={value}>{t(label)}</option>)}
         </select>
       </label>
-      <ColorSetting label={t('Couleur du trait')} value={question.penColor}
+      <ColorSetting propertyKey="penColor" label={t('Couleur du trait')} value={question.penColor}
         onChange={(penColor) => onChange({ ...question, penColor }, true)} />
-      <ColorSetting label={t('Couleur du fond')} value={question.backgroundColor}
+      <ColorSetting propertyKey="backgroundColor" label={t('Couleur du fond')} value={question.backgroundColor}
         onChange={(backgroundColor) => onChange({ ...question, backgroundColor }, true)} />
       {isEditableText(question.backgroundImage) && (
-        <label>
+        <label data-fq-property="backgroundImage">
           {t('Adresse de l’image de fond')}
           <input value={typeof question.backgroundImage === 'string' ? question.backgroundImage : ''} spellCheck={false}
             onChange={({ target }) => onChange({ ...question, backgroundImage: target.value || undefined }, true)} />
         </label>
       )}
       <PenWidths question={question} onChange={onChange} />
-      <label className="fq-required-checkbox">
+      <label data-fq-property="allowClear" className="fq-required-checkbox">
         <input type="checkbox" checked={question.allowClear ?? true}
           onChange={({ target }) => onChange({ ...question, allowClear: target.checked })} />
         {t('Autoriser l’effacement de la signature')}
@@ -186,12 +186,12 @@ function PenWidths({ question, onChange }: {
   if (![question.penMinWidth, question.penMaxWidth].every((value) => value === undefined || Number.isFinite(value))) return null;
   return (
     <>
-      <label>
+      <label data-fq-property="penMinWidth">
         {t('Largeur minimale du trait (px)')}
         <input type="number" step="any" defaultValue={question.penMinWidth} placeholder="0.5" ref={minRef}
           aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} onBlur={updateWidths} />
       </label>
-      <label>
+      <label data-fq-property="penMaxWidth">
         {t('Largeur maximale du trait (px)')}
         <input type="number" step="any" defaultValue={question.penMaxWidth} placeholder="2.5" ref={maxRef}
           aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} onBlur={updateWidths} />
@@ -208,7 +208,7 @@ function StorageSettings<T extends FileQuestion | SignatureQuestion>({ question,
   const { t } = useEditorLocalization();
   return (
     <>
-      <label>
+      <label data-fq-property="storeDataAsText">
         {t('Stockage')}
         <select value={question.storeDataAsText === false ? 'host' : 'inline'} onChange={({ target }) => {
           const storeDataAsText = target.value === 'inline';
@@ -218,7 +218,7 @@ function StorageSettings<T extends FileQuestion | SignatureQuestion>({ question,
           <option value="host">{t('Application hôte')}</option>
         </select>
       </label>
-      <label className="fq-required-checkbox">
+      <label data-fq-property="waitForUpload" className="fq-required-checkbox">
         <input type="checkbox" checked={question.waitForUpload ?? false}
           onChange={({ target }) => onChange({ ...question, waitForUpload: target.checked })} />
         {t('Attendre la fin du téléversement')}
@@ -227,7 +227,8 @@ function StorageSettings<T extends FileQuestion | SignatureQuestion>({ question,
   );
 }
 
-function ColorSetting({ label, value, onChange }: {
+function ColorSetting({ propertyKey, label, value, onChange }: {
+  propertyKey?: string;
   label: string;
   value?: string;
   onChange: (value?: string) => void;
@@ -237,7 +238,7 @@ function ColorSetting({ label, value, onChange }: {
   const [invalid, setInvalid] = useState(false);
 
   return (
-    <div>
+    <div data-fq-property={propertyKey}>
       <label>
         {t(label)}
         <input defaultValue={value} placeholder={t('Couleur du thème')} spellCheck={false}

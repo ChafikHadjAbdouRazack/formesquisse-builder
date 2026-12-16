@@ -85,7 +85,7 @@ export function RatingSettings({ question, onChange }: {
   return (
     <fieldset className="fq-option-properties">
       <legend>{t('Échelle de notation')}</legend>
-      <label>
+      <label data-fq-property="rateType">
         {t('Format de notation')}
         <select
           value={format}
@@ -97,11 +97,11 @@ export function RatingSettings({ question, onChange }: {
           {Object.entries(ratingFormats).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
         </select>
       </label>
-      <SelectSetting label={t('Présentation de la notation')} value={question.displayMode ?? 'auto'}
+      <SelectSetting propertyKey="displayMode" label={t('Présentation de la notation')} value={question.displayMode ?? 'auto'}
         options={{ auto: 'Automatique', buttons: 'Échelle visible', dropdown: 'Liste déroulante' }}
         onChange={(displayMode) => onChange({ ...question, displayMode })} />
       {editableScale && scaleFields.map(({ name, label, fallback }) => (
-        <label key={name}>
+        <label data-fq-property={name} key={name}>
           {t(label)}
           <input
             ref={(input) => { inputs.current[name] = input; }}
@@ -118,7 +118,7 @@ export function RatingSettings({ question, onChange }: {
       ))}
       {error && <p className="fq-field-error" id={errorId} role="status">{t(error.message)}</p>}
       {editableValues && (
-        <div className="fq-editor-actions">
+        <div className="fq-editor-actions" data-fq-property="rateValues autoGenerate">
           <button className="fq-editor-button" ref={valuesButton} type="button"
             aria-expanded={editingValues} onClick={() => {
               setError(undefined);
@@ -148,7 +148,7 @@ export function RatingSettings({ question, onChange }: {
         ['minRateDescription', 'mininumRateDescription', 'Libellé de la première note'],
         ['maxRateDescription', 'maximumRateDescription', 'Libellé de la dernière note'],
       ] as const).map(([name, alias, label]) => (
-        <label key={name}>
+        <label data-fq-property={name} key={name}>
           {t(label)}
           <input
             value={getSurveyText(question[name] ?? question[alias])}
@@ -171,7 +171,7 @@ export function RankingSettings({ question, onChange }: {
   return (
     <fieldset className="fq-option-properties">
       <legend>{t('Mode de classement')}</legend>
-      <label className="fq-required-checkbox">
+      <label data-fq-property="selectToRankEnabled" className="fq-required-checkbox">
         <input
           type="checkbox"
           checked={question.selectToRankEnabled ?? false}
@@ -181,7 +181,7 @@ export function RankingSettings({ question, onChange }: {
       </label>
       {question.selectToRankEnabled && (
         <>
-          <label>
+          <label data-fq-property="selectToRankAreasLayout">
             {t('Disposition des listes')}
             <select value={question.selectToRankAreasLayout ?? 'horizontal'}
               onChange={(event) => onChange({
@@ -192,16 +192,16 @@ export function RankingSettings({ question, onChange }: {
             </select>
           </label>
           {question.selectToRankAreasLayout !== 'vertical' && (
-            <label className="fq-required-checkbox">
+            <label data-fq-property="selectToRankSwapAreas" className="fq-required-checkbox">
               <input type="checkbox" checked={question.selectToRankSwapAreas === true}
                 onChange={(event) => onChange({ ...question, selectToRankSwapAreas: event.target.checked })} />
               {t('Inverser les listes')}
             </label>
           )}
-          <IntegerSetting label={t('Nombre minimal d’options à classer')} min={0} placeholder="0"
+          <IntegerSetting propertyKey="minSelectedChoices" label={t('Nombre minimal d’options à classer')} min={0} placeholder="0"
             max={maximum || undefined} value={numberSetting(question.minSelectedChoices)}
             onChange={(minSelectedChoices) => onChange({ ...question, minSelectedChoices }, true)} />
-          <IntegerSetting label={t('Nombre maximal d’options classées')} min={0} placeholder={t('0 (sans limite)')}
+          <IntegerSetting propertyKey="maxSelectedChoices" label={t('Nombre maximal d’options classées')} min={0} placeholder={t('0 (sans limite)')}
             value={numberSetting(question.maxSelectedChoices)}
             onChange={(maxSelectedChoices) => onChange({ ...question, maxSelectedChoices }, true)} />
           {maximum > 0 && minimum > maximum && (
@@ -211,7 +211,7 @@ export function RankingSettings({ question, onChange }: {
             ['selectToRankEmptyUnrankedAreaText', 'Texte de la liste classée vide'],
             ['selectToRankEmptyRankedAreaText', 'Texte de la liste à classer vide'],
           ] as const).map(([name, label]) => (
-            <label key={name}>
+            <label data-fq-property={name} key={name}>
               {t(label)}
               <input value={getSurveyText(question[name])} readOnly={!isEditableText(question[name])}
                 onChange={(event) => onChange({ ...question, [name]: event.target.value || undefined }, true)} />
@@ -231,10 +231,10 @@ export function ImagePickerSettings({ question, onChange }: {
   return (
     <fieldset className="fq-option-properties">
       <legend>{t('Affichage des images')}</legend>
-      <SelectSetting label={t('Type de média des options')} value={question.contentMode ?? 'image'}
+      <SelectSetting propertyKey="contentMode" label={t('Type de média des options')} value={question.contentMode ?? 'image'}
         options={{ image: 'Images', video: 'Vidéos' }}
         onChange={(contentMode) => onChange({ ...question, contentMode, showLabel: contentMode === 'video' ? true : question.showLabel })} />
-      <label className="fq-required-checkbox">
+      <label data-fq-property="multiSelect" className="fq-required-checkbox">
         <input
           type="checkbox"
           checked={question.multiSelect ?? false}
@@ -242,7 +242,7 @@ export function ImagePickerSettings({ question, onChange }: {
         />
         {t('Autoriser plusieurs images')}
       </label>
-      <label className="fq-required-checkbox">
+      <label data-fq-property="showLabel" className="fq-required-checkbox">
         <input
           type="checkbox"
           checked={question.showLabel ?? false}
@@ -250,7 +250,7 @@ export function ImagePickerSettings({ question, onChange }: {
         />
         {t('Afficher les libellés')}
       </label>
-      <label>
+      <label data-fq-property="imageFit">
         {t('Ajustement des images')}
         <select
           value={question.imageFit ?? 'contain'}
@@ -266,7 +266,7 @@ export function ImagePickerSettings({ question, onChange }: {
         ['imageWidth', 'Largeur des options (px)', 'Automatique'],
         ['imageHeight', 'Hauteur des options (px)', 'Automatique'],
       ] as const).map(([name, label, placeholder]) => (
-        <IntegerSetting key={name} label={t(label)} value={numberSetting(question[name])} placeholder={t(placeholder)} min={0}
+        <IntegerSetting propertyKey={name} key={name} label={t(label)} value={numberSetting(question[name])} placeholder={t(placeholder)} min={0}
           onChange={(value) => onChange({ ...question, [name]: value }, true)} />
       ))}
       <details>
@@ -277,7 +277,7 @@ export function ImagePickerSettings({ question, onChange }: {
           ['minImageHeight', 'Hauteur minimale des options (px)', '133'],
           ['maxImageHeight', 'Hauteur maximale des options (px)', '3000'],
         ] as const).map(([name, label, placeholder]) => (
-          <IntegerSetting key={name} label={t(label)} value={numberSetting(question[name])} placeholder={t(placeholder)} min={0}
+          <IntegerSetting propertyKey={name} key={name} label={t(label)} value={numberSetting(question[name])} placeholder={t(placeholder)} min={0}
             onChange={(value) => onChange({ ...question, [name]: value }, true)} />
         ))}
       </details>
@@ -306,8 +306,8 @@ export function MultipleTextSettings({ question, references, showValidators, onC
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>{t('Zones de texte')}</legend>
-      <label>
+      <legend data-fq-group="items">{t('Zones de texte')}</legend>
+      <label data-fq-property="colCount">
         {t('Nombre de colonnes')}
         <select value={columns} onChange={(event) => onChange({ ...question, colCount: Number(event.target.value) })}>
           {!columnCounts.includes(columns) && <option value={columns}>{columns} {t('(réglage importé)')}</option>}
@@ -318,7 +318,7 @@ export function MultipleTextSettings({ question, references, showValidators, onC
         const inputType = item.inputType ?? 'text';
         return (
           <div className="fq-choice-property" key={item.name}>
-            <label>
+            <label data-fq-property="title">
               {t('Libellé de la zone')} {index + 1}
               <input
                 value={item.title === undefined ? item.name : getSurveyText(item.title)}
@@ -326,14 +326,14 @@ export function MultipleTextSettings({ question, references, showValidators, onC
                 onChange={(event) => updateItem(item, { title: event.target.value }, true)}
               />
             </label>
-            <label>
+            <label data-fq-property="inputType">
               {t('Type de saisie')} {index + 1}
               <select value={inputType} onChange={(event) => updateItem(item, { inputType: event.target.value })}>
                 {!Object.hasOwn(textInputTypes, inputType) && <option value={inputType}>{inputType} {t('(réglage importé)')}</option>}
                 {Object.entries(textInputTypes).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
               </select>
             </label>
-            <label>
+            <label data-fq-property="placeholder">
               {t('Texte indicatif de la zone')} {index + 1}
               <input
                 value={getSurveyText(item.placeholder ?? item.placeHolder)}
@@ -343,7 +343,7 @@ export function MultipleTextSettings({ question, references, showValidators, onC
                 }, true)}
               />
             </label>
-            <label className="fq-required-checkbox">
+            <label data-fq-property="isRequired" className="fq-required-checkbox">
               <input
                 type="checkbox"
                 checked={item.isRequired ?? false}
@@ -351,10 +351,10 @@ export function MultipleTextSettings({ question, references, showValidators, onC
               />
               {t('Zone')} {index + 1} {t('obligatoire')}
             </label>
-            <IntegerSetting label={t('Longueur maximale de la zone {0}', index + 1)} min={0} placeholder={t('Hériter du formulaire')}
+            <IntegerSetting propertyKey="maxLength" label={t('Longueur maximale de la zone {0}', index + 1)} min={0} placeholder={t('Hériter du formulaire')}
               value={numberSetting(item.maxLength)} onChange={(maxLength) => updateItem(item, { maxLength }, true)} />
             {showValidators && <>
-              <label>
+              <label data-fq-property="requiredErrorText">
                 {t('Message obligatoire de la zone')} {index + 1}
                 <input value={getSurveyText(item.requiredErrorText)} readOnly={!isEditableText(item.requiredErrorText)}
                   onChange={(event) => updateItem(item, { requiredErrorText: event.target.value || undefined }, true)} />

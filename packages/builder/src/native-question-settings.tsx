@@ -16,7 +16,7 @@ export function NativeQuestionSettings({ question, references, filterTargets, on
   const { t } = useEditorLocalization();
   function text(property: string, label: string, placeholder?: string) {
     return (
-      <label>
+      <label data-fq-property={property}>
         {t(label)}
         <input value={getSurveyText(question[property])} readOnly={!isEditableText(question[property])}
           placeholder={placeholder} onChange={(event) => onChange({ [property]: event.target.value || undefined }, true)} />
@@ -25,13 +25,13 @@ export function NativeQuestionSettings({ question, references, filterTargets, on
   }
 
   function select(property: string, label: string, defaultValue: string, options: Record<string, string>) {
-    return <SelectSetting label={t(label)} value={question[property] ?? defaultValue} options={options}
+    return <SelectSetting propertyKey={property} label={t(label)} value={question[property] ?? defaultValue} options={options}
       onChange={(value) => onChange({ [property]: value })} />;
   }
 
   function toggle(property: string, label: string) {
     return (
-      <label className="fq-required-checkbox">
+      <label data-fq-property={property} className="fq-required-checkbox">
         <input type="checkbox" checked={question[property] !== false}
           onChange={(event) => onChange({ [property]: event.target.checked })} />
         {t(label)}
@@ -56,7 +56,7 @@ export function NativeQuestionSettings({ question, references, filterTargets, on
         <fieldset className="fq-option-properties">
           <legend>{t('Liste multisélection')}</legend>
           {text('placeholder', 'Texte indicatif de la liste')}
-          <IntegerSetting label={t('Nombre maximal de choix')} min={0} placeholder={t('0 (sans limite)')}
+          <IntegerSetting propertyKey="maxSelectedChoices" label={t('Nombre maximal de choix')} min={0} placeholder={t('0 (sans limite)')}
             value={typeof question.maxSelectedChoices === 'number' ? question.maxSelectedChoices : undefined}
             onChange={(maxSelectedChoices) => onChange({ maxSelectedChoices }, true)} />
           {toggle('searchEnabled', 'Rechercher dans les options')}
@@ -72,7 +72,7 @@ export function NativeQuestionSettings({ question, references, filterTargets, on
       );
     case 'html':
       return (
-        <SurveyReferenceField label={t('Contenu HTML')} rows={5} value={getSurveyText(question.html)}
+        <SurveyReferenceField propertyKey="html" label={t('Contenu HTML')} rows={5} value={getSurveyText(question.html)}
           readOnly={!isEditableText(question.html)} references={references}
           onChange={(html, fromInput) => onChange({ html }, fromInput)} />
       );
@@ -82,9 +82,9 @@ export function NativeQuestionSettings({ question, references, filterTargets, on
           <legend>{t('Image statique')}</legend>
           {text('imageLink', 'Adresse de l’image')}
           {text('altText', 'Texte alternatif')}
-          <ImageDimension label={t('Largeur de l’image')} value={question.imageWidth}
+          <ImageDimension propertyKey="imageWidth" label={t('Largeur de l’image')} value={question.imageWidth}
             onChange={(imageWidth) => onChange({ imageWidth }, true)} />
-          <ImageDimension label={t('Hauteur de l’image')} value={question.imageHeight}
+          <ImageDimension propertyKey="imageHeight" label={t('Hauteur de l’image')} value={question.imageHeight}
             onChange={(imageHeight) => onChange({ imageHeight }, true)} />
           {select('imageFit', 'Ajustement de l’image', 'contain', {
             contain: 'Contenir', cover: 'Couvrir', fill: 'Remplir', none: 'Taille originale',
@@ -95,7 +95,7 @@ export function NativeQuestionSettings({ question, references, filterTargets, on
       return (
         <fieldset className="fq-option-properties">
           <legend>{t('Résultat calculé')}</legend>
-          <InputExpressionSetting label={t('Expression du résultat')} value={question.expression}
+          <InputExpressionSetting propertyKey="expression" label={t('Expression du résultat')} value={question.expression}
             references={references} onChange={(expression) => onChange({ expression })} />
           {select('displayStyle', 'Format du résultat', 'none', {
             none: 'Brut', decimal: 'Décimal', currency: 'Devise', percent: 'Pourcentage', date: 'Date',
@@ -108,7 +108,7 @@ export function NativeQuestionSettings({ question, references, filterTargets, on
       return (
         <fieldset className="fq-option-properties">
           <legend>{t('Filtre d’enregistrements')}</legend>
-          <label>
+          <label data-fq-property="targetQuestion">
             {t('Élément à filtrer')}
             <select value={target} onChange={(event) => onChange({ targetQuestion: event.target.value || undefined })}>
               <option value="">{t('Aucun')}</option>
@@ -149,7 +149,7 @@ function SliderBounds({ question, onChange }: {
   return (
     <>
       {bounds.map(({ key, label, fallback }, index) => (
-        <label key={key}>
+        <label data-fq-property={key} key={key}>
           {t(label)}
           <input inputMode="decimal" value={draft[index]} placeholder={String(fallback)}
             aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
@@ -168,14 +168,15 @@ function SliderBounds({ question, onChange }: {
   );
 }
 
-function ImageDimension({ label, value, onChange }: {
+function ImageDimension({ propertyKey, label, value, onChange }: {
+  propertyKey?: string;
   label: string;
   value: unknown;
   onChange: (value?: string) => void;
 }) {
   const { t } = useEditorLocalization();
   return (
-    <label>
+    <label data-fq-property={propertyKey}>
       {label}
       <input value={typeof value === 'number' ? String(value) : getSurveyText(value)} placeholder={t('200 px, 50 %, auto')}
         readOnly={typeof value !== 'number' && !isEditableText(value)}
@@ -195,7 +196,7 @@ function FilterSearchFields({ value, onChange }: {
 
   return (
     <>
-      <label>
+      <label data-fq-property="searchFields">
         {t('Champs de recherche (séparés par des virgules)')}
         <input value={draft} placeholder={t('Tous les champs')} readOnly={!editable}
           onChange={(event) => setDraft(event.target.value)} />

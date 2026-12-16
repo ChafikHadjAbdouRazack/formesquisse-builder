@@ -28,23 +28,23 @@ export function InputSettings({ question, references, onChange }: {
     <fieldset className="fq-option-properties">
       <legend>{t('Paramètres de saisie')}</legend>
       {format && (
-        <SelectSetting label={t('Format de saisie')} value={format} options={questionInputTypes}
+        <SelectSetting propertyKey="inputType" label={t('Format de saisie')} value={format} options={questionInputTypes}
           onChange={(inputType) => {
             if (inputType !== format) update('inputType', inputType === 'text' ? undefined : inputType);
           }} />
       )}
-      <label>
+      <label data-fq-property="placeholder">
         {t('Texte indicatif')}
         <input value={getSurveyText(question[placeholderKey])} readOnly={!isEditableText(question[placeholderKey])}
           onChange={(event) => update(placeholderKey, event.target.value || undefined, true)} />
       </label>
       {format && ['text', 'email', 'tel', 'password', 'url'].includes(format)
         && (question.maxLength === undefined || Number.isSafeInteger(question.maxLength)) && (
-          <IntegerSetting label={t('Nombre maximal de caractères')} value={question.maxLength as number | undefined}
+          <IntegerSetting propertyKey="maxLength" label={t('Nombre maximal de caractères')} value={question.maxLength as number | undefined}
             placeholder={t('Sans limite')} onChange={(maxLength) => update('maxLength', maxLength, true)} />
         )}
       {numeric && (isEditableText(question.step) || Number.isFinite(question.step)) && (
-        <label>
+        <label data-fq-property="step">
           {t('Pas numérique')}
           <input type="number" step="any" key={format} defaultValue={question.step as number | string | undefined}
             placeholder={question.step === 'any' ? t('Aucun pas imposé') : t('Automatique')}
@@ -57,7 +57,7 @@ export function InputSettings({ question, references, onChange }: {
         </label>
       )}
       {masksSupported && <MaskSettings question={question} onChange={onChange} />}
-      <label>
+      <label data-fq-property="defaultValue">
         {t('Valeur initiale')}
         {question.type === 'comment' ? (
           <textarea rows={2} value={editableDefault ? String(defaultValue ?? '') : ''} readOnly={!editableDefault}
@@ -70,7 +70,7 @@ export function InputSettings({ question, references, onChange }: {
             }} />
         )}
       </label>
-      <InputExpressionSetting label={t('Valeur initiale calculée')} value={question.defaultValueExpression} references={references}
+      <InputExpressionSetting propertyKey="defaultValueExpression" label={t('Valeur initiale calculée')} value={question.defaultValueExpression} references={references}
         onChange={(value) => update('defaultValueExpression', value)} />
     </fieldset>
   );
@@ -111,7 +111,7 @@ function MaskSettings({ question, onChange }: {
   }
 
   function textField(key: string, label: string, placeholder?: string) {
-    return <label key={key}>
+    return <label data-fq-property={key} key={key}>
       {t(label)}
       <input value={getSurveyText(settings[key])} readOnly={!isEditableText(settings[key])} placeholder={placeholder}
         onChange={(event) => setSetting(key, event.target.value, true)} />
@@ -120,7 +120,7 @@ function MaskSettings({ question, onChange }: {
 
   function checkbox(key: string, label: string, fallback = false) {
     const value = settings[key];
-    return <label className="fq-required-checkbox">
+    return <label data-fq-property={key} className="fq-required-checkbox">
       <input type="checkbox" checked={typeof value === 'boolean' ? value : fallback}
         disabled={value !== undefined && typeof value !== 'boolean'} onChange={(event) => setSetting(key, event.target.checked)} />
       {t(label)}
@@ -131,19 +131,19 @@ function MaskSettings({ question, onChange }: {
 
   return (
     <fieldset className="fq-option-properties">
-      <legend>{t('Masque de saisie')}</legend>
-      <SelectSetting label={t('Type de masque')} value={type} options={maskTypes} onChange={changeMask} />
+      <legend data-fq-group="maskSettings">{t('Masque de saisie')}</legend>
+      <SelectSetting propertyKey="maskType" label={t('Type de masque')} value={type} options={maskTypes} onChange={changeMask} />
       {(type === 'pattern' || type === 'datetime') && textField('pattern', type === 'datetime' ? 'Format personnalisé' : 'Motif',
         type === 'datetime' ? 'Ex. dd/mm/yyyy' : 'Ex. RS-999')}
       {type === 'datetime' && !settings.pattern && (
-        <SelectSetting label={t('Format local')} value={settings.patternPreset ?? 'localeDate'} options={datePresets}
+        <SelectSetting propertyKey="patternPreset" label={t('Format local')} value={settings.patternPreset ?? 'localeDate'} options={datePresets}
           onChange={(value) => setSetting('patternPreset', value)} />
       )}
       {numeric && (
         <>
           {Object.entries(numericMaskFields).map(([key, label]) => textField(key, label))}
           {(settings.precision === undefined || Number.isSafeInteger(settings.precision)) && (
-            <IntegerSetting label={t('Décimales')} key={String(type)} value={settings.precision as number | undefined}
+            <IntegerSetting propertyKey="precision" label={t('Décimales')} key={String(type)} value={settings.precision as number | undefined}
               min={0} placeholder={t('Automatique')} onChange={(value) => setSetting('precision', value, true)} />
           )}
           {checkbox('allowNegativeValues', 'Autoriser les nombres négatifs', true)}

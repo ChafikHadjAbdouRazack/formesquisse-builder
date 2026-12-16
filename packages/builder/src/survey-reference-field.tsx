@@ -8,9 +8,10 @@ export interface SurveyReferenceOptions {
   result?: { name: string; title: string }[];
 }
 
-export function SurveyReferenceField({
+export function SurveyReferenceField({ propertyKey,
   label, value, onChange, references, rows, readOnly, inputRef, onEnter, describedBy, invalid, placeholder,
 }: {
+  propertyKey?: string;
   label: string;
   value: string;
   onChange: (value: string, fromInput: boolean) => void;
@@ -53,7 +54,7 @@ export function SurveyReferenceField({
   }
 
   return (
-    <div className="fq-reference-field">
+    <div data-fq-property={propertyKey} className="fq-reference-field">
       <label>
         {label}
         {rows ? (

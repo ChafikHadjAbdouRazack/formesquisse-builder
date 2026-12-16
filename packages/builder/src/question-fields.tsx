@@ -78,15 +78,15 @@ export function QuestionProperties({
 
   return (
     <div className="fq-editor-fields">
-      {showProperty('title') && question.type !== 'html' && question.type !== 'image' && <SurveyReferenceField
+      {showProperty('title') && question.type !== 'html' && question.type !== 'image' && <SurveyReferenceField propertyKey="title"
         label={t('Libellé')} value={getSurveyText(question.title)} readOnly={!isEditableText(question.title)} references={references}
         onChange={(title, fromInput) => onChange({ ...question, title }, fromInput)}
       />}
-      {showProperty('description') && question.type !== 'html' && question.type !== 'image' && <SurveyReferenceField
+      {showProperty('description') && question.type !== 'html' && question.type !== 'image' && <SurveyReferenceField propertyKey="description"
         label={t('Texte d’aide')} rows={2} value={getSurveyText(question.description)} readOnly={!isEditableText(question.description)} references={references}
         onChange={(description, fromInput) => onChange({ ...question, description }, fromInput)}
       />}
-      {showProperty('name') && <div className="fq-name-property">
+      {showProperty('name') && <div data-fq-property="name" className="fq-name-property">
         <label>
           {t('Nom technique')}
           <input
@@ -114,7 +114,7 @@ export function QuestionProperties({
         )}
       </div>}
       {showProperty('isRequired') && !isDisplayElement(question) && question.type !== 'expression' && (
-        <>
+        <div data-fq-property="isRequired">
           <label className="fq-required-checkbox">
             <input
               type="checkbox"
@@ -128,7 +128,7 @@ export function QuestionProperties({
           {conditionalRequirement && (
             <small id={requiredHintId} className="fq-editor-hint">{t('L’obligation dépend d’une condition du formulaire.')}</small>
           )}
-        </>
+        </div>
       )}
       {showProperty('typeSettings') && (
         <>

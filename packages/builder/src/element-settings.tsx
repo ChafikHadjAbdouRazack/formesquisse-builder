@@ -46,11 +46,11 @@ export function PanelProperties({ panel, references, occurrenceReferences, showP
 
   return (
     <div className="fq-editor-fields">
-      {showProperty('title') && <SurveyReferenceField
+      {showProperty('title') && <SurveyReferenceField propertyKey="title"
         label={t('Titre du panneau')} value={getSurveyText(definition.title)} readOnly={!isEditableText(definition.title)} references={references}
         onChange={(title, fromInput) => onChange({ ...definition, title }, fromInput)}
       />}
-      {showProperty('description') && <SurveyReferenceField
+      {showProperty('description') && <SurveyReferenceField propertyKey="description"
         label={t('Description du panneau')} rows={2} value={getSurveyText(definition.description)} readOnly={!isEditableText(definition.description)}
         references={references} onChange={(description, fromInput) => onChange({ ...definition, description }, fromInput)}
       />}
@@ -61,10 +61,10 @@ export function PanelProperties({ panel, references, occurrenceReferences, showP
         <details className="fq-option-properties">
           <summary>{t('Expressions des occurrences')}</summary>
           <div className="fq-editor-fields">
-            {canSetCount && <InputExpressionSetting label={t('Nombre d’occurrences calculé')}
+            {canSetCount && <InputExpressionSetting propertyKey="panelCountExpression" label={t('Nombre d’occurrences calculé')}
               value={definition.panelCountExpression} references={references}
               onChange={(panelCountExpression) => onChange(applySettings(definition, { panelCountExpression }), false)} />}
-            <InputExpressionSetting label={t('Afficher une occurrence si')} value={definition.templateVisibleIf}
+            <InputExpressionSetting propertyKey="templateVisibleIf" label={t('Afficher une occurrence si')} value={definition.templateVisibleIf}
               references={occurrenceReferences}
               onChange={(templateVisibleIf) => onChange(applySettings(definition, { templateVisibleIf }), false)} />
           </div>
@@ -112,7 +112,7 @@ function PanelCounts({ panel, limit, onChange }: {
     <fieldset className="fq-option-properties">
       <legend>{t('Occurrences du panneau')}</legend>
       {panelCountFields.map(({ key, label, min }, index) => (
-        <label key={key}>
+        <label data-fq-property={key} key={key}>
           {t(label)}
           <input
             type="number"
@@ -140,7 +140,7 @@ export function ElementLayout({ element, onChange }: { element: SurveyElement; o
   const { t } = useEditorLocalization();
   return (
     <div className="fq-editor-fields fq-layout-setting">
-      <label>
+      <label data-fq-property="startWithNewLine">
         {t('Disposition')}
         <select value={element.startWithNewLine === false ? 'same' : 'new'} onChange={(event) => onChange(event.target.value === 'new')}>
           <option value="new">{t('Nouvelle ligne')}</option>
