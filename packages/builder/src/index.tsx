@@ -66,6 +66,6 @@ export { createFormesquissePreset, parseFormesquissePreset, configurationFromPre
 export type { FormesquissePreset } from './editor-preset.js';
 export { FormesquissePresetEditor } from './preset-editor.js';
 export { createFormesquisseStructure } from './collaboration-structure.js';
-export { createFormesquisseCollaboration, FormesquisseWriteDenied } from './collaboration.js';
+export { purgeFormesquisseDraft, createFormesquisseCollaboration, FormesquisseWriteDenied } from './collaboration.js';
 export type { FormesquisseConflict } from './collaboration-conflicts.js';
-export type { FormesquisseSnapshot, FormesquisseOperation, FormesquisseTransport } from './collaboration.js';
+export type { FormesquisseRecovery, FormesquisseRecoveryStatus, FormesquisseSnapshot, FormesquisseOperation, FormesquisseTransport } from './collaboration.js';

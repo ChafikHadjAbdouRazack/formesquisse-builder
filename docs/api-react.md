@@ -490,7 +490,7 @@ deconnecter();
 
 #### Vérifier trois profils de navigateur
 
-Depuis la racine du dépôt avec Node.js 24, exécutez `npm ci` puis `npm run dev:coedition`. Utilisez des données fictives. Ce service de développement en mémoire n’authentifie personne. Le redémarrage du serveur efface les devis et un rechargement perd les modifications non transmises. Les échanges portent sur le schéma, la révision et la présence. Gardez les réponses, pièces jointes et secrets hors du schéma.
+Depuis la racine du dépôt avec Node.js 24, exécutez `npm ci` puis `npm run dev:coedition`. Utilisez des données fictives. Ce service de développement en mémoire n’authentifie personne. Le redémarrage du serveur efface les devis et, sans reprise activée, recharger la page fait perdre les modifications non transmises. Les échanges portent sur le schéma, la révision et la présence. Gardez les réponses, pièces jointes et secrets hors du schéma.
 
 1. Ouvrez [le devis A](http://127.0.0.1:5176/?mode=coedition&devis=A) dans deux profils distincts et [le devis B](http://127.0.0.1:5176/?mode=coedition&devis=B) dans un troisième.
 2. Dans le second profil, placez le curseur dans **Libellé** pour **Adresse e-mail**. Dans le premier, renommez **Nom complet** en **Identité**. Vérifiez la mise à jour sans rechargement et le maintien du focus dans le second profil. Chaque révision est volontairement annoncée deux fois. Les deux compteurs doivent se stabiliser à la même valeur. Le devis B reste intact.
@@ -548,6 +548,37 @@ La session garde les propositions en mémoire jusqu’à la décision de l’aut
 2. Vérifiez le chemin, les trois libellés et la copie JSON de Benoît. Chez Aïcha, modifiez encore le libellé. **Comparer à nouveau** doit montrer le dernier texte sans publier. Activez la lecture seule de Benoît, vérifiez que la copie reste accessible et la publication désactivée. Réactivez l’édition puis réappliquez au clavier. Vérifiez la convergence des deux profils.
 3. Ajoutez un **Panneau** chez Aïcha et attendez sa réception. Déconnectez Benoît, changez son **Titre du panneau** puis supprimez le panneau chez Aïcha. Reconnectez Benoît. Téléchargez la seconde proposition et vérifiez que le panneau reste absent du partage. **Garder la version partagée** doit fermer le conflit sans changer de révision.
 4. Rejouez le dernier scénario avec **Restaurer cet élément**. Vérifiez une seule restauration, la même révision et la conservation des autres champs. Contrôlez également l’affichage étroit et les deux fichiers téléchargés, sans identités de session.
+
+### Reprendre un brouillon après une coupure
+
+La reprise est facultative. Le quatrième argument de `createFormesquisseCollaboration` reçoit un stockage synchrone de l’hôte et une décision d’accès fraîche. Avant de créer la session, vérifiez le droit de lecture, obtenez la version partagée et contrôlez le droit de reprise pour cet utilisateur, ce document et cette session. Ne déduisez jamais les droits du stockage.
+
+```ts
+const recovery = {
+  get storage() { return window.sessionStorage },
+  userId: account.id,
+  documentId: quote.id,
+  sessionId: room.id,
+  ttlMs: 30 * 60_000,
+  canResume: permissions.canResume,
+  onStatus: showRecoveryStatus,
+}
+const session = createFormesquisseCollaboration(snapshot, transport, undefined, recovery)
+```
+
+- Fournissez des identifiants stables et non secrets. Changez de session lorsque l’historique repart à zéro. Isolez aussi les onglets si plusieurs auteurs ou fenêtres partagent le même support. Les clés distinctes évitent une confusion de brouillons. Tout script de même origine peut lire le stockage Web. En production, choisissez un support adapté aux données et purgez au changement de compte avec `purgeFormesquisseDraft(recovery)` après avoir arrêté l’ancienne session. Traitez les erreurs de suppression.
+- Chaque modification conserve la base, la dernière proposition, les identités de structure et les conflits ouverts. Avant envoi, la session conserve aussi le contenu exact et l’identifiant de l’opération incertaine. Gardez le registre d’idempotence côté hôte pendant toute la fenêtre de reprise. Contrôlez les droits à chaque envoi, y compris les répétitions.
+- Lisez `session.recoveryStatus` à l’ouverture. Avec `stored`, présentez `session.document` puis appelez `session.connect` à la reconnexion. Suspendez l’édition pendant `session.resolvingConflict`. Un accusé incertain est redemandé avant la lecture et la fusion à trois versions. Un conflit reste disponible jusqu’à la décision de l’auteur.
+- La durée repart à chaque écriture locale. À l’ouverture, la session écarte et supprime une copie expirée (`expired`), invalide (`invalid`) ou interdite (`denied`). Après synchronisation sans conflit, elle efface la copie (`empty`). Un stockage absent (`disabled`) ou inaccessible (`unavailable`) laisse l’édition en mémoire. Prévenez avant tout rechargement. Pour une suppression physique à échéance, programmez aussi le nettoyage côté hôte.
+- Distinguez connexion, échec, `session.hasPendingChanges`, synchronisation et sauvegarde durable. La démo conserve uniquement le brouillon dans l’onglet et le partage en mémoire sur le serveur. Elle simule la coupure avec **Déconnecter**. Recharger nécessite toujours le serveur local pour servir la page et vérifier la session. Les auteurs fictifs de la démo ne constituent pas une authentification.
+
+#### Recette avant fusion de la PR 64
+
+1. Lancez `npm run dev:coedition`. Ouvrez [Aïcha](http://127.0.0.1:5176/?mode=coedition&devis=A) et [Benoît avec reprise](http://127.0.0.1:5176/?mode=coedition&devis=A&auteur=benoit&reprise=1) dans deux profils. Vérifiez l’avertissement sans reprise chez Aïcha.
+2. Déconnectez Benoît, modifiez **Adresse e-mail** et rechargez le même onglet. Retrouvez la saisie hors ligne, en attente et enregistrée localement. Retirez `auteur=benoit` dans ce même onglet en conservant `reprise=1`. La copie doit rester invisible. Revenez à l’URL de Benoît.
+3. Modifiez **Nom complet** chez Aïcha. Reconnectez Benoît. Vérifiez les deux modifications, la même révision et la disparition du brouillon local. Refaites le parcours avec le même libellé pour vérifier la comparaison.
+4. Dans un second onglet de Benoît, maintenez sa présence. Déconnectez le premier, saisissez une modification puis activez la lecture seule chez Aïcha. Rechargez le premier onglet. Vérifiez le refus de reprise et l’absence de publication. Réactivez l’édition.
+5. Exécutez `npm run test:package` après le build puis `npm run test:e2e -- coedition.spec.ts -g "retrouve la saisie"`. Le navigateur laisse le serveur accepter la requête, coupe la réponse et recharge. Deux envois identiques doivent produire une seule révision supplémentaire. Vérifiez aussi avec `npm test` l’expiration, la purge et le quota épuisé.
 
 ### Tester la coédition dans la démo
 

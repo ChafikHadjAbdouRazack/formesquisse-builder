@@ -79,8 +79,33 @@ function merge(base: unknown, local: unknown, remote: unknown, path: string[], c
   return remote;
 }
 
+export interface FormesquisseRecovery {
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+  userId: string;
+  documentId: string;
+  sessionId: string;
+  ttlMs: number;
+  /** Fresh host decision, never taken from the draft. */
+  canResume: boolean;
+  onStatus?: (status: FormesquisseRecoveryStatus) => void;
+}
+
+export type FormesquisseRecoveryStatus = 'disabled' | 'empty' | 'stored' | 'unavailable' | 'expired' | 'denied' | 'invalid';
+
+function recoveryKey({ userId, documentId, sessionId, ttlMs }: FormesquisseRecovery) {
+  const scope = [userId, documentId, sessionId];
+  if (!scope.every(value => typeof value === 'string' && value.trim())
+    || !Number.isSafeInteger(ttlMs) || ttlMs <= 0) throw new Error('Paramètres de reprise invalides.');
+  return 'formesquisse:1:' + JSON.stringify(scope);
+}
+
+export function purgeFormesquisseDraft(options: FormesquisseRecovery) {
+  options.storage.removeItem(recoveryKey(options));
+}
+
 export function createFormesquisseCollaboration(
   initial: FormesquisseSnapshot, transport: FormesquisseTransport, nextId: () => string = () => crypto.randomUUID(),
+  recovery?: FormesquisseRecovery,
 ) {
   let base = checkedSnapshot(initial);
   let local = base.document;
@@ -95,7 +120,96 @@ export function createFormesquisseCollaboration(
   let serial = 0;
   let resolving: FormesquisseConflict | undefined;
 
+  const key = recovery && recoveryKey(recovery);
+  let status: FormesquisseRecoveryStatus = recovery ? 'empty' : 'disabled';
+  function report(next: FormesquisseRecoveryStatus) {
+    status = next;
+    recovery?.onStatus?.(next);
+  }
+
+  function clearDraft(reason: FormesquisseRecoveryStatus = 'empty') {
+    if (!recovery) return;
+    try {
+      purgeFormesquisseDraft(recovery);
+    } catch {
+      return report('unavailable');
+    }
+    report(reason);
+  }
+
+  function checkpoint() {
+    if (!recovery || !key || recovery.canResume !== true) return;
+    if (!pending && !changed() && !unresolved.size) return clearDraft();
+    try {
+      recovery.storage.setItem(key, JSON.stringify({
+        key, expires: Date.now() + recovery.ttlMs, base, proposal: { document: local, structure },
+        pending, conflicts: [...unresolved.values()], resolving: pending ? resolving?.id : undefined,
+      }));
+    } catch {
+      // A previous proposal must not be replayed after a newer write failed.
+      return clearDraft('unavailable');
+    }
+    report('stored');
+  }
+
+  function restore() {
+    if (!recovery || !key) return;
+    if (recovery.canResume !== true) return clearDraft('denied');
+    let raw;
+    try {
+      raw = recovery.storage.getItem(key);
+    } catch {
+      return report('unavailable');
+    }
+    if (raw === null) return;
+    try {
+      const draft = JSON.parse(raw);
+      if (draft.key !== key || !Number.isSafeInteger(draft.expires)) throw new Error();
+      if (draft.expires <= Date.now()) return clearDraft('expired');
+      const saved = checkedSnapshot(draft.base);
+      if (saved.revision > base.revision || !!saved.structure !== !!base.structure
+        || (saved.revision === base.revision && !equal(saved, base))) throw new Error();
+      function proposal(value: FormesquisseConflict['proposal']) {
+        const { document, structure } = checkedSnapshot({ ...value, revision: saved.revision });
+        if (!!structure !== !!saved.structure) throw new Error();
+        return { document, structure };
+      }
+      const next = proposal(draft.proposal);
+      const operation = draft.pending;
+      if (operation && (operation.baseRevision !== saved.revision || typeof operation.id !== 'string' || !operation.id)) {
+        throw new Error();
+      }
+      const retry: FormesquisseOperation | undefined = operation
+        ? { id: operation.id, baseRevision: saved.revision, ...proposal(operation) } : undefined;
+      if (retry && !retry.structure) delete retry.structure;
+      const reviews = new Map<number, FormesquisseConflict>();
+      for (const item of draft.conflicts) {
+        if (!Number.isSafeInteger(item.id) || item.id <= 0 || !Array.isArray(item.path)
+          || !item.path.every((part: unknown) => typeof part === 'string')) throw new Error();
+        const conflict = { id: item.id, path: item.path, base: checkedSnapshot(item.base),
+          proposal: proposal(item.proposal), accepted: checkedSnapshot(item.accepted) };
+        compareConflict(conflict);
+        reviews.set(item.id, conflict);
+      }
+      const review = reviews.get(draft.resolving);
+      if (draft.resolving !== undefined && (!review || !retry || review.accepted.revision !== saved.revision)) throw new Error();
+      for (const [id, conflict] of reviews) {
+        serial = Math.max(id, serial);
+        unresolved.set(id, conflict);
+      }
+      resolving = review;
+      pending = retry;
+      base = saved;
+      local = next.document;
+      structure = next.structure;
+    } catch {
+      return clearDraft('invalid');
+    }
+    report('stored');
+  }
+
   let target = base.revision;
+  restore();
   let connection: AbortController | undefined;
   let publish: (() => void) | undefined;
 
@@ -105,6 +219,7 @@ export function createFormesquisseCollaboration(
     for (;;) {
       let stale = false;
       if (pending) {
+        checkpoint();
         let accepted: boolean;
         try {
           accepted = await transport.commit(structuredClone(pending), signal);
@@ -117,6 +232,7 @@ export function createFormesquisseCollaboration(
           local = base.document;
           structure = base.structure;
           pending = undefined;
+          clearDraft('denied');
           continue;
         }
         signal?.throwIfAborted();
@@ -132,6 +248,7 @@ export function createFormesquisseCollaboration(
         resolving = undefined;
         stale = !accepted;
         pending = undefined;
+        checkpoint();
       }
       const expected = target;
       const latest = checkedSnapshot(await transport.read(signal));
@@ -164,6 +281,7 @@ export function createFormesquisseCollaboration(
           conflicts.push(path.slice());
         }
         base = latest;
+        if (changed() || unresolved.size || status === 'stored') checkpoint();
       }
       if (resolving) {
         if (resolving.accepted.revision !== base.revision || changed()) {
@@ -171,7 +289,7 @@ export function createFormesquisseCollaboration(
         } else {
           const { candidate } = compareConflict(resolving);
           const { document, structure } = checkedSnapshot({ ...candidate, revision: base.revision });
-          pending = { id: nextId(), baseRevision: base.revision, document, structure };
+          pending = { id: nextId(), baseRevision: base.revision, document, ...(structure && { structure }) };
           continue;
         }
       }
@@ -253,6 +371,8 @@ export function createFormesquisseCollaboration(
   }
 
   return {
+    get resolvingConflict() { return !!resolving; },
+    get recoveryStatus() { return status; },
     get document() { return structuredClone(local); },
     get revision() { return base.revision; },
     get hasPendingChanges() { return !!resolving || !!pending || changed(); },
@@ -269,7 +389,7 @@ export function createFormesquisseCollaboration(
       });
     },
     keepShared(id: number) {
-      if (resolving?.id !== id) unresolved.delete(id);
+      if (resolving?.id !== id && unresolved.delete(id)) checkpoint();
     },
     async reapply(id: number, reviewedRevision: number, replaceDocument = false) {
       const conflict = unresolved.get(id);
@@ -287,6 +407,7 @@ export function createFormesquisseCollaboration(
         if (!unresolved.has(id)) return 'applied' as const;
         if (base.revision !== reviewedRevision) {
           conflict.accepted = base;
+          checkpoint();
           return 'review' as const;
         }
         return 'denied' as const;
@@ -310,6 +431,7 @@ export function createFormesquisseCollaboration(
         structure = ids;
       }
       local = next;
+      checkpoint();
       publish?.();
     },
     sync,
