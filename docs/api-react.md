@@ -387,7 +387,7 @@ const configuration: FormesquisseEditorConfiguration = {
 - `preview.inspectHiddenElements` et `preview.zoom` sont actifs par défaut. Le zoom de 50 à 150 % s’applique au cadre de l’appareil et reste disponible pendant l’essai.
 - `preview.pageNavigation` propose `select` par défaut, `stepper` pour des flèches ou `form` pour utiliser seulement la navigation du questionnaire.
 - `designer.pageNavigation` propose `buttons` par défaut, avec des cibles de glisser-déposer entre pages, ou `select` pour un sélecteur. Les commandes de déplacement des champs restent accessibles dans les propriétés.
-- `designer.palette` et `designer.properties` acceptent `auto` pour la disposition responsive par défaut, `collapsible` pour permettre l’ouverture à toute largeur et `hidden` pour retirer le panneau de cette instance. La configuration reste dans l’application hôte.
+- `designer.palette` et `designer.properties` acceptent `auto` (par défaut), `collapsible` ou `hidden`. Au-delà de 51 rem de largeur disponible dans l’éditeur, les panneaux automatiques sont ouverts et se replient indépendamment. À largeur réduite, un seul panneau s’ouvre à la fois. Le mode `collapsible` démarre fermé même sur grand écran. Le mode `hidden` retire le panneau et sa commande. La configuration reste dans l’application hôte.
 
 ### Remplacer la zone de saisie JSON
 

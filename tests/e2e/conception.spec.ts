@@ -288,3 +288,43 @@ test('défile au toucher sur le texte et entraîne la page au bord depuis l’ic
   await expect(item).toBeFocused();
   await expect(page.locator('.fq-card-select')).toHaveCount(0);
 });
+
+test('préserve la sélection et la saisie pendant le repli, l’aperçu et le changement de largeur', async ({ page }) => {
+  await page.goto('formesquisse-builder/');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const palette = button('Palette');
+  const properties = button('Propriétés');
+  await expect(button('Ajouter une question')).toBeInViewport();
+  await palette.click();
+  await expect(palette).toHaveAttribute('aria-expanded', 'false');
+  await button('Ajouter une question').click();
+  await expect(button('Fermer la palette')).toBeFocused();
+  await page.locator('.fq-palette-button').getByText('Texte', { exact: true }).click();
+  await confirmImport(page, 'docs/exemples/inscription-atelier.json');
+  const card = page.locator('.fq-card-select').first();
+  await card.click();
+  await button('Fermer la palette').click();
+  await expect(palette).toBeFocused();
+  await expect(properties).toHaveAttribute('aria-expanded', 'true');
+  await button('Aperçu').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toBeFocused();
+  await expect(card).toHaveAttribute('aria-pressed', 'true');
+  await expect(palette).toHaveAttribute('aria-expanded', 'false');
+
+  const name = page.getByLabel('Nom technique', { exact: true });
+  await name.fill('format');
+  await properties.click();
+  await expect(name).toBeHidden();
+  await properties.click();
+  await expect(name).toHaveValue('format');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await name.focus();
+  await page.setViewportSize({ width: 683, height: 425 });
+  await expect(name).toBeFocused();
+  await expect(name).toBeInViewport({ ratio: 1 });
+  await palette.click();
+  await expect(properties).toHaveAttribute('aria-expanded', 'false');
+  await expect(button('Fermer la palette')).toBeFocused();
+});

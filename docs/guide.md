@@ -15,7 +15,9 @@ Dans **Propriétés**, utilisez **Rechercher une propriété** pour filtrer les 
 
 Les sections correspondantes s’ouvrent automatiquement. Par exemple, cherchez `longueur` pour afficher **Longueur et format** dans **Validations avancées**. Appuyez sur **Entrée** pour atteindre le premier contrôle disponible. En lecture seule, vous pouvez consulter les résultats. **Effacer** ou **Échap** rétablit les sections et rend le focus à la recherche. Les saisies provisoires et les erreurs sont conservées. Sur mobile, un second **Échap** ferme le panneau. Changer de sélection efface le filtre.
 
-Sur mobile, ouvrez **Palette** ou **Propriétés** depuis la barre d’actions. Échap ferme le panneau et rend le focus au bouton qui l’a ouvert. Pour insérer au toucher ou au clavier, choisissez **Insérer à…** sous le type ou le modèle, puis la page, le conteneur et la position. La racine de la page place le champ hors des panneaux. Choisissez **Insérer** pour rejoindre le nouveau champ, ou **Échap** pour revenir à la palette. Cette commande fonctionne aussi avec le sélecteur de page.
+À côté du titre, **Aperçu** ouvre le formulaire. À la fermeture, le focus revient sur la carte sélectionnée dans le concepteur. L’état de sauvegarde apparaît sous le titre si votre application le fournit.
+
+Utilisez **Palette** et **Propriétés** pour réduire ou rouvrir les panneaux. Sur grand écran, vous pouvez garder les deux ouverts. Sur petit écran, ouvrir l’un referme l’autre. Échap ferme le panneau et rend le focus au bouton qui l’a ouvert. Pour insérer au toucher ou au clavier, choisissez **Insérer à…** sous le type ou le modèle, puis la page, le conteneur et la position. La racine de la page place le champ hors des panneaux. Choisissez **Insérer** pour rejoindre le nouveau champ, ou **Échap** pour revenir à la palette. Cette commande fonctionne aussi avec le sélecteur de page.
 
 Pour faire glisser un type ou un modèle, partez de son icône au toucher. Faites défiler la palette depuis le texte. À la souris, vous pouvez saisir toute la carte. Son nom suit le pointeur. La ligne indique la position du nouvel élément dans le formulaire et dans le JSON.
 
