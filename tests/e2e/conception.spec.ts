@@ -1,7 +1,6 @@
 import { writeFile } from 'node:fs/promises';
-import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { confirmImport, exportForm } from './parcours';
+import { confirmImport, dragType, exportForm } from './parcours';
 
 test('charge les autres langues à la demande avant le rendu espagnol et conserve la sélection', async ({ page }, info) => {
   const path = info.outputPath('espagnol.json');
@@ -78,16 +77,6 @@ test('filtre la palette et dépose une question avant une autre, puis efface le 
   await page.reload();
   await expect(page.locator('.fq-card-select')).toHaveCount(0);
 });
-
-async function dragType(page: Page, label: string, target: Locator, x = 0.5, y = 0.75) {
-  await page.getByRole('searchbox', { name: 'Rechercher un type' }).fill(label);
-  await page.locator('.fq-palette-button').getByText(label, { exact: true }).hover();
-  await page.mouse.down();
-  const box = (await target.boundingBox())!;
-  await page.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps: 14 });
-  await expect(page.locator('.fq-palette-preview')).toHaveText(label);
-  await expect(page.locator('[data-drop-position], [data-drop-target]')).toHaveCount(1);
-}
 
 test('ajoute en fin de page puis insère un modèle personnalisé entre deux cartes', async ({ page }, info) => {
   await page.goto('exemple-react/');

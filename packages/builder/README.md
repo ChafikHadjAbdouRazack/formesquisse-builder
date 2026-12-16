@@ -29,7 +29,11 @@ export function Editeur() {
 - **Personnalisation** — Adaptez la palette, la langue, les propriétés et les actions avec `configuration`. Connectez votre stockage avec `persistence`.
 - **Rendu serveur** — Chargez le composant côté client après hydratation.
 
-La version 0.2.0 introduit notamment la soumission, la sauvegarde intégrée, les préréglages et le contrat de coédition. L’application hôte fournit les services de stockage, de transport et de contrôle des accès.
+## Concevoir et coéditer en 0.3.0
+
+Déposez **Date** dans un panneau ou choisissez **Insérer à…** au clavier. Dans **Propriétés**, recherchez `isRequired` puis appuyez sur Entrée pour atteindre **Réponse obligatoire**. La carte permet aussi de modifier le libellé. Échap annule la saisie.
+
+Le transport historique `read` et `commit` reste utilisable. Pour fusionner les déplacements avec les modifications de texte, créez les identités avec `createFormesquisseStructure` et conservez ensemble la révision, le document et la structure. L’application fournit le transport, les droits et le stockage de reprise facultatif. Les identités de session restent hors du JSON du formulaire.
 
 Si vous reprenez des formulaires créés en 0.2.0, [contrôlez les URL des listes distantes](https://chafikhadjabdourazack.github.io/formesquisse-builder/guide/#contrôler-les-choix-distants) après copie ou renommage. Les documents existants ne sont pas réécrits automatiquement.
 

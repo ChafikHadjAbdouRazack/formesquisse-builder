@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import type { Page, TestInfo } from '@playwright/test';
+import { expect } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 
 export async function addQuestion(page: Page, type: string, label: string) {
   await page.getByRole('complementary', { name: 'Types de questions' }).getByText(type, { exact: true }).click();
@@ -21,4 +22,14 @@ export async function confirmImport(page: Page, path: string) {
   await (await chooser).setFiles(path);
   const confirmation = page.getByRole('dialog', { name: 'Remplacer le brouillon par ce formulaire ?' });
   await confirmation.getByRole('button', { name: 'Remplacer le brouillon' }).click();
+}
+
+export async function dragType(page: Page, label: string, target: Locator, x = 0.5, y = 0.75) {
+  await page.getByRole('searchbox', { name: 'Rechercher un type' }).fill(label);
+  await page.locator('.fq-palette-button').getByText(label, { exact: true }).hover();
+  await page.mouse.down();
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps: 14 });
+  await expect(page.locator('.fq-palette-preview')).toHaveText(label);
+  await expect(page.locator('[data-drop-position], [data-drop-target]')).toHaveCount(1);
 }

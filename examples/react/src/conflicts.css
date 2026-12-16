@@ -26,10 +26,3 @@
   background: white;
   color: #22383b;
 }
-
-.conflict .coedit-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem 1rem;
-  align-items: center;
-}

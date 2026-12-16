@@ -17,6 +17,7 @@ function createRoom(id: string) {
     title: 'Demande de devis ' + id,
     pages: [{ name: 'contact', elements: [
       { type: 'text', name: 'nom', title: 'Nom complet' },
+      ...(id === 'C' ? [{ type: 'panel', name: 'projet', title: 'Projet', elements: [] }] : []),
       { type: 'text', name: 'courriel', title: 'Adresse e-mail' },
     ] }],
   };
@@ -45,7 +46,7 @@ function broadcast(room: Room) {
 export function installSessions(server: PreviewServer | ViteDevServer) {
   const rooms = new Map<string, ReturnType<typeof createRoom>>();
   server.middlewares.use(async (request, response, next) => {
-    const match = /^\/api\/devis\/([AB])(?:\/events\/(aicha|benoit)|\/saved\/(\d+))?$/.exec(request.url ?? '');
+    const match = /^\/api\/devis\/([ABC])(?:\/events\/(aicha|benoit)|\/saved\/(\d+))?$/.exec(request.url ?? '');
     if (!match) return next();
     const [, id, author, saved] = match;
     const { host, origin } = request.headers;

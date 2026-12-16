@@ -1,10 +1,12 @@
+import './coedition.css';
 import { Conflicts } from './conflicts';
 import { createFormesquisseCollaboration, FormesquisseBuilder, FormesquisseWriteDenied } from 'formesquisse-builder';
 import type { FormesquisseRecoveryStatus, FormesquisseDocument, FormesquisseLocation, FormesquisseNavigation, FormesquisseTransport } from 'formesquisse-builder';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const params = new URLSearchParams(location.search);
-const id = params.get('devis') === 'B' ? 'B' : 'A';
+const quote = params.get('devis');
+const id = quote === 'B' || quote === 'C' ? quote : 'A';
 const english = params.get('lang') === 'en';
 const direction = params.get('dir') === 'rtl' ? 'rtl' : 'ltr';
 const label = (fr: string, en: string) => english ? en : fr;
@@ -89,7 +91,7 @@ function SavedSession({ revision }: { revision: number }) {
       }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [revision]);
-  return <div dir={direction}>
+  return <div className="coedit-session" dir={direction}>
     <h1>{label('Devis ', 'Quote ') + id + label(' · Révision enregistrée ', ' · Saved revision ') + revision}</h1>
     {failed && <p role="alert">{label('Révision indisponible.', 'Revision unavailable.')}</p>}
     {document && <FormesquisseBuilder document={document} configuration={{ readOnly: true, direction,
@@ -194,11 +196,14 @@ function LiveSession() {
     : state === 'connected' ? label('Connecté', 'Connected') : label('Connexion…', 'Connecting…');
   const other = new URLSearchParams(params);
   other.set('devis', id === 'A' ? 'B' : 'A');
-  return <div dir={direction} lang={english ? 'en' : 'fr'}>
+  const combined = new URLSearchParams(params);
+  combined.set('devis', 'C');
+  return <div className="coedit-session" dir={direction} lang={english ? 'en' : 'fr'}>
     <section className="coedit">
       <div className="coedit-row">
         <h1>{label('Devis', 'Quote')} {id}</h1>
         <a href={'?' + other}>{label('Ouvrir le devis', 'Open quote')} {other.get('devis')}</a>
+        {id !== 'C' && <a href={'?' + combined}>{label('Devis C avec panneau', 'Quote C with a panel')}</a>}
         <span role="status">{status}
           {snapshot && ' · ' + label('Révision ', 'Revision ') + snapshot.revision}</span>
         <button onClick={() => setState(online ? 'offline' : 'connecting')}>

@@ -1,6 +1,6 @@
 # Référence React
 
-Cette référence couvre l’API disponible depuis la [version 0.2.0 publiée sur npm](https://www.npmjs.com/package/formesquisse-builder/v/0.2.0). Consultez le [guide d’installation](../README.md#installation) et les [précautions concernant les choix distants](guide.md#contrôler-les-choix-distants).
+Cette référence décrit la **0.3.0 en préparation**. La [version 0.2.1 publiée sur npm](https://www.npmjs.com/package/formesquisse-builder/v/0.2.1) propose le transport de documents complets. Les sessions avec abonnement, les identités de structure, la reprise et l’historique partagé nécessitent [l’archive de la branche](validation-livraison.md). Consultez le [guide d’installation](../README.md#installation) et les [précautions concernant les choix distants](guide.md#contrôler-les-choix-distants).
 
 | Besoin | Référence |
 | --- | --- |
@@ -495,7 +495,9 @@ Depuis la racine du dépôt avec Node.js 24, exécutez `npm ci` puis `npm run de
 1. Ouvrez [le devis A](http://127.0.0.1:5176/?mode=coedition&devis=A) dans deux profils distincts et [le devis B](http://127.0.0.1:5176/?mode=coedition&devis=B) dans un troisième.
 2. Dans le second profil, placez le curseur dans **Libellé** pour **Adresse e-mail**. Dans le premier, renommez **Nom complet** en **Identité**. Vérifiez la mise à jour sans rechargement et le maintien du focus dans le second profil. Chaque révision est volontairement annoncée deux fois. Les deux compteurs doivent se stabiliser à la même valeur. Le devis B reste intact.
 3. Dans le second profil, choisissez **Déconnecter** et modifiez le libellé du courriel. Dans le premier, modifiez à nouveau le nom. Choisissez **Reconnecter** dans le second. Vérifiez les deux modifications et la même révision dans les deux profils.
-4. Pour le mode historique, lancez `npm run dev` et suivez la recette ci-dessous. GitHub Pages conserve ce mode local. Le [test Chromium](../tests/e2e/coedition.spec.ts) associe la démo compilée et l’exemple React installé depuis l’archive avec le service de test.
+4. Pour le mode historique, lancez `npm run dev` et suivez la recette ci-dessous. GitHub Pages conserve ce mode local. Le [test Chromium](../tests/e2e/coedition.spec.ts) associe la démo et l’exemple React compilés depuis la même archive avec le service de test.
+
+Le [devis C](validation-livraison.md#devis-c-dans-deux-profils) contient en plus le panneau statique `projet`. Pour intégrer ce parcours, conservez les identités de structure lors du déplacement du panneau et de ses enfants. À la reconnexion, comparez les révisions avant de confirmer une écriture. Pour rouvrir une sauvegarde, vérifiez le document, la session et la révision du reçu. Le [client de référence](../examples/react/src/remote-session.tsx) distingue la synchronisation de l’enregistrement.
 
 [Voir la capture du devis A avec compteur de révision et commande de déconnexion](captures/pr-60-sessions.png).
 
@@ -609,13 +611,13 @@ La lecture seule simule un rôle dans la démo. L’application hôte reste resp
 
 ## Compatibilité React et navigateurs
 
-Le paquet ESM déclare `react` et `react-dom` en `^19.0.0`. Installez les deux à la même version. Les deux configurations ci-dessous utilisent le même fichier `.tgz` avec Node.js 24. Chaque ligne correspond à une application testée.
+Le paquet ESM déclare `react` et `react-dom` en `^19.0.0`. Installez les deux à la même version. La démo et les deux configurations ci-dessous installent le même fichier `.tgz` avec Node.js 24 dans trois répertoires temporaires indépendants. Le script compare l’intégrité SHA-512 du verrou npm de chaque installation aux octets de cette archive. Chaque ligne correspond à une application testée.
 
 | React et React DOM | Compilation | Rendu | Parcours Playwright |
 | --- | --- | --- | --- |
 | 19.3.1 | [TypeScript et Vite 8](../examples/react) | Montage dans le navigateur | Chromium, Firefox, WebKit |
 | 19.0.0 | [esbuild 0.27.0](../examples/ssr) | HTML produit dans Node, hydratation puis montage côté client | Chromium, Firefox, WebKit |
 
-La suite complète tourne sous Chromium. Les six parcours ciblés vérifient l’ajout et le renommage d’une question, la saisie dans l’aperçu, l’export et le remplacement du brouillon par réimport. Les moteurs sont ceux de la version de Playwright verrouillée par le dépôt. Ces essais ne couvrent ni les appareils mobiles réels ni toutes les versions intermédiaires de React.
+La suite complète tourne sous Chromium. Les douze parcours ciblés des exemples vérifient l’édition, l’aperçu, le réimport et le même atelier bilingue sur les trois moteurs. Ils contrôlent le passage au parcours de groupe, la conservation de la saisie après changement de langue et le saut vers les coordonnées pour une inscription individuelle. Les moteurs sont ceux de la version de Playwright verrouillée par le dépôt. Ces essais ne couvrent ni les appareils mobiles réels ni toutes les versions intermédiaires de React.
 
 **Rendu côté serveur.** Dans [l’application SSR](../examples/ssr/app.mjs), le serveur et le premier rendu client affichent le même texte d’attente. [Le serveur](../examples/ssr/build.mjs) utilise `renderToString` à la compilation. [Le client](../examples/ssr/client.mjs) importe les feuilles de style et appelle `hydrateRoot`. Seul l’effet exécuté après le montage lance `import('formesquisse-builder')`. Conservez cette séparation dans votre application et accédez au stockage du navigateur uniquement côté client. Le rendu serveur de l’éditeur lui-même reste hors du périmètre testé.

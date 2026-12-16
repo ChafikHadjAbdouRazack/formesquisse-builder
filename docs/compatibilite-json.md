@@ -49,6 +49,12 @@ Modifiez les textes déjà localisés dans **Traductions**. Les réponses d’es
 
 La langue, la page affichée, le profil d’écran et l’orientation de l’**Aperçu** sont des réglages de la session de test. Les options de l’application hôte, dont la palette, les modèles de champs et la lecture seule, sont fournies à l’éditeur via `configuration`. Elles restent dans l’application.
 
+## Ce qui reste dans la session
+
+Une date déposée dans un panneau devient une question `text` avec `inputType: "date"` dans ses `elements`. La case **Réponse obligatoire** écrit `isRequired` et le texte d’aide écrit `description`. Les identités de coédition, les participants, la file de reprise, les filtres de recherche et les panneaux ouverts restent hors du formulaire exporté. La [recette du devis C](validation-livraison.md#devis-c-dans-deux-profils) compare l’ordre et le contenu de la copie enregistrée.
+
+Le même [atelier bilingue](exemples/apercu-avance-atelier.json) sert aux exemples React et SSR après hydratation. Pour contrôler le comportement, changez de langue après avoir renseigné l’organisation puis réinitialisez les réponses et choisissez **Individual**. Vous devez atteindre directement **Contact details**. Les variantes Angular, Vue et JavaScript natif ne sont pas fournies dans ce dépôt.
+
 ## Échange avec SurveyJS Creator
 
 | Fichier | Exporter depuis Formesquisse | Charger dans Creator |
