@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
-import { createFormesquisseCollaboration, FormesquisseWriteDenied } from '../dist/collaboration.js';
+import { createFormesquisseCollaboration, FormesquisseWriteDenied, purgeFormesquisseDraft } from '../dist/collaboration.js';
 
 function room() {
   const document = JSON.parse(readFileSync(new URL('../../../docs/exemples/demande-de-devis.json', import.meta.url)));
@@ -356,4 +356,139 @@ test('un changement entre lecture et écriture impose une nouvelle décision, m�
   assert.equal(b.conflicts[0].values[1], 'B');
   assert.deepEqual(a.document, b.document);
   assert.equal(b.hasPendingChanges, false);
+});
+
+function recoveryRoom() {
+  const { transport, b, attempts } = room();
+  const data = new Map();
+  const options = {
+    userId: 'a', documentId: 'A', sessionId: 'room', ttlMs: 60000, canResume: true,
+    storage: {
+      getItem: key => data.get(key) ?? null,
+      setItem: (key, value) => data.set(key, value),
+      removeItem: key => data.delete(key),
+    },
+  };
+  const open = async overrides => createFormesquisseCollaboration(await transport.read(), transport,
+    undefined, { ...options, ...overrides });
+  return { open, transport, b, attempts, data, options };
+}
+
+test('Reprise isolée, fusion distante et purge après synchronisation', async () => {
+  const { open, b, data } = recoveryRoom();
+  const a = await open();
+  change(a, 0, 'Local');
+  assert.equal(a.recoveryStatus, 'stored');
+  for (const key of ['userId', 'documentId', 'sessionId']) {
+    assert.deepEqual((await open({ [key]: 'other' })).document, b.document);
+  }
+  change(b, 1, 'Distant');
+  await b.sync();
+  const restored = await open();
+  assert.deepEqual(restored.document, a.document);
+  await restored.sync();
+  assert.equal(restored.document.pages[0].elements[0].title, 'Local');
+  assert.equal(restored.document.pages[0].elements[1].title, 'Distant');
+  assert.equal(data.size, 0);
+});
+
+test('Accusé perdu puis nouvelle frappe, reprise exacte avant la proposition suivante', async () => {
+  const { open, transport, attempts, data } = recoveryRoom();
+  const a = await open();
+  const commit = transport.commit;
+  transport.commit = async operation => {
+    await commit(operation);
+    change(a, 1, 'Pendant l’envoi');
+    throw new Error('coupure');
+  };
+  change(a, 0, 'Premier');
+  await assert.rejects(a.sync(), /coupure/);
+  transport.commit = commit;
+  const restored = await open();
+  await restored.sync();
+  assert.deepEqual(attempts[1], attempts[0]);
+  assert.equal(restored.revision, 2);
+  assert.deepEqual(restored.document, a.document);
+  assert.equal(data.size, 0);
+});
+
+test('Refus, expiration, corruption et purge explicite ne rejouent rien', async () => {
+  const { open, attempts, data, options } = recoveryRoom();
+  const a = await open();
+  for (const reason of ['expired', 'invalid', 'denied', 'empty']) {
+    change(a, 0, reason);
+    const [key, value] = [...data][0];
+    if (reason === 'expired') data.set(key, JSON.stringify({ ...JSON.parse(value), expires: 0 }));
+    if (reason === 'invalid') data.set(key, '{');
+    if (reason === 'empty') purgeFormesquisseDraft(options);
+    const restored = await open({ canResume: reason !== 'denied' });
+    assert.equal(restored.recoveryStatus, reason);
+    assert.equal(restored.hasPendingChanges, false);
+    await restored.sync();
+    assert.equal(data.size, 0);
+  }
+  assert.equal(attempts.length, 0);
+});
+
+test('Quota épuisé, ancienne copie retirée et édition en mémoire conservée', async () => {
+  const { open, options, data } = recoveryRoom();
+  const a = await open();
+  change(a, 0, 'Premier');
+  options.storage.setItem = () => { throw new Error('quota'); };
+  change(a, 0, 'Dernier');
+  assert.equal(a.recoveryStatus, 'unavailable');
+  assert.equal(data.size, 0);
+  await a.sync();
+  assert.equal((await open()).document.pages[0].elements[0].title, 'Dernier');
+});
+
+test('Une proposition en conflit reste récupérable au rechargement jusqu’au choix explicite', async () => {
+  const { open, b, data } = recoveryRoom();
+  change(await open(), 0, 'Local');
+  change(b, 0, 'Distant');
+  await b.sync();
+  const restored = await open();
+  await restored.sync();
+  const review = await open();
+  assert.equal(review.conflicts.length, 1);
+  assert.deepEqual(review.conflicts, restored.conflicts);
+  review.keepShared(review.conflicts[0].id);
+  assert.equal(data.size, 0);
+});
+
+test('Après retrait des droits, le refus définitif purge l’opération incertaine', async () => {
+  const { open, transport, data, b } = recoveryRoom();
+  const a = await open();
+  change(a, 0, 'Non autorisé');
+  transport.commit = async () => { throw new Error('coupure'); };
+  await assert.rejects(a.sync(), /coupure/);
+  const restored = await open();
+  transport.commit = async () => { throw new FormesquisseWriteDenied(); };
+  await restored.sync();
+  assert.equal(restored.recoveryStatus, 'denied');
+  assert.deepEqual(restored.document, b.document);
+  assert.equal(data.size, 0);
+  assert.equal(restored.hasPendingChanges, false);
+});
+
+test('Un arbitrage accepté sans accusé se termine au rechargement sans seconde écriture', async () => {
+  const { open, transport, b, data } = recoveryRoom();
+  const a = await open();
+  change(a, 0, 'Local');
+  change(b, 0, 'Distant');
+  await b.sync();
+  await a.sync();
+  const commit = transport.commit;
+  transport.commit = async operation => {
+    await commit(operation);
+    throw new Error('coupure');
+  };
+  await assert.rejects(a.reapply(a.conflicts[0].id, 1), /coupure/);
+  transport.commit = commit;
+  const restored = await open();
+  assert.equal(restored.resolvingConflict, true);
+  await restored.sync();
+  assert.equal(restored.revision, 2);
+  assert.equal(restored.conflicts.length, 0);
+  assert.equal(data.size, 0);
 });

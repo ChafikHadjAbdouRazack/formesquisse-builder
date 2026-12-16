@@ -234,3 +234,54 @@ test('rejoint sur demande et refuse une écriture en transit après retrait des 
     await peer.context().close();
   }
 });
+
+test('retrouve la saisie dans le même onglet et rejoue un accusé perdu une seule fois', async ({ page, browser }) => {
+  const peer = await browser.newPage();
+  const quote = 'formesquisse-builder/?mode=coedition&devis=B';
+  const resume = quote + '&reprise=1';
+  const label = { name: 'Libellé', exact: true };
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  try {
+    await page.goto(resume);
+    await expect(page.getByText('Synchronisé', { exact: true })).toBeVisible();
+    const first = await page.locator('.coedit-row [role=status]').first().innerText();
+    const revision = Number(first.split(' ').at(-1));
+    await button('Déconnecter').click();
+    await button('Adresse e-mail').click();
+    await page.getByRole('textbox', label).fill('Saisie locale');
+    await expect(page.getByText('Modifications en attente')).toBeVisible();
+    await page.goto(resume + '&auteur=benoit');
+    await expect(button('Adresse e-mail')).toBeVisible();
+    await expect(button('Saisie locale')).toHaveCount(0);
+    await page.goto(resume);
+    await page.reload();
+    await expect(button('Saisie locale')).toBeVisible();
+    await expect(page.getByText(/Hors ligne · Révision/)).toBeVisible();
+    await peer.goto(quote + '&auteur=benoit');
+    await expect(peer.getByText(/Sans reprise/)).toBeVisible();
+    await peer.getByRole('button', { name: /^(Nom partagé|Nom complet)$/ }).click();
+    await peer.getByRole('textbox', label).fill('Modification distante');
+    await expect(peer.getByText('Connecté · Révision ' + (revision + 1))).toBeVisible();
+
+    const writes: unknown[] = [];
+    await page.route('**/api/devis/B', async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      writes.push(route.request().postDataJSON());
+      if (writes.length > 1) return route.continue();
+      await route.fetch();
+      await route.abort();
+    });
+    await button('Reconnecter').click();
+    await expect(page.getByText('Échec de synchronisation')).toBeVisible();
+    await page.reload();
+    await button('Reconnecter').click();
+    await expect(page.getByText('Connecté · Révision ' + (revision + 2))).toBeVisible();
+    await expect(button('Modification distante')).toBeVisible();
+    await expect(peer.getByRole('button', { name: 'Saisie locale' })).toBeVisible();
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toEqual(writes[0]);
+    await expect(page.getByText('Reprise activée')).toBeVisible();
+  } finally {
+    await peer.close();
+  }
+});

@@ -21,6 +21,7 @@ function createRoom(id: string) {
     ] }],
   };
   return {
+    sessionId: crypto.randomUUID(),
     snapshot: { revision: 0, document, structure: createFormesquisseStructure(document) },
     accepted: new Map<string, string>(),
     clients: new Map<string, Client>(),
@@ -78,7 +79,11 @@ export function installSessions(server: PreviewServer | ViteDevServer) {
     }
 
     response.setHeader('Content-Type', 'application/json');
-    if (request.method === 'GET') return response.end(JSON.stringify(room.snapshot));
+    if (request.method === 'GET') {
+      const user = request.headers['x-demo-author'];
+      const canResume = user === 'aicha' || (user === 'benoit' && !room.locked);
+      return response.end(JSON.stringify({ ...room.snapshot, sessionId: room.sessionId, canResume }));
+    }
     if (author || !['PUT', 'PATCH', 'POST'].includes(request.method ?? '') || request.headers['content-type'] !== 'application/json') {
       return response.writeHead(405).end();
     }
@@ -117,6 +122,7 @@ export function installSessions(server: PreviewServer | ViteDevServer) {
         broadcast(room);
         return response.end('true');
       }
+      if (request.headers['x-demo-room'] !== room.sessionId) return response.writeHead(403).end();
       if (client.author === 'benoit' && room.locked) return response.writeHead(403).end();
       const { id, baseRevision, document, structure } = payload;
       if (typeof id !== 'string' || !id || !Number.isSafeInteger(baseRevision) || baseRevision < 0) {

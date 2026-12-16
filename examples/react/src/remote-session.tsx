@@ -1,6 +1,6 @@
 import { Conflicts } from './conflicts';
 import { createFormesquisseCollaboration, FormesquisseBuilder, FormesquisseWriteDenied } from 'formesquisse-builder';
-import type { FormesquisseDocument, FormesquisseLocation, FormesquisseNavigation, FormesquisseTransport } from 'formesquisse-builder';
+import type { FormesquisseRecoveryStatus, FormesquisseDocument, FormesquisseLocation, FormesquisseNavigation, FormesquisseTransport } from 'formesquisse-builder';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const params = new URLSearchParams(location.search);
@@ -10,6 +10,9 @@ const direction = params.get('dir') === 'rtl' ? 'rtl' : 'ltr';
 const label = (fr: string, en: string) => english ? en : fr;
 
 const author = params.get('auteur') === 'benoit' ? 'benoit' : 'aicha';
+const recovery = params.get('reprise') === '1';
+const toggle = new URLSearchParams(params);
+toggle.set('reprise', recovery ? '0' : '1');
 const url = '/api/devis/' + id;
 interface Person {
   tab: number;
@@ -20,13 +23,14 @@ interface Person {
 
 function createClient() {
   let key = '';
+  let room = '';
   let sequence = 0;
   let location: FormesquisseLocation | null = null;
   let events: EventSource;
   async function request(method: string, body?: unknown, signal?: AbortSignal) {
     const response = await fetch(url, {
       method, signal, credentials: 'omit', body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json', 'X-Demo-Session': key },
+      headers: { 'Content-Type': 'application/json', 'X-Demo-Session': key, 'X-Demo-Author': author, 'X-Demo-Room': room },
     });
     if (response.status === 403 && method === 'POST') throw new FormesquisseWriteDenied();
     if (!response.ok) throw new Error(String(response.status));
@@ -42,6 +46,12 @@ function createClient() {
   };
   return {
     transport,
+    async open(signal: AbortSignal) {
+      const initial = await request('GET', undefined, signal);
+      signal.throwIfAborted();
+      room = initial.sessionId;
+      return initial;
+    },
     attach(stream: EventSource, sessionKey: string) {
       events = stream;
       key = sessionKey;
@@ -57,6 +67,8 @@ export function RemoteSession() {
   const [session, setSession] = useState<ReturnType<typeof createFormesquisseCollaboration>>();
   const [state, setState] = useState<'connecting' | 'connected' | 'offline' | 'failed'>('connecting');
   const online = state === 'connecting' || state === 'connected';
+  const [draft, setDraft] = useState<FormesquisseRecoveryStatus>('disabled');
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [snapshot, setSnapshot] = useState<{ document: FormesquisseDocument; revision: number; refused?: string }>();
   const [people, setPeople] = useState<Person[]>([]);
@@ -77,8 +89,21 @@ export function RemoteSession() {
       if (!controller.signal.aborted) setState('failed');
     }
     if (!session) {
-      client.transport.read(controller.signal).then(initial => {
-        if (!controller.signal.aborted) setSession(createFormesquisseCollaboration(initial, client.transport));
+      client.open(controller.signal).then(initial => {
+        if (controller.signal.aborted) return;
+        const current = createFormesquisseCollaboration(initial, client.transport, undefined, recovery ? {
+          get storage() { return window.sessionStorage; },
+          userId: author, documentId: id, sessionId: initial.sessionId, ttlMs: 30 * 60_000,
+          canResume: initial.canResume, onStatus: setDraft,
+        } : undefined);
+        setSession(current);
+        setDraft(current.recoveryStatus);
+        if (current.recoveryStatus === 'stored') {
+          setSnapshot({ document: current.document, revision: current.revision });
+          setDirty(current.hasPendingChanges);
+          setReadOnly(false);
+          setState('offline');
+        }
       }).catch(interrupt);
       return () => controller.abort();
     }
@@ -102,6 +127,7 @@ export function RemoteSession() {
       timer = window.setInterval(send.current, 2000);
       disconnect = session.connect(() => {
         setState('connected');
+        setDirty(false);
         session.takeConflicts();
         const refused = JSON.stringify(session.takeRefusedDraft(), null, 2);
         const { revision, document } = session;
@@ -139,6 +165,24 @@ export function RemoteSession() {
           {online ? label('Déconnecter', 'Disconnect') : label('Reconnecter', 'Reconnect')}
         </button>
       </div>
+      <div className="coedit-row">
+        <span role="status">{state === 'failed' ? label('Échec de synchronisation', 'Sync failed')
+          : dirty || busy ? label('Modifications en attente', 'Changes pending')
+          : state === 'connected' ? label('Synchronisé', 'Synced') : null}</span>
+        {draft === 'stored' && <small>{label('Brouillon enregistré dans cet onglet (30 min)', 'Draft saved in this tab (30 min)')}</small>}
+        {draft === 'empty' && <small>{label('Reprise activée', 'Recovery enabled')}</small>}
+        {draft === 'disabled' && <small>{label('Sans reprise, recharger perd les modifications en attente.',
+          'Without recovery, reloading loses pending changes.')}</small>}
+        {draft === 'unavailable' && <small role="alert">{label('Stockage indisponible. Ne rechargez pas avant synchronisation.',
+          'Storage unavailable. Sync before reloading.')}</small>}
+        {draft === 'denied' && <small role="alert">{label('Reprise refusée. Rechargez après rétablissement des droits.',
+          'Recovery denied. Reload once access is restored.')}</small>}
+        {draft === 'expired' && <small role="alert">{label('Brouillon expiré.', 'Draft expired.')}</small>}
+        {draft === 'invalid' && <small role="alert">{label('Brouillon invalide.', 'Invalid draft.')}</small>}
+        {!dirty && !session?.conflicts.length && <a href={'?' + toggle}>{recovery
+          ? label('Désactiver la reprise', 'Disable recovery') : label('Activer la reprise', 'Enable recovery')}</a>}
+        <small>{label('Aucune sauvegarde durable', 'No durable save')}</small>
+      </div>
       <div className="coedit-clients">
         {people.map(person => <div key={person.tab} className="coedit-person">
           <strong>{person.author === 'aicha' ? 'Aïcha' : 'Benoît'}
@@ -175,7 +219,10 @@ export function RemoteSession() {
     </section>
     {session && snapshot && <FormesquisseBuilder document={snapshot.document} preserveSelection
       navigationRef={navigation} onLocationChange={select}
-      configuration={{ readOnly: busy || readOnly || state === 'connecting', tabs: ['designer'], locale: english ? 'en' : 'fr', direction }}
-      onSessionEdit={session.edit} />}
+      configuration={{ readOnly: busy || session.resolvingConflict || readOnly || state === 'connecting', tabs: ['designer'], locale: english ? 'en' : 'fr', direction }}
+      onSessionEdit={(document, indices) => {
+        session.edit(document, indices);
+        setDirty(session.hasPendingChanges);
+      }} />}
   </div>;
 }
