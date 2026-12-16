@@ -8,10 +8,11 @@ import { getPageTitle } from './survey-document.js';
 import type { SurveyDraft } from './survey-document.js';
 import { exportTranslationCsv, importTranslationCsv, TranslationCsvError } from './survey-translations-csv.js';
 import {
-  canTranslate, configureSurveyLocales, fallbackLocale, getOpeningLocale, getSurveyLocales, getTranslationText,
+  canTranslate, configureSurveyLocales, fallbackLocale, getOpeningLocale, getSurveyLocales, getTranslationGroups, getTranslationText,
   hasTranslationSource, isSurveyLocale, localeLabel, updateSurveyTranslations,
 } from './survey-translations.js';
-import type { TranslationField, TranslationGroup } from './survey-translations.js';
+import type { ElementLocation } from './survey-layout.js';
+import type { TranslationField } from './survey-translations.js';
 
 type TranslationFilter = 'all' | 'missing' | 'translated';
 type CsvAction = 'check' | 'import';
@@ -21,14 +22,15 @@ function isMissing(field: TranslationField, locale: string) {
     && (locale !== fallbackLocale || !field.implicit);
 }
 
-export function SurveyTranslationsEditor({ draft, groups, onChange, onRemoveLocale, readOnly }: {
+export function SurveyTranslationsEditor({ draft, elements, onChange, onRemoveLocale, readOnly }: {
   draft: SurveyDraft;
-  groups: TranslationGroup[];
+  elements: ElementLocation[];
   onChange: (next: SurveyDraft, fromInput?: boolean) => void;
   onRemoveLocale: (locale: string, next: SurveyDraft) => void;
   readOnly: boolean;
 }) {
   const { locale: editorLocale, t } = useEditorLocalization();
+  const groups = useMemo(() => getTranslationGroups(draft, elements, t), [draft, elements, t]);
   const heading = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const latestDraft = useRef(draft);

@@ -56,14 +56,14 @@ test('signale le libellé écarté à la reconnexion', async ({ page }) => {
   await page.goto('formesquisse-builder/?mode=coedition');
   const button = (name: string | RegExp) => page.getByRole('button', { name });
   const label = page.getByRole('textbox', { name: 'Libellé', exact: true });
-  await button('Déconnecter Aïcha').click();
-  await button('Nom complet').click();
+  await button('Déconnecter Aïcha').press('Enter');
+  await button('Nom complet').press('Enter');
   await label.fill('Nom local');
-  await button(/^Benoît/).click();
-  await button('Nom complet').click();
+  await button(/^Benoît/).press('Enter');
+  await button('Nom complet').press('Enter');
   await label.fill('Identité');
-  await button(/^Aïcha/).click();
-  await button('Reconnecter Aïcha').click();
+  await button(/^Aïcha/).press('Enter');
+  await button('Reconnecter Aïcha').press('Enter');
   await expect(page.getByRole('alert')).toContainText('contact › nom › Libellé');
   await expect(page.locator('.conflict pre')).toHaveText(['"Nom complet"', '"Nom local"', '"Identité"']);
   const link = page.getByRole('link', { name: 'Récupérer une copie' });
@@ -76,10 +76,10 @@ test('signale le libellé écarté à la reconnexion', async ({ page }) => {
   await lock.check();
   await expect(button('Réappliquer ma proposition')).toBeDisabled();
   await lock.uncheck();
-  await button(/^Benoît/).click();
-  await button('Identité').click();
+  await button(/^Benoît/).press('Enter');
+  await button('Identité').press('Enter');
   await label.fill('Nouvelle identité');
-  await button(/^Aïcha/).click();
+  await button(/^Aïcha/).press('Enter');
   await button('Comparer à nouveau').press('Enter');
   await expect(page.locator('.conflict pre').last()).toHaveText('"Nouvelle identité"');
   await expect(button('Nouvelle identité')).toBeVisible();
@@ -87,7 +87,8 @@ test('signale le libellé écarté à la reconnexion', async ({ page }) => {
   await expect(page.locator('.conflict')).toBeInViewport();
   await button('Réappliquer ma proposition').press('Enter');
   await expect(page.locator('.conflict')).toHaveCount(0);
-  await button(/^Benoît/).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Proposition publiée.' })).toBeFocused();
+  await button(/^Benoît/).press('Enter');
   await expect(button('Nom local')).toBeVisible();
 });
 

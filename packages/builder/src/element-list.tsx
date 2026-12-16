@@ -1,5 +1,5 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { useId } from 'react';
+import { memo, useId } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { useEditorLocalization } from './editor-localization.js';
 import { getChoiceText, getChoiceValue, getQuestionTitle, getSurveyText, hasRequiredCondition, isEditableQuestion } from './question-types.js';
@@ -28,7 +28,9 @@ export function ElementList({ container, selection }: { container: Container; se
       {getElementRows(container.elements).map((row) => (
         <div className="fq-element-line" key={row[0].id}>
           {row.map((entry) => (
-            <ElementCard columns={row.length > 1} key={entry.id} entry={entry} index={index++} parentId={getContainerId(container)} selection={selection} />
+            <ElementCard columns={row.length > 1} key={entry.id} entry={entry} index={index++} parentId={getContainerId(container)}
+              readOnly={selection.readOnly} onSelect={selection.onSelect}
+              selection={isPanel(entry) || entry.id === selection.selectedId ? selection : undefined} />
           ))}
         </div>
       ))}
@@ -42,17 +44,20 @@ function PageEnd({ page }: { page: Page }) {
   return <div ref={setNodeRef} className="fq-page-end" data-drop-target={isOver || undefined} />;
 }
 
-function ElementCard({ columns, entry, index, parentId, selection }: {
+// Only panels and the active card need the changing actions and preview.
+const ElementCard = memo(function ElementCard({ columns, entry, index, parentId, selection, readOnly, onSelect }: {
   columns: boolean;
   entry: ElementEntry;
   index: number;
   parentId: string;
-  selection: ElementListSelection;
+  selection?: ElementListSelection;
+  readOnly: boolean;
+  onSelect: ElementListSelection['onSelect'];
 }) {
   const { t } = useEditorLocalization();
   const summaryId = useId();
   const { id, definition } = entry;
-  const drag = useDraggable({ id, data: { parentId, index }, disabled: selection.readOnly });
+  const drag = useDraggable({ id, data: { parentId, index }, disabled: readOnly });
   const drop = useDroppable({ id, data: { moveOnly: true } });
   const before = useDroppable({ id: `before-${id}`, data: { insertion: { anchor: id, side: 'before' } } });
   const after = useDroppable({ id: `after-${id}`, data: { insertion: { anchor: id, side: 'after' } } });
@@ -67,7 +72,7 @@ function ElementCard({ columns, entry, index, parentId, selection }: {
   const editable = isEditableQuestion(definition);
   const conditionalRequirement = hasRequiredCondition(definition);
   const required = definition.isRequired === true && !conditionalRequirement;
-  const selected = id === selection.selectedId;
+  const selected = id === selection?.selectedId;
   let label = title;
   if (panel) label = t('{0}, {1}', title, panelLabel.toLowerCase());
   else if (!editable) label = t('{0}, élément en lecture seule', title);
@@ -88,7 +93,7 @@ function ElementCard({ columns, entry, index, parentId, selection }: {
             transform: `translate3d(${drag.transform.x}px, ${drag.transform.y}px, 0)`,
           } : undefined}
         >
-          {!selection.readOnly && (
+          {!readOnly && (
             <span
               className="fq-drag-handle"
               title={panel ? t('Glisser pour déplacer le panneau') : t('Glisser pour déplacer la question')}
@@ -105,7 +110,7 @@ function ElementCard({ columns, entry, index, parentId, selection }: {
               ref={selected ? selection.selectedRef : undefined}
               aria-label={label}
               aria-pressed={selected}
-              onClick={() => selection.onSelect(id)}
+              onClick={() => onSelect(id)}
             >
               <span className="fq-question-title">
                 {title}
@@ -124,14 +129,14 @@ function ElementCard({ columns, entry, index, parentId, selection }: {
           </div>
         </div>
       </div>
-      {panel && <PanelContents panel={entry} title={title} selection={selection} />}
+      {panel && selection && <PanelContents panel={entry} title={title} selection={selection} />}
       {selected && selection.previewQuestions && (
         <QuestionPreview questions={selection.previewQuestions} calculatedValues={selection.previewCalculations}
           locale={selection.previewLocale} theme={selection.previewTheme} />
       )}
     </div>
   );
-}
+});
 
 function PanelContents({ panel, title, selection }: { panel: PanelEntry; title: string; selection: ElementListSelection }) {
   const { t } = useEditorLocalization();
