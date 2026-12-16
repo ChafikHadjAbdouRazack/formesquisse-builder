@@ -87,7 +87,7 @@ test('indexe les aides sans indexer les réponses proposées ni le texte saisi',
   await addQuestion(page, 'Choix multiple', 'Transport');
   const panel = page.getByRole('complementary', { name: 'Propriétés' });
   const search = panel.getByRole('searchbox');
-  await panel.getByLabel('Option 1', { exact: true }).fill('Funiculaire');
+  await panel.getByRole('textbox', { name: 'Option 1', exact: true }).fill('Funiculaire');
   await panel.getByLabel('Texte d’aide', { exact: true }).fill('Réservation confidentielle');
   await search.fill('cochez toutes');
   await expect(panel.getByText('Évaluation', { exact: true })).toBeVisible();
