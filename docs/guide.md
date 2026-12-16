@@ -32,6 +32,16 @@ Pour faire glisser un type ou un modèle, partez de son icône au toucher. Faite
 - Déposez sous la dernière carte, sur une page vide ou sur le bouton d’une autre page pour ajouter en fin de page. Pour viser une position précise sur une autre page, survolez son bouton puis rejoignez la carte voulue. Approchez le bord de l’écran pour faire défiler.
 - **Échap**, un geste interrompu ou un relâchement hors cible annulent le dépôt. Après un dépôt, **Annuler** retire cet ajout.
 
+### Essayer une modification à deux
+
+Dans **Tester la coédition**, Aïcha et Benoît partagent la même page. Sur le site de démonstration, passez de l’un à l’autre avec les boutons à leur nom. Enregistrez avant d’actualiser la page.
+
+Avec le service local de la 0.3.0, ouvrez le [devis C dans deux profils](validation-livraison.md#devis-c-dans-deux-profils). Aïcha dépose une **Date** à l’intérieur de **Projet** et coche **Réponse obligatoire**. Benoît se déconnecte pour modifier le texte d’aide pendant qu’Aïcha remonte le panneau. À la reconnexion, retrouvez la date, son étoile et l’aide au nouvel emplacement.
+
+Si les deux auteurs changent le même libellé, comparez **Base**, **Ma proposition** et **Version partagée**. Téléchargez une copie avant de choisir la version à conserver. Après l’arbitrage, enregistrez la révision partagée et rouvrez-la en lecture seule.
+
+[Voir la recherche sur mobile](captures/pr-74-recherche.png) · [Comparer les trois libellés du devis C](captures/pr-74-conflit.png)
+
 ## Afficher une question selon la réponse
 
 1. Cliquez sur **Ajouter une page**, nommez-la « Projet » et ajoutez une question **Texte** appelée « Précisez votre activité ».

@@ -43,6 +43,18 @@ jobs:
       - run: npm run build:pages
       - run: npm test
       - run: npm run test:package
+      - name: Identifier l’archive installée pour les parcours navigateur
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          cd dist/npm
+          sha256sum *.tgz > SHA256SUMS
+          {
+            echo "### Archive de recette"
+            echo "Source \`$SOURCE_SHA\` · Révision testée \`$GITHUB_SHA\`"
+            echo
+            sed 's/^/    /' SHA256SUMS
+          } >> "$GITHUB_STEP_SUMMARY"
       - run: npx playwright install --with-deps --only-shell chromium firefox webkit
       - run: npm run test:e2e
       - name: Simuler la publication de l’archive testée
@@ -58,7 +70,19 @@ jobs:
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: paquet-npm
-          path: dist/npm/*.tgz
+          path: |
+            dist/npm/*.tgz
+            dist/npm/SHA256SUMS
+          if-no-files-found: error
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: recette
+          path: |
+            test-results/creator-*/atelier.json
+            test-results/creator-*/formulaire-surveyjs.json
+            test-results/creator-*/theme.json
+            test-results/recette-*/conflit.png
+            test-results/recette-*/formulaire.json
           if-no-files-found: error
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:

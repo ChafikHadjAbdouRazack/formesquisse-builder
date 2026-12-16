@@ -1,6 +1,17 @@
 # Notes de version
 
-## 0.2.1 · En préparation
+## 0.3.0 · En préparation
+
+- **Conception** — Déposez un champ avant, après ou dans un panneau. La commande **Insérer à…** propose les mêmes destinations au clavier ou au toucher. Modifiez les titres sur les cartes et retrouvez la sélection en revenant de l’aperçu.
+- **Propriétés** — Cherchez un libellé ou son nom SurveyJS, puis appuyez sur Entrée. Sur petit écran, **Corriger** ouvre le réglage en erreur, même si un filtre le masquait.
+- **Coédition** — Deux auteurs peuvent suivre leurs sélections, déplacer un panneau pendant une correction, comparer les propositions concurrentes et rouvrir une révision enregistrée. La reprise hors ligne et l’annulation locale partagée demandent une intégration de l’hôte.
+- **Accessibilité et grands formulaires** — Contraste des champs renforcé et réduction des calculs sur les cartes et les traductions. [Mesures et limites sur 10, 100 et 500 questions](accessibilite-performance.md).
+
+Les documents 0.2.x et le transport historique restent utilisables. Le service de démonstration conserve ses devis en mémoire jusqu’à son redémarrage. [Adapter le transport](api-react.md#fusion-des-modifications-de-structure) · [Rejouer la recette de livraison](validation-livraison.md)
+
+## 0.2.1 · 15 décembre 2026
+
+[Installer la version 0.2.1 depuis npm](https://www.npmjs.com/package/formesquisse-builder/v/0.2.1)
 
 - La duplication d’une page adapte les références de `choicesByUrl.url` aux nouveaux noms et préserve les métadonnées d’extension. Le renommage et la suppression signalent les URL à corriger avant de poursuivre.
 - La démo charge les thèmes, les traductions et les modes de sauvegarde et de coédition à la demande. Les langues supplémentaires sont chargées avant l’affichage du formulaire concerné.

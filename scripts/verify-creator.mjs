@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { parseFormesquisseDocument } from '../packages/builder/dist/index.js';
-import { createPreviewSurveyModel } from '../packages/builder/dist/survey-view.js';
+import { pathToFileURL } from 'node:url';
 
-const [installation, schemaPath, themePath] = process.argv.slice(2);
+const [installation, schemaPath, themePath, builder] = process.argv.slice(2);
 if (!installation || !schemaPath || !themePath) {
-  throw new Error('Usage : node scripts/verify-creator.mjs dossier-creator formulaire-surveyjs.json theme.json');
+  throw new Error('Usage : node scripts/verify-creator.mjs dossier-creator formulaire-surveyjs.json theme.json [dossier-builder]');
 }
+
+const dist = builder ? pathToFileURL(resolve(builder, 'node_modules/formesquisse-builder/dist') + '/')
+  : new URL('../packages/builder/dist/', import.meta.url);
+const { parseFormesquisseDocument } = await import(new URL('index.js', dist));
+const { createPreviewSurveyModel } = await import(new URL('survey-view.js', dist));
 
 // Use the same SurveyJS instance as Creator, isolated from the published Builder.
 const require = createRequire(resolve(installation, 'package.json'));
@@ -38,7 +42,9 @@ for (const locale of ['fr', 'en']) {
       model.locale = locale;
       assert.equal(model.themeVariables['--sjs2-color-project-brand-600'], '#7c3aed');
       assert.equal(model.getQuestionByName('nom').title, locale === 'fr' ? 'Nom du contact' : 'Full name');
-      assert.equal(model.tryComplete(), false);
+      model.data = { profil };
+      assert.equal(profil === 'groupe' ? model.nextPage() : model.tryComplete(), false);
+      assert.ok(model.getQuestionByName('nom').errors.length);
       model.data = structuredClone(answers);
       assert.equal(model.visiblePages.length, profil === 'groupe' ? 2 : 1);
       if (profil === 'groupe') assert.equal(model.nextPage(), true);

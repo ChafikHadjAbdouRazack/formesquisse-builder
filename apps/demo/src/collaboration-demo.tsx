@@ -111,6 +111,12 @@ function LocalSession() {
           ? 'Aucune sauvegarde locale' : `Révision ${room.savedRevision} enregistrée dans ce navigateur`}</span>
       </div>
       <p>Mode local · Les deux auteurs partagent uniquement cette page.</p>
+      <details>
+        <summary>Comment essayer la coédition dans deux navigateurs ?</summary>
+        <p>Dans le dépôt, lancez <code>npm run dev:coedition</code> et ouvrez « Tester la coédition ».
+          Choisissez « Devis C avec panneau », puis ouvrez le lien « Ouvrir comme Benoît » dans un second profil.
+          Déposez une date dans « Projet » et cherchez <code>isRequired</code> dans ses propriétés.</p>
+      </details>
       <div className="coedit-clients">
         {room.clients.map((client, index) => (
           <button key={client.name} aria-pressed={active === index} onClick={() => setActive(index)}>

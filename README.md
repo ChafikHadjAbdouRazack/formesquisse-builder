@@ -14,7 +14,9 @@ Dans une application qui utilise React et React DOM 19, installez le paquet ESM.
 npm install formesquisse-builder
 ```
 
-Depuis la [version 0.2.0 publiée sur npm](https://www.npmjs.com/package/formesquisse-builder/v/0.2.0), vous pouvez connecter une API de collecte, personnaliser l’éditeur et intégrer la coédition. Consultez les [notes de version](docs/notes-de-version.md) pour les correctifs en cours.
+La [version 0.2.1 publiée sur npm](https://www.npmjs.com/package/formesquisse-builder/v/0.2.1) inclut la collecte par API, les préréglages et la coédition de documents complets.
+
+**0.3.0 en préparation** — La branche ajoute le dépôt précis dans les panneaux, la recherche de propriétés, l’édition sur carte et la coédition avec reprise et résolution de conflits. [Tester l’archive de la branche](docs/validation-livraison.md) · [Notes de version](docs/notes-de-version.md)
 
 **Listes alimentées par une API en 0.2.0** — Vérifiez les références dans `choicesByUrl.url` après une duplication de page, un renommage ou une suppression de champ. Le [guide de conception](docs/guide.md#contrôler-les-choix-distants) explique comment repérer une liste liée au mauvais champ.
 

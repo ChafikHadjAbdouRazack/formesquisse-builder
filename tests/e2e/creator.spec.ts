@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, rename } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { confirmImport, exportForm } from './parcours';
 
@@ -28,8 +28,14 @@ test('isole l’exemple Creator et exporte séparément le schéma traduit et le
     return JSON.parse(await readFile(path, 'utf8'));
   }
 
-  expect(await download('JSON', 'Exporter pour Creator')).toEqual(expected);
-  expect(await download('Thème', 'Exporter le thème')).toEqual(theme);
+  const { path, definition: full } = await exportForm(page, info);
+  // The final draft check downloads a different document with the same filename.
+  await rename(path, info.outputPath('atelier.json'));
+  const schema = await download('JSON', 'Exporter pour Creator');
+  const styles = await download('Thème', 'Exporter le thème');
+  expect(schema).toEqual(expected);
+  expect(styles).toEqual(theme);
+  expect(full).toEqual({ ...schema, formesquisseTheme: styles });
   await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Aperçu du formulaire' });
   await expect(dialog.getByRole('textbox', { name: 'Nom du contact' })).toBeVisible();

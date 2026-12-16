@@ -45,12 +45,14 @@ Angular, Vue et JavaScript natif restent hors du périmètre de cette livraison 
 
 Le contrôle local utilise les fichiers téléchargés par le scénario Chromium après modification de la traduction française. Il charge le schéma et le thème dans une instance de `SurveyCreator` avec les extensions enregistrées, compare les deux exports puis réimporte le document dans Builder. Les deux modèles vérifient le nom obligatoire, les parcours individuel et groupe, les réponses, le violet et le message de fin en français et en anglais.
 
-Après la suite Playwright, exécuter depuis la racine du dépôt avec Node 24. L’installation temporaire reste indépendante du paquet livré et de la CI.
+Après la suite Playwright, exécuter depuis la racine du dépôt avec Node 24. Utiliser l’archive vérifiée de la CI ou, pour un essai local, remplacer `dist/recette` par `dist/npm`. Les deux installations séparées empêchent les extensions enregistrées dans Creator de modifier le moteur de Builder.
 
 ```sh
 creator=$(mktemp -d)
+builder=$(mktemp -d)
+npm install --prefix "$builder" --ignore-scripts --no-audit --no-fund "$PWD/dist/recette/formesquisse-builder-0.3.0.tgz" react@19.3.1 react-dom@19.3.1
 npm install --prefix "$creator" --ignore-scripts --no-audit --no-fund survey-creator-react@3.3.0 survey-creator-core@3.3.0 survey-core@3.3.0 survey-react-ui@3.3.0 react@19.3.1 react-dom@19.3.1
-node scripts/verify-creator.mjs "$creator" test-results/creator-*/formulaire-surveyjs.json test-results/creator-*/theme.json
+node scripts/verify-creator.mjs "$creator" test-results/creator-*/formulaire-surveyjs.json test-results/creator-*/theme.json "$builder"
 ```
 
 Les quatre combinaisons doivent afficher `OK`. Ce contrôle utilise les API de Creator. L’inspection visuelle dans son interface reste une étape de la recette manuelle.
