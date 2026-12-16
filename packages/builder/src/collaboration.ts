@@ -1,3 +1,5 @@
+import { compareConflict } from './collaboration-conflicts.js';
+import type { FormesquisseConflict } from './collaboration-conflicts.js';
 import { checkStructure, mergeStructure, sameLayout } from './collaboration-structure.js';
 import { isSurveyObject } from './question-types.js';
 import type { SurveyObject } from './question-types.js';
@@ -89,6 +91,10 @@ export function createFormesquisseCollaboration(
   let running: Promise<void> | undefined;
   const conflicts: string[][] = [];
 
+  const unresolved = new Map<number, FormesquisseConflict>();
+  let serial = 0;
+  let resolving: FormesquisseConflict | undefined;
+
   let target = base.revision;
   let connection: AbortController | undefined;
   let publish: (() => void) | undefined;
@@ -106,14 +112,24 @@ export function createFormesquisseCollaboration(
           signal?.throwIfAborted();
           if (!(error instanceof FormesquisseWriteDenied)) throw error;
           // Keep the latest draft (including typing during the request) outside the retry queue.
-          refused = local;
+          refused = resolving ? pending.document : local;
+          resolving = undefined;
           local = base.document;
           structure = base.structure;
           pending = undefined;
           continue;
         }
         signal?.throwIfAborted();
-        if (accepted) base = { revision: pending.baseRevision + 1, document: pending.document, structure: pending.structure };
+        if (accepted) {
+          base = { revision: pending.baseRevision + 1, document: pending.document, structure: pending.structure };
+          if (resolving) {
+            unresolved.delete(resolving.id);
+            local = base.document;
+            structure = base.structure;
+          }
+        }
+        // A stale arbitration must never enter the automatic merge/retry path.
+        resolving = undefined;
         stale = !accepted;
         pending = undefined;
       }
@@ -128,6 +144,7 @@ export function createFormesquisseCollaboration(
         throw new Error('Révision de collaboration incohérente.');
       }
       if (latest.revision > base.revision) {
+        const proposal = { document: local, structure };
         const discarded: string[][] = [];
         if (!changed()) {
           local = latest.document;
@@ -142,8 +159,21 @@ export function createFormesquisseCollaboration(
         } else {
           local = copyDocument(merge(base.document, local, latest.document, [], discarded) as SurveyObject);
         }
-        conflicts.push(...discarded);
+        for (const path of discarded) {
+          unresolved.set(++serial, { id: serial, path, base, proposal, accepted: latest });
+          conflicts.push(path.slice());
+        }
         base = latest;
+      }
+      if (resolving) {
+        if (resolving.accepted.revision !== base.revision || changed()) {
+          resolving = undefined;
+        } else {
+          const { candidate } = compareConflict(resolving);
+          const { document, structure } = checkedSnapshot({ ...candidate, revision: base.revision });
+          pending = { id: nextId(), baseRevision: base.revision, document, structure };
+          continue;
+        }
       }
       if (!changed()) return;
       if (stale && ++retries >= 5) throw new Error('Modifications concurrentes répétées. Relancez la synchronisation.');
@@ -225,15 +255,48 @@ export function createFormesquisseCollaboration(
   return {
     get document() { return structuredClone(local); },
     get revision() { return base.revision; },
-    get hasPendingChanges() { return !!pending || changed(); },
+    get hasPendingChanges() { return !!resolving || !!pending || changed(); },
     takeRefusedDraft() {
       const draft = refused;
       refused = undefined;
       return draft && structuredClone(draft);
     },
     takeConflicts() { return conflicts.splice(0); },
+    get conflicts() {
+      return Array.from(unresolved.values(), conflict => {
+        const { names, property, values, wholeDocument } = compareConflict(conflict);
+        return structuredClone({ ...conflict, names, property, values, wholeDocument });
+      });
+    },
+    keepShared(id: number) {
+      if (resolving?.id !== id) unresolved.delete(id);
+    },
+    async reapply(id: number, reviewedRevision: number, replaceDocument = false) {
+      const conflict = unresolved.get(id);
+      if (!conflict || resolving || pending || changed() || running) return 'busy' as const;
+      if (conflict.accepted.revision !== reviewedRevision) return 'review' as const;
+      if (!replaceDocument && compareConflict(conflict).wholeDocument && base.revision === reviewedRevision) {
+        return 'confirm' as const;
+      }
+      resolving = conflict;
+      try {
+        // Use the same serialized, abortable read/commit loop as ordinary edits.
+        const request = sync();
+        publish?.();
+        await request;
+        if (!unresolved.has(id)) return 'applied' as const;
+        if (base.revision !== reviewedRevision) {
+          conflict.accepted = base;
+          return 'review' as const;
+        }
+        return 'denied' as const;
+      } finally {
+        if (!pending && resolving === conflict) resolving = undefined;
+      }
+    },
     get structure() { return structure?.slice(); },
     edit(document: SurveyObject, previousIndices?: number[]) {
+      if (resolving) throw new Error('Arbitrage en cours.');
       const next = copyDocument(document);
       if (structure) {
         if (!previousIndices && !sameLayout(local, next)) throw new Error('Positions de session requises.');

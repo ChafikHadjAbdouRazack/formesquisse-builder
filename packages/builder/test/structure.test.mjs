@@ -113,3 +113,70 @@ test('préserve les destinations des déclencheurs lors du renommage', async () 
   b.edit({ ...b.document, triggers: [{ type: 'skip', expression: '{mail} empty', gotoName: 'nom' }] });
   assert.deepEqual((await converge()).triggers, [{ type: 'skip', expression: '{mail} empty', gotoName: 'identite' }]);
 });
+
+test('compare les trois versions puis réapplique le seul libellé à la nouvelle position', async () => {
+  const { a, b, converge } = pair();
+  const name = title => ({ ...text('nom'), title });
+  a.edit(form(name('A'), text('mail')));
+  b.edit(form(name('B'), text('mail')));
+  await converge();
+  const [conflict] = b.conflicts;
+  assert.deepEqual(conflict.names, ['contact', 'nom']);
+  assert.deepEqual(conflict.values, [undefined, 'B', 'A']);
+  conflict.proposal.document.pages.length = 0;
+  assert.equal(b.conflicts[0].proposal.document.pages.length, 1);
+  a.edit(form(text('mail'), { ...name('C'), description: 'Aide' }), [0, 2, 1]);
+  await a.sync();
+  assert.equal(await b.reapply(conflict.id, 1), 'review');
+  assert.equal(b.revision, 2);
+  assert.deepEqual(b.conflicts[0].values, [undefined, 'B', 'C']);
+  assert.equal(await b.reapply(conflict.id, 1), 'review');
+  assert.equal(await b.reapply(conflict.id, 2), 'applied');
+  assert.deepEqual(await converge(), form(text('mail'), { ...name('B'), description: 'Aide' }));
+  assert.deepEqual(b.conflicts, []);
+  assert.equal(a.revision, 3);
+  assert.equal(b.hasPendingChanges, false);
+});
+
+test('ne restaure le panneau supprimé que sur demande et conserve le reste du devis', async () => {
+  const panel = title => ({ type: 'panel', name: 'coord', title, elements: [text('nom')] });
+  const { a, b, converge } = pair(form(panel('Base'), text('mail')), ['p', 'panel', 'a', 'b']);
+  const mail = { ...text('mail'), title: 'Partagé' };
+  a.edit(form(mail), [0, 3]);
+  b.edit(form(panel('Local'), text('mail')));
+  assert.deepEqual(await converge(), form(mail));
+  const [conflict] = b.conflicts;
+  assert.equal(conflict.property, 'restore');
+  assert.deepEqual(conflict.values, [panel('Base'), panel('Local'), undefined]);
+  assert.equal(await b.reapply(conflict.id, 1), 'applied');
+  assert.deepEqual(await converge(), form(panel('Local'), mail));
+  assert.deepEqual(a.structure, ['p', 'panel', 'a', 'b']);
+});
+
+test('garder le partage écarte uniquement la proposition choisie sans écrire', async () => {
+  const translated = title => ({ ...text('nom'), title: { fr: title, en: title } });
+  const { a, b, converge } = pair(form(translated('Base'), text('mail')));
+  a.edit(form(translated('A'), text('mail')));
+  b.edit(form(translated('B'), text('mail')));
+  await converge();
+  const [first, second] = b.conflicts;
+  b.keepShared(first.id);
+  assert.equal(b.revision, 1);
+  assert.equal(b.conflicts.length, 1);
+  assert.equal(await b.reapply(second.id, 1), 'applied');
+  assert.deepEqual((await converge()).pages[0].elements[0].title, { fr: 'A', en: 'B' });
+});
+
+test('une suppression locale écartée préserve aussi les enfants du panneau accepté', async () => {
+  const panel = title => ({ type: 'paneldynamic', name: 'coord', title, templateElements: [text('nom')] });
+  const { a, b, converge } = pair(form(panel('Base')), ['p', 'panel', 'a']);
+  a.edit(form(panel('Partagé')));
+  b.edit(form(), [0]);
+  assert.deepEqual(await converge(), form(panel('Partagé')));
+  const [conflict] = b.conflicts;
+  assert.equal(conflict.wholeDocument, true);
+  assert.equal(await b.reapply(conflict.id, 1), 'confirm');
+  assert.equal(b.revision, 1);
+  assert.equal(await b.reapply(conflict.id, 1, true), 'applied');
+  assert.deepEqual(await converge(), form());
+});
