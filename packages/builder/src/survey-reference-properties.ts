@@ -3,12 +3,12 @@
 const containers = new Set([
   'choices', 'rows', 'columns', 'items', 'validators', 'rateValues', 'totalRow',
   'elements', 'questions', 'templateElements', 'detailElements', 'choicesByUrl',
-  'calculatedValues', 'triggers', 'completedHtmlOnCondition', 'navigateToUrlOnCondition',
+  'calculatedValues', 'triggers',
 ]);
 const dynamicText = new Set([
   'title', 'description', 'text', 'html', 'placeholder', 'navigationTitle', 'navigationDescription',
   'requiredErrorText', 'templateTitle', 'templateTabTitle', 'templateDescription',
-  'completedHtml', 'completedBeforeHtml', 'loadingHtml',
+  'completedBeforeHtml', 'loadingHtml',
 ]);
 
 export function referenceProperty(parent: string, key: string) {

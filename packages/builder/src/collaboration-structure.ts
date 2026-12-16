@@ -1,3 +1,4 @@
+import { answerName, inspectEndings, remapEndings } from './survey-endings.js';
 import { remap } from './page-actions.js';
 import { isPanel, parseSurveyDocument } from './survey-document.js';
 import type { ElementEntry, Page, SurveyDraft } from './survey-document.js';
@@ -50,6 +51,7 @@ interface Row {
 
 function flatten(document: SurveyObject, ids: string[]) {
   const draft = checkStructure(document, ids);
+  const endings = inspectEndings(draft);
   const rows = new Map<string, Row>();
   const lists = new Map<string, string[]>();
   walk(draft, (entry, index) => {
@@ -66,7 +68,7 @@ function flatten(document: SurveyObject, ids: string[]) {
     });
     return position;
   });
-  return { rows, lists, root: { props: draft.properties, single: draft.singlePage } };
+  return { rows, lists, endings, root: { props: draft.properties, single: draft.singlePage } };
 }
 
 type Tree = ReturnType<typeof flatten>;
@@ -161,7 +163,12 @@ export function mergeStructure(base: Version, local: Version, remote: Version, m
   const prefix = crypto.randomUUID() + '-';
   for (const tree of trees) {
     const bindings = new Map<string, string>();
+    const answers = new Map<string, string>();
+    // Endings read global answer keys. Template-local fields are not roots.
+    const templates = new Set<string>();
     for (const [id, row] of tree.rows) {
+      const inTemplate = templates.has(row.parent);
+      if (inTemplate || row.props.type === 'paneldynamic') templates.add(id);
       if (row.kind === 'page' || typeof row.props.name !== 'string') continue;
       const name = row.props.name.toLowerCase();
       if (bindings.has(name)) return fallback();
@@ -170,9 +177,13 @@ export function mergeStructure(base: Version, local: Version, remote: Version, m
       }
       if (!tokens.has(id)) tokens.set(id, prefix + tokens.size);
       bindings.set(name, tokens.get(id)!);
+      if (!inTemplate && (row.kind === 'field' || row.props.type === 'paneldynamic')) {
+        answers.set(answerName(row.props).toLowerCase(), tokens.get(id)!);
+      }
     }
     if ([...aliases].some(alias => bindings.has(alias))) return fallback();
-    tree.root.props = remap(tree.root.props, bindings);
+    if (tree.endings.some(item => item.ambiguous.length || item.invalid)) return fallback();
+    tree.root.props = remapEndings(remap(tree.root.props, bindings), answers);
     for (const row of tree.rows.values()) row.props = remap(row.props, bindings);
   }
   const resolved = new Map<string, string>();
@@ -206,11 +217,14 @@ export function mergeStructure(base: Version, local: Version, remote: Version, m
   }
   const root = merge(before.root, ours.root, theirs.root, [], conflicts) as Tree['root'];
   const structure: string[] = [];
+  const answers = new Map<string, string>();
   function build(parent: string): SurveyObject[] {
     return order(parent, children.get(parent) ?? new Set(), trees, conflicts).map(id => {
       structure.push(id);
       const row = rows.get(id)!;
       const props = remap(row.props, resolved);
+      const token = tokens.get(id);
+      if (token) answers.set(token, answerName(props));
       if (!row.key && !children.has(id)) return props;
       const key = row.key ?? (props.type === 'paneldynamic' ? 'templateElements' : 'elements');
       return { ...props, [key]: build(id) };
@@ -218,8 +232,11 @@ export function mergeStructure(base: Version, local: Version, remote: Version, m
   }
   const pages = build('');
   if (structure.length !== rows.size || !pages.length || (root.single && pages.length !== 1)) return fallback();
-  const document = { ...remap(root.props, resolved), ...(root.single ? pages[0] : { pages }) };
+  const document = { ...remapEndings(remap(root.props, resolved), answers), ...(root.single ? pages[0] : { pages }) };
   if (JSON.stringify(document).includes(prefix)) return fallback();
-  try { checkStructure(document, structure); } catch { return fallback(); }
+  try {
+    const merged = checkStructure(document, structure);
+    if (inspectEndings(merged).some(item => item.ambiguous.length)) return fallback();
+  } catch { return fallback(); }
   return { document, structure };
 }

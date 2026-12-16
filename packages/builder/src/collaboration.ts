@@ -5,6 +5,7 @@ import type { FormesquisseConflict } from './collaboration-conflicts.js';
 import { checkStructure, mergeStructure, sameLayout } from './collaboration-structure.js';
 import { isSurveyObject } from './question-types.js';
 import type { SurveyObject } from './question-types.js';
+import { documentEndings } from './survey-endings.js';
 import { parseSurveyDocument } from './survey-document.js';
 
 export interface FormesquisseSnapshot {
@@ -289,7 +290,15 @@ export function createFormesquisseCollaboration(
           local = copyDocument(result.document);
           structure = result.structure;
         } else {
-          local = copyDocument(merge(base.document, local, latest.document, [], discarded) as SurveyObject);
+          const merged = copyDocument(merge(base.document, local, latest.document, [], discarded) as SurveyObject);
+          // Without identities a concurrent rename cannot be inferred from positions.
+          // Keep both versions for review rather than publishing a broken redirect.
+          const broken = documentEndings(merged).filter(item => item.missing.length || item.ambiguous.length);
+          const existing = broken.length ? [...documentEndings(local), ...documentEndings(latest.document)] : [];
+          if (broken.some(item => !existing.some(previous => equal(previous, item)))) {
+            discarded.push([]);
+            local = latest.document;
+          } else local = merged;
         }
         for (const path of discarded) {
           unresolved.set(++serial, { id: serial, path, base, proposal, accepted: latest });

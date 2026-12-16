@@ -10,6 +10,7 @@ import type { ElementLocation } from './survey-layout.js';
 import { getTriggerType } from './survey-triggers.js';
 import { matchesValueReference } from './survey-calculations.js';
 import { getAdditionalRuleSources } from './survey-rule-sources.js';
+import { inspectEndings } from './survey-endings.js';
 import { referenceProperty } from './survey-reference-properties.js';
 
 interface ExpressionContext {
@@ -123,7 +124,9 @@ export function inspectSurveyConditions(draft: SurveyDraft, elements: ElementLoc
 
 const templateTextProperties = new Set(['templateTitle', 'templateTabTitle', 'templateDescription']);
 
-export function inspectPreservedExpressions(draft: SurveyDraft, conditions: QuestionConditions, elements = getSurveyLayout(draft.pages).elements) {
+export function inspectPreservedExpressions(
+  draft: SurveyDraft, conditions: QuestionConditions, elements = getSurveyLayout(draft.pages).elements, formLabel = 'Formulaire',
+) {
   const expressions: PreservedExpression[] = [];
   const scopes = new Map(elements.map(({ entry, parent }) => [entry.definition, parent.templates]));
   const managedTriggerExpressions = new Set<string>();
@@ -169,7 +172,9 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
     }
   }
 
-  visit(draft.properties, 'Formulaire', '', { templates: [] });
+  const endings = inspectEndings(draft, elements);
+  for (const { path, references } of endings) add(formLabel, path, references, { templates: [] });
+  visit(draft.properties, formLabel, '', { templates: [] });
   for (const page of draft.pages) {
     visit(page.properties, getPageTitle(page), '', { page, templates: [] });
   }
@@ -196,7 +201,7 @@ export function inspectPreservedExpressions(draft: SurveyDraft, conditions: Ques
       }
     }
   }
-  return { expressions, scopes };
+  return { expressions, scopes, endings };
 }
 
 export function getCalculationUsages(
@@ -247,13 +252,14 @@ function scopedNames(source: SurveyElement, sourceTemplates: PanelEntry[], conte
 export function getAffectedPreservedExpressions(
   { expressions, scopes }: ReturnType<typeof inspectPreservedExpressions>,
   sources: SurveyElement[],
-  { removingQuestions = false, removedPage, itemName, columnName, choiceValue, skipManagedTriggers = false }: {
+  { removingQuestions = false, removedPage, itemName, columnName, choiceValue, skipManagedTriggers = false, renameEndings }: {
     removingQuestions?: boolean;
     removedPage?: Page;
     itemName?: string;
     columnName?: string;
     choiceValue?: string;
     skipManagedTriggers?: boolean;
+    renameEndings?: string[];
   } = {},
 ) {
   const member = itemName?.toLowerCase();
@@ -261,6 +267,7 @@ export function getAffectedPreservedExpressions(
   return expressions.filter(({ references, page, element, templates, managedTrigger, path }) => {
     if (choiceValue !== undefined && /(?:^|\.)choicesFromQuestion$/.test(path)) return false;
     if (skipManagedTriggers && managedTrigger) return false;
+    if (!page && renameEndings?.includes(path)) return false;
     if (removedPage && removedPage === page || removingQuestions && element && sources.includes(element)) return false;
     if (rowReference && element && sources.includes(element) && references.some((reference) => (
       reference === rowReference || reference.startsWith(`${rowReference}.`) || reference.startsWith(`${rowReference}[`)

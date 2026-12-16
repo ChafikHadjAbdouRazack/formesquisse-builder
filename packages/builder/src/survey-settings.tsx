@@ -260,7 +260,7 @@ export function SurveySettings({ draft, references, onChange, readOnly, destinat
           <TextSetting label={t('Message de fin (HTML)')} name="completedHtml" value={properties.completedHtml} locale={locale}
             references={{ ...references, result: quizResultReferences }} onChange={onChange} />
           {isEditableText(properties.navigateToUrl)
-            ? <RedirectSetting value={properties.navigateToUrl ?? ''} onChange={onChange} />
+            ? <RedirectSetting key={properties.navigateToUrl} value={properties.navigateToUrl ?? ''} onChange={onChange} />
             : <PreservedProperties names={['navigateToUrl']} />}
         </fieldset>
         <FormLayoutSettings properties={properties} onChange={onChange} />

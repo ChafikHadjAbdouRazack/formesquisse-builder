@@ -18,6 +18,15 @@ Ces scénarios complètent le [guide d’utilisation](guide.md). Utilisez une se
 
 SurveyJS utilise la première page comme écran de départ à partir de deux pages. Le formulaire de test fournit son texte d’accueil dans un bloc HTML modifiable dans l’onglet **JSON**. Le concepteur enregistre chaque réglage dans le JSON natif. Pour un champ déjà traduit, il modifie la valeur de la langue d’ouverture et conserve les autres traductions. Les coordonnées de logo fournies dans l’en-tête avancé d’un thème priment sur la position du formulaire. Une adresse de redirection peut être relative ou utiliser HTTP(S). L’aperçu de l’éditeur isole la redirection et le rendu autonome `schema` l’exécute après validation. [Pages de départ et de fin SurveyJS](https://surveyjs.io/form-library/documentation/design-survey/create-a-multi-page-survey)
 
+## Vérifier les références des redirections
+
+1. Importez [Code du dossier](exemples/redirections.json) dans la démo. Sélectionnez **Code du dossier**, puis saisissez `reference` dans **Nom technique**. Appuyez sur Entrée. Le dialogue doit citer les deux adresses, la condition et les deux traductions du message.
+2. Cliquez sur **Renommer la question**. Une seule annulation doit rétablir `code` et toutes les références. Rétablissez le renommage. **Supprimer la question** doit signaler les dépendances et proposer uniquement **Fermer**.
+3. Exportez puis réimportez le JSON. Dans **Aperçu**, saisissez `R42` et validez. Le message « Dossier R42 » apparaît sans navigation. Dans **Tester le brouillon**, la même réponse doit ouvrir une adresse terminée par `fin=prioritaire/R42`. Revenez à l’éditeur, puis testez `R43` pour obtenir `fin=standard/R43`.
+4. Dans une copie de l’exemple initial, ajoutez `"valueName": "dossier"` à la question et remplacez les références `{code}` par `{dossier}`. Renommez la question. La clé et les références restent `dossier`. Ajoutez une autre question avec le même alias pour vérifier l’avertissement **Compatibilité SurveyJS**. Corrigez les clés avant de poursuivre.
+
+En coédition, partez de la question `code` seule, sans message ni redirection. Un auteur la renomme pendant que l’autre applique `?mode=confirmation-test&fin=standard/{code}` dans **Réglages → Fin du formulaire**. Reconnectez-les dans les deux ordres, en repartant du même exemple à chaque essai. Avec les identités de session, contrôlez la convergence vers `{reference}`. Sans identités, vérifiez que le conflit conserve les deux propositions. Une adresse obsolète acceptée sans avertissement bloque la fusion.
+
 ## Vérifier les paramètres de saisie
 
 1. Importez [Réserver des places](exemples/parametres-saisies.json). Dans **Référence du dossier → Propriétés → Paramètres de saisie**, choisissez le masque **Motif**, puis saisissez `RS-999` dans **Motif** et `RS-012` dans **Valeur initiale**. Cochez **Enregistrer la réponse avec le masque**. Essayez de taper une lettre à la place d’un chiffre dans l’aperçu.

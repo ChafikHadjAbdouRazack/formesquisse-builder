@@ -418,6 +418,8 @@ export const englishMessages: FormesquisseEditorDictionary = Object.freeze(Objec
   'Aucune règle ne correspond aux filtres.': 'No rules match the filters.',
   'Références': 'References',
   'Expression SurveyJS invalide.': 'Invalid SurveyJS expression.',
+  'Les références de fin de formulaire suivront la clé de réponse.': 'End-of-form references will follow the answer key.',
+  'Référence ambiguë « {0} ». Vérifiez les clés de réponse.': 'Ambiguous reference “{0}”. Check the answer keys.',
   'Référence introuvable dans le formulaire « {0} ».': 'Reference “{0}” is missing from the form.',
   'Dépendance circulaire entre les règles.': 'Circular dependency between rules.',
   'Édition de la règle': 'Edit rule',
