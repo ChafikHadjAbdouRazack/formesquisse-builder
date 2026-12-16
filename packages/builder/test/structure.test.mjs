@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { createFormesquisseCollaboration } from '../dist/collaboration.js';
+import { createFormesquisseCollaboration, FormesquisseWriteDenied } from '../dist/collaboration.js';
 
 const text = name => ({ type: 'text', name });
 const form = (...elements) => ({ pages: [{ name: 'contact', elements }] });
@@ -179,4 +179,81 @@ test('une suppression locale écartée préserve aussi les enfants du panneau ac
   assert.equal(b.revision, 1);
   assert.equal(await b.reapply(conflict.id, 1, true), 'applied');
   assert.deepEqual(await converge(), form());
+});
+
+test('annule et rétablit le déplacement seul après une modification distante', async () => {
+  const { a, b, converge } = pair();
+  a.edit(form(text('mail'), text('nom')), [0, 2, 1]);
+  await converge();
+  assert.equal(b.canChangeHistory('undo'), false);
+  const mail = { ...text('mail'), description: 'Professionnel' };
+  b.edit(form(mail, text('nom')));
+  await converge();
+  assert.equal(await a.changeHistory('undo', () => false), false);
+  assert.equal(a.revision, 2);
+  assert.equal(await a.changeHistory('undo'), true);
+  assert.deepEqual(await converge(), form(text('nom'), mail));
+  assert.equal(await a.changeHistory('redo'), true);
+  assert.deepEqual(await converge(), form(mail, text('nom')));
+  for (const client of [a, b]) {
+    assert.equal(client.revision, 4);
+    assert.equal(client.hasPendingChanges, false);
+  }
+});
+
+test('ne remplace pas un libellé concurrent et refuse une inversion périmée', async () => {
+  const { a, b, converge } = pair();
+  const doc = title => form({ ...text('nom'), title }, text('mail'));
+  a.edit(doc('A'));
+  await converge();
+  b.edit(doc('B'));
+  await b.sync();
+  assert.equal(await a.changeHistory('undo'), false);
+  assert.equal(await a.changeHistory('undo'), false);
+  assert.deepEqual(await converge(), doc('B'));
+  assert.equal(a.revision, 2);
+  assert.equal(a.canChangeHistory('redo'), false);
+});
+
+test('préserve thème, règle et traduction du modèle répétable, regroupe une saisie', async () => {
+  const doc = (fr, en, color) => ({ ...form({ type: 'paneldynamic', name: 'liste',
+    templateElements: [{ ...text('nom'), title: { fr, en } }, { ...text('mail'), visibleIf: '{panel.nom} notempty' }] }),
+    formesquisseTheme: { color } });
+  const { a, b, converge } = pair(doc('Nom', 'Name', 'red'), ['p', 'panel', 'a', 'b']);
+  a.edit(doc('Pr', 'Name', 'red'), undefined, 1);
+  await converge();
+  a.edit(doc('Prénom', 'Name', 'red'), undefined, 1);
+  await converge();
+  b.edit(doc('Prénom', 'First name', 'blue'));
+  await converge();
+  assert.equal(await a.changeHistory('undo'), true);
+  assert.deepEqual(await converge(), doc('Nom', 'First name', 'blue'));
+  assert.equal(a.canChangeHistory('undo'), false);
+  a.edit(doc('Identité', 'First name', 'blue'));
+  await converge();
+  assert.equal(a.canChangeHistory('redo'), false);
+});
+
+test('un refus de droits laisse les piles intactes et une nouvelle tentative a son propre identifiant', async () => {
+  let snapshot = { revision: 0, document: form(text('nom')), structure: ['p', 'a'] };
+  const writes = [];
+  const client = createFormesquisseCollaboration(snapshot, {
+    async read() { return snapshot; },
+    async commit({ id, baseRevision, document, structure }) {
+      writes.push(id);
+      if (writes.length === 2) throw new FormesquisseWriteDenied();
+      assert.equal(baseRevision, snapshot.revision);
+      snapshot = { revision: baseRevision + 1, document, structure };
+      return true;
+    },
+  });
+  client.edit(form({ ...text('nom'), title: 'Identité' }));
+  await client.sync();
+  assert.equal(await client.changeHistory('undo'), false);
+  assert.equal(client.document.pages[0].elements[0].title, 'Identité');
+  assert.equal(client.canChangeHistory('redo'), false);
+  assert.equal(await client.changeHistory('undo'), true);
+  assert.equal(client.revision, 2);
+  assert.equal(new Set(writes).size, 3);
+  assert.deepEqual(client.document, form(text('nom')));
 });

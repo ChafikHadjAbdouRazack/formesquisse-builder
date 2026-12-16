@@ -23,6 +23,7 @@ function createRoom(id: string) {
   return {
     sessionId: crypto.randomUUID(),
     snapshot: { revision: 0, document, structure: createFormesquisseStructure(document) },
+    saved: new Map<number, typeof document>(),
     accepted: new Map<string, string>(),
     clients: new Map<string, Client>(),
     nextTab: 1,
@@ -44,9 +45,9 @@ function broadcast(room: Room) {
 export function installSessions(server: PreviewServer | ViteDevServer) {
   const rooms = new Map<string, ReturnType<typeof createRoom>>();
   server.middlewares.use(async (request, response, next) => {
-    const match = /^\/api\/devis\/([AB])(?:\/events\/(aicha|benoit))?$/.exec(request.url ?? '');
+    const match = /^\/api\/devis\/([AB])(?:\/events\/(aicha|benoit)|\/saved\/(\d+))?$/.exec(request.url ?? '');
     if (!match) return next();
-    const [, id, author] = match;
+    const [, id, author, saved] = match;
     const { host, origin } = request.headers;
     if (!host?.startsWith('127.0.0.1:') || (origin && origin !== 'http://' + host)) {
       return response.writeHead(403).end();
@@ -79,6 +80,12 @@ export function installSessions(server: PreviewServer | ViteDevServer) {
     }
 
     response.setHeader('Content-Type', 'application/json');
+    if (saved && request.method === 'GET') {
+      const document = room.saved.get(Number(saved));
+      if (!document) return response.writeHead(404).end();
+      return response.end(JSON.stringify({ id, sessionId: room.sessionId, revision: Number(saved), document }));
+    }
+    if (saved && request.method !== 'POST') return response.writeHead(405).end();
     if (request.method === 'GET') {
       const user = request.headers['x-demo-author'];
       const canResume = user === 'aicha' || (user === 'benoit' && !room.locked);
@@ -124,20 +131,26 @@ export function installSessions(server: PreviewServer | ViteDevServer) {
       }
       if (request.headers['x-demo-room'] !== room.sessionId) return response.writeHead(403).end();
       if (client.author === 'benoit' && room.locked) return response.writeHead(403).end();
-      const { id, baseRevision, document, structure } = payload;
-      if (typeof id !== 'string' || !id || !Number.isSafeInteger(baseRevision) || baseRevision < 0) {
+      if (saved) {
+        const { revision, document } = room.snapshot;
+        if (revision !== Number(saved)) return response.writeHead(409).end();
+        room.saved.set(revision, document);
+        return response.end(JSON.stringify({ id, sessionId: room.sessionId, revision }));
+      }
+      const { id: operationId, baseRevision, document, structure } = payload;
+      if (typeof operationId !== 'string' || !operationId || !Number.isSafeInteger(baseRevision) || baseRevision < 0) {
         return response.writeHead(400).end();
       }
       const content = JSON.stringify({ baseRevision, document, structure });
-      if (room.accepted.has(id)) {
-        if (room.accepted.get(id) !== content) return response.writeHead(409).end();
+      if (room.accepted.has(operationId)) {
+        if (room.accepted.get(operationId) !== content) return response.writeHead(409).end();
         return response.end('true');
       }
       if (baseRevision !== room.snapshot.revision) return response.end('false');
       checkStructure(document, structure);
       const revision = baseRevision + 1;
       room.snapshot = { revision, document, structure };
-      room.accepted.set(id, content);
+      room.accepted.set(operationId, content);
       // Exercise duplicate delivery (including the author's own notification).
       for (const { stream } of room.clients.values()) stream.write(('data: ' + revision + '\n\n').repeat(2));
       response.end('true');

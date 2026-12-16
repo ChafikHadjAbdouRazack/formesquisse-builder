@@ -27,8 +27,8 @@ function createClient() {
   let sequence = 0;
   let location: FormesquisseLocation | null = null;
   let events: EventSource;
-  async function request(method: string, body?: unknown, signal?: AbortSignal) {
-    const response = await fetch(url, {
+  async function request(method: string, body?: unknown, signal?: AbortSignal, path = '') {
+    const response = await fetch(url + path, {
       method, signal, credentials: 'omit', body: JSON.stringify(body),
       headers: { 'Content-Type': 'application/json', 'X-Demo-Session': key, 'X-Demo-Author': author, 'X-Demo-Room': room },
     });
@@ -46,6 +46,15 @@ function createClient() {
   };
   return {
     transport,
+    async save(revision: number, signal: AbortSignal) {
+      const result = await request('POST', {}, signal, '/saved/' + revision);
+      signal.throwIfAborted();
+      if (result.id !== id || result.sessionId !== room || result.revision !== revision) throw new Error();
+      const query = new URLSearchParams(params);
+      query.set('saved', String(revision));
+      query.set('room', room);
+      return { revision, href: '?' + query };
+    },
     async open(signal: AbortSignal) {
       const initial = await request('GET', undefined, signal);
       signal.throwIfAborted();
@@ -63,6 +72,35 @@ function createClient() {
 }
 
 export function RemoteSession() {
+  const revision = params.get('saved');
+  return revision === null ? <LiveSession /> : <SavedSession revision={Number(revision)} />;
+}
+
+function SavedSession({ revision }: { revision: number }) {
+  const [document, setDocument] = useState<FormesquisseDocument>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(url + '/saved/' + revision, { signal: controller.signal, credentials: 'omit' })
+      .then(response => response.json()).then(result => {
+        controller.signal.throwIfAborted();
+        if (result.id !== id || result.sessionId !== params.get('room') || result.revision !== revision) throw new Error();
+        setDocument(result.document);
+      }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [revision]);
+  return <div dir={direction}>
+    <h1>{label('Devis ', 'Quote ') + id + label(' · Révision enregistrée ', ' · Saved revision ') + revision}</h1>
+    {failed && <p role="alert">{label('Révision indisponible.', 'Revision unavailable.')}</p>}
+    {document && <FormesquisseBuilder document={document} configuration={{ readOnly: true, direction,
+      locale: english ? 'en' : 'fr' }} />}
+  </div>;
+}
+
+function LiveSession() {
+  const saving = useRef<AbortController | undefined>(undefined);
+  const [saved, setSaved] = useState<{ revision: number; href: string }>();
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle');
   const [client] = useState(createClient);
   const [session, setSession] = useState<ReturnType<typeof createFormesquisseCollaboration>>();
   const [state, setState] = useState<'connecting' | 'connected' | 'offline' | 'failed'>('connecting');
@@ -138,6 +176,8 @@ export function RemoteSession() {
     });
     return () => {
       controller.abort();
+      saving.current?.abort();
+      setSaveState('idle');
       window.clearInterval(timer);
       send.current = undefined;
       events.close();
@@ -181,7 +221,26 @@ export function RemoteSession() {
         {draft === 'invalid' && <small role="alert">{label('Brouillon invalide.', 'Invalid draft.')}</small>}
         {!dirty && !session?.conflicts.length && <a href={'?' + toggle}>{recovery
           ? label('Désactiver la reprise', 'Disable recovery') : label('Activer la reprise', 'Enable recovery')}</a>}
-        <small>{label('Aucune sauvegarde durable', 'No durable save')}</small>
+        <button disabled={!session || !snapshot || state !== 'connected' || readOnly || dirty || busy
+          || session.changingHistory || !!session.conflicts.length || saveState === 'saving'}
+          onClick={async () => {
+            if (!snapshot || session?.hasPendingChanges) return;
+            const controller = saving.current = new AbortController();
+            setSaveState('saving');
+            try {
+              const receipt = await client.save(snapshot.revision, controller.signal);
+              if (controller.signal.aborted) return;
+              setSaved(receipt);
+              setSaveState('idle');
+            } catch {
+              if (!controller.signal.aborted) setSaveState('failed');
+            }
+          }}>{label('Enregistrer la révision partagée', 'Save shared revision')}</button>
+        <span role="status">{saveState === 'saving' ? label('Enregistrement…', 'Saving…')
+          : saveState === 'failed' ? label('Échec de la sauvegarde', 'Save failed')
+          : saved && !dirty && saved.revision === snapshot?.revision ? label('Enregistré', 'Saved') : null}</span>
+        {saved && <a href={saved.href} target="_blank" rel="noopener">
+          {label('Recharger la révision enregistrée ', 'Reload saved revision ') + saved.revision}</a>}
       </div>
       <div className="coedit-clients">
         {people.map(person => <div key={person.tab} className="coedit-person">
@@ -218,10 +277,11 @@ export function RemoteSession() {
           revision: session.revision, document: session.document })} interrupt={() => setState('failed')} />}
     </section>
     {session && snapshot && <FormesquisseBuilder document={snapshot.document} preserveSelection
-      navigationRef={navigation} onLocationChange={select}
-      configuration={{ readOnly: busy || session.resolvingConflict || readOnly || state === 'connecting', tabs: ['designer'], locale: english ? 'en' : 'fr', direction }}
-      onSessionEdit={(document, indices) => {
-        session.edit(document, indices);
+      sessionHistory={online ? session : { get structure() { return session.structure; }, canChangeHistory: () => false,
+        changeHistory: async () => false }} navigationRef={navigation} onLocationChange={select}
+      configuration={{ readOnly: busy || session.changingHistory || session.resolvingConflict || readOnly || state === 'connecting', tabs: ['designer'], locale: english ? 'en' : 'fr', direction }}
+      onSessionEdit={(document, indices, group) => {
+        session.edit(document, indices, group);
         setDirty(session.hasPendingChanges);
       }} />}
   </div>;

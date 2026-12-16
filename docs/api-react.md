@@ -580,6 +580,21 @@ const session = createFormesquisseCollaboration(snapshot, transport, undefined, 
 4. Dans un second onglet de Benoît, maintenez sa présence. Déconnectez le premier, saisissez une modification puis activez la lecture seule chez Aïcha. Rechargez le premier onglet. Vérifiez le refus de reprise et l’absence de publication. Réactivez l’édition.
 5. Exécutez `npm run test:package` après le build puis `npm run test:e2e -- coedition.spec.ts -g "retrouve la saisie"`. Le navigateur laisse le serveur accepter la requête, coupe la réponse et recharge. Deux envois identiques doivent produire une seule révision supplémentaire. Vérifiez aussi avec `npm test` l’expiration, la purge et le quota épuisé.
 
+### Annuler et enregistrer en session distante
+
+Passez la session structurée à `sessionHistory` et transmettez les trois arguments de `onSessionEdit` à `session.edit(document, indices, group)`. Conservez une instance par document et par auteur. À chaque notification de `connect`, affichez `session.document`. Hors ligne, désactivez les commandes comme dans le [client React](../examples/react/src/remote-session.tsx). Sans cette option, le remplacement du document conserve le comportement historique.
+
+- Les piles de cette instance conservent jusqu’à 100 actions locales acceptées. Les frappes consécutives dans une même saisie sont regroupées. Un lot fusionné sur une nouvelle base ou récupéré après rechargement constitue une action. Recharger ne restaure pas les piles.
+- `session.canChangeHistory('undo' | 'redo')` indique la disponibilité d’une action. `await session.changeHistory(direction, validate)` vérifie son applicabilité sur la version partagée. La fonction facultative reçoit le document proposé et retourne un booléen. Le Builder appelle la validation de l’hôte puis signale une opération acceptée avec sa source. Ne renvoyez pas cette notification à `session.edit`.
+- L’hôte vérifie les droits et la révision dans le même commit. Une révision périmée, une propriété en conflit ou des déplacements dont les repères ont changé bloquent l’opération entière. Attendez la synchronisation et traitez les conflits avant de réessayer. Une erreur réseau suit la procédure de reprise. Les identités de session permettent de retrouver la sélection après déplacement. Si elle disparaît, **Rejoindre la page** ramène le focus sur la page de repli.
+
+**Sauvegarde de démonstration** — Le service vérifie le devis, la session, les droits et la révision avant de copier le schéma partagé. Le client compare la confirmation à la demande et à la révision affichée. Une ancienne confirmation donne accès à la copie en lecture seule sans déclarer la version courante enregistrée. Les copies disparaissent au redémarrage du service local. En production, l’hôte assure la persistance et ne confirme qu’après écriture durable.
+
+1. Lancez `npm run dev:coedition`. Ouvrez [Aïcha](http://127.0.0.1:5176/?mode=coedition&devis=A) et [Benoît](http://127.0.0.1:5176/?mode=coedition&devis=A&auteur=benoit) dans deux profils. Aïcha sélectionne **Adresse e-mail** puis **Monter**. Benoît modifie le texte d’aide du même champ.
+2. Chez Aïcha, utilisez **Annuler**. Le champ reste sélectionné et retrouve la deuxième place dans les deux profils avec l’aide de Benoît. Enregistrez la révision puis utilisez **Rétablir**. Rechargez la copie enregistrée et comparez l’ordre avec la session active.
+3. Modifiez le même libellé successivement chez Aïcha puis Benoît. L’annulation chez Aïcha doit signaler le blocage et laisser la saisie de Benoît intacte. Dupliquez une question puis annulez la duplication pour tester le repli.
+4. Après compilation et vérification du paquet, `npm run test:e2e -- coedition.spec.ts -g "annule son déplacement"` retarde la confirmation pendant le rétablissement et vérifie la copie après actualisation.
+
 ### Tester la coédition dans la démo
 
 Lancez `npm run dev` et ouvrez **Tester la coédition** (`?mode=coedition`). Les cartes Aïcha et Benoît permettent de passer au clavier ou à la souris entre deux instances React montées dans la même page. Chaque carte indique la connexion, la révision connue et la sélection par nom technique. Le [transport en mémoire](../apps/demo/src/collaboration-demo.tsx) est propre à cette page. Deux onglets distincts ne communiquent pas.

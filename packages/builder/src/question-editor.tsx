@@ -1,3 +1,4 @@
+import type { createFormesquisseCollaboration } from './collaboration.js';
 import { draftKeys } from './collaboration-structure.js';
 import { DndContext, PointerSensor, pointerWithin, useDroppable, useSensor } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -87,7 +88,8 @@ export interface FormesquisseNavigation {
 }
 
 export interface QuestionEditorProps {
-  onSessionEdit?: (document: SurveyObject, previousIndices: number[]) => void;
+  sessionHistory?: Pick<ReturnType<typeof createFormesquisseCollaboration>, 'structure' | 'canChangeHistory' | 'changeHistory'>;
+  onSessionEdit?: (document: SurveyObject, previousIndices: number[], group?: number) => void;
   navigationRef?: Ref<FormesquisseNavigation>;
   onLocationChange?: (location: FormesquisseLocation | null) => void;
   destinations?: readonly FormesquisseDestination[];
@@ -177,7 +179,7 @@ function structure(draft: SurveyDraft) {
   ]));
 }
 
-export function QuestionEditor({ destinations, document, preserveSelection, navigationRef, onLocationChange, onSessionEdit, onChange, saveStatus, persistence, configuration }: QuestionEditorProps) {
+export function QuestionEditor({ destinations, document, preserveSelection, sessionHistory, navigationRef, onLocationChange, onSessionEdit, onChange, saveStatus, persistence, configuration }: QuestionEditorProps) {
   const [source, setSource] = useState(() => createEditorSource(document));
 
   if (document !== source.receivedDocument) {
@@ -186,7 +188,7 @@ export function QuestionEditor({ destinations, document, preserveSelection, navi
     if (matchesDraft) setSource({ ...source, receivedDocument: document });
     else {
       const next = createEditorSource(document, source.version + 1);
-      if (preserveSelection && structure(source.currentDraft) === structure(next.initialDraft)) {
+      if (sessionHistory || preserveSelection && structure(source.currentDraft) === structure(next.initialDraft)) {
         next.version = source.version;
       }
       setSource(next);
@@ -199,6 +201,8 @@ export function QuestionEditor({ destinations, document, preserveSelection, navi
     <EditorLocalization.Provider value={language}>
       <DraftEditor
         key={source.version}
+        sessionHistory={sessionHistory}
+        onAccepted={onChange}
         navigationRef={navigationRef}
         onLocationChange={onLocationChange}
         initialDraft={source.initialDraft}
@@ -206,11 +210,11 @@ export function QuestionEditor({ destinations, document, preserveSelection, navi
         saveStatus={saveStatus}
         persistence={persistence}
         configuration={configuration}
-        onChange={(currentDocument, currentDraft) => {
+        onChange={(currentDocument, currentDraft, group) => {
           setSource((previous) => ({ ...previous, currentDocument, currentDraft }));
           if (onSessionEdit) {
             const previous = new Map(draftKeys(source.currentDraft).map((key, index) => [key, index]));
-            onSessionEdit(currentDocument, draftKeys(currentDraft).map(key => previous.get(key) ?? -1));
+            onSessionEdit(currentDocument, draftKeys(currentDraft).map(key => previous.get(key) ?? -1), group);
           }
           onChange?.(currentDocument);
         }}
@@ -220,16 +224,19 @@ export function QuestionEditor({ destinations, document, preserveSelection, navi
 }
 
 function DraftEditor({
-  initialDraft, navigationRef, onLocationChange, onChange, saveStatus, persistence, destinations, configuration = {},
+  initialDraft, sessionHistory, onAccepted, navigationRef, onLocationChange, onChange, saveStatus, persistence, destinations, configuration = {},
 }: Omit<QuestionEditorProps, 'document' | 'onChange'> & {
   initialDraft: SurveyDraft;
-  onChange: (document: SurveyObject, draft: SurveyDraft) => void;
+  onAccepted?: QuestionEditorProps['onChange'];
+  onChange: (document: SurveyObject, draft: SurveyDraft, group?: number) => void;
 }) {
   const { locale, t } = useEditorLocalization();
+  const [changing, setChanging] = useState(false);
   const headingId = useId();
   const {
-    readOnly = false, tabs, paletteTypes, palette, designerProperties, fieldTemplates, direction = 'ltr', appearance, designer,
+    readOnly: configuredReadOnly = false, tabs, paletteTypes, palette, designerProperties, fieldTemplates, direction = 'ltr', appearance, designer,
   } = configuration;
+  const readOnly = configuredReadOnly || changing;
   const paletteVisibility = designer?.palette ?? 'auto';
   const propertiesVisibility = designer?.properties ?? 'auto';
   const editorStyle = appearance && {
@@ -336,20 +343,44 @@ function DraftEditor({
   }, [extensions, currentDocument, readOnly, pages, page, selected, selectedDefinition]);
 
   const latest = useRef(history);
-  // Same structure only. Reset undo without echoing a remote replacement to the host.
+  const sessionIds = useRef(sessionHistory?.structure);
+  const [fallback, setFallback] = useState(false);
+  // A remote update must not echo back through onSessionEdit.
   const received = useRef(initialDraft);
   const [saveVersion, resetSave] = useState(0);
   useLayoutEffect(() => {
     if (received.current === initialDraft) return;
     received.current = initialDraft;
     const next = createDraftHistory(initialDraft);
-    next.current.selection = latest.current.current.selection;
+    const previous = latest.current.current;
+    next.current.selection = previous.selection;
+    const ids = sessionHistory?.structure;
+    if (ids && sessionIds.current) {
+      const oldKeys = draftKeys(previous.draft);
+      const keys = draftKeys(initialDraft);
+      const match = (key: string) => keys[ids.indexOf(sessionIds.current![oldKeys.indexOf(key)])];
+      const field = match('e' + previous.selection.elementId);
+      const target = getSurveyLayout(initialDraft.pages).elements.find(({ entry }) => 'e' + entry.id === field);
+      const pageKey = match('p' + previous.selection.pageId);
+      const keptPage = initialDraft.pages.find(item => 'p' + item.id === pageKey);
+      next.current.selection = {
+        pageId: (target?.parent.page ?? keptPage ?? initialDraft.pages[0]).id, elementId: target?.entry.id,
+      };
+      setFallback(previous.selection.elementId !== undefined ? !target : !keptPage);
+      if (structure(previous.draft) !== structure(initialDraft)) {
+        setFieldsVersion(value => value + 1);
+        setRuleSelection(undefined);
+      }
+      nextPageNumber.current = Math.max(nextPageNumber.current, initialDraft.pages.length + 1);
+      nextElementNumber.current = Math.max(nextElementNumber.current, describeSurveyDocument(initialDraft).elements + 1);
+      sessionIds.current = ids;
+    }
     latest.current = next;
     reportedDocument.current = next.current.document;
     setPendingChange(undefined);
     resetSave(version => version + 1);
     renderHistory(next);
-  }, [initialDraft]);
+  }, [initialDraft, sessionHistory]);
   const activeExtensions = useRef(extensions);
   useLayoutEffect(() => { activeExtensions.current = extensions; }, [extensions]);
   const pendingEvents = useRef<FormesquisseChange[]>([]);
@@ -386,7 +417,8 @@ function DraftEditor({
   useEffect(() => {
     if (currentDocument === latest.current.current.document && currentDocument !== reportedDocument.current) {
       reportedDocument.current = currentDocument;
-      onChange(currentDocument, draft);
+      onChange(currentDocument, draft, latest.current.inputGroup);
+      sessionIds.current = sessionHistory?.structure;
     }
     for (const change of pendingEvents.current.splice(0)) extensions?.onChange?.(change);
     const previous = reportedSelection.current;
@@ -419,7 +451,7 @@ function DraftEditor({
   }, [pendingChange, readOnly]);
 
   function canEdit() {
-    return !readOnly && currentEditSession.current === editSession;
+    return !changing && !readOnly && currentEditSession.current === editSession;
   }
 
   function closePanel() {
@@ -609,6 +641,7 @@ function DraftEditor({
   }
 
   function select(selection: EditorSelection) {
+    setFallback(false);
     setHistory((previous) => ({ ...previous, current: { ...previous.current, selection } }));
   }
 
@@ -638,8 +671,34 @@ function DraftEditor({
     },
   }));
 
+  function available(direction: HistoryDirection) {
+    return sessionHistory ? !changing && sessionHistory.canChangeHistory(direction) : history[direction].length > 0;
+  }
+
   function changeHistory(direction: HistoryDirection) {
-    if (!canEdit() || history[direction].length === 0) return;
+    if (!canEdit() || !available(direction)) return;
+    if (sessionHistory) {
+      const host = activeExtensions.current;
+      let change: FormesquisseChange | undefined;
+      let reason: string | undefined;
+      setChanging(true);
+      setRefusal(undefined);
+      sessionHistory.changeHistory(direction, after => {
+        change = structuredClone({ source: direction, before: currentDocument, after,
+          operations: describeChange(draft, parseSurveyDocument(JSON.stringify(after)), direction) });
+        reason = host?.validate?.(change);
+        return !reason;
+      }).then(applied => {
+        if (!applied || !change) {
+          setRefusal(reason || t('Action impossible. Vérifiez les modifications partagées et vos droits.'));
+          return;
+        }
+        onAccepted?.(change.after);
+        host?.onChange?.(change);
+        setAnnouncement(t(direction === 'undo' ? 'Modification annulée.' : 'Modification rétablie.'));
+      }, () => setRefusal(t('Synchronisation interrompue.'))).finally(() => setChanging(false));
+      return;
+    }
     if (!setHistory((previous) => restoreDraft(previous, direction), direction)) return;
     setFieldsVersion((previous) => previous + 1);
     setJsonFeedback(undefined);
@@ -1277,10 +1336,10 @@ function DraftEditor({
             </>
           )}
           <div className="fq-editor-actions" role="group" aria-label={t('Historique')}>
-            <button className="fq-editor-button" type="button" disabled={readOnly} aria-disabled={!history.undo.length || readOnly} onClick={() => changeHistory('undo')}>
+            <button className="fq-editor-button" type="button" disabled={readOnly} aria-disabled={!available('undo') || readOnly} onClick={() => changeHistory('undo')}>
               {t('Annuler')}
             </button>
-            <button className="fq-editor-button" type="button" disabled={readOnly} aria-disabled={!history.redo.length || readOnly} onClick={() => changeHistory('redo')}>
+            <button className="fq-editor-button" type="button" disabled={readOnly} aria-disabled={!available('redo') || readOnly} onClick={() => changeHistory('redo')}>
               {t('Rétablir')}
             </button>
           </div>
@@ -1304,6 +1363,10 @@ function DraftEditor({
           </button>
         </div>
       </header>
+      {fallback && <p className="fq-json-feedback" role="status">
+        {t('Sélection supprimée. La page disponible est sélectionnée.')}
+        <button type="button" onClick={() => { setFallback(false); pageTitleInput.current?.focus(); }}>{t('Rejoindre la page')}</button>
+      </p>}
       {refusal && <p className="fq-json-feedback" data-error="true" role="alert">{refusal}</p>}
       {jsonFeedback && (
         <p className="fq-json-feedback" data-error={jsonFeedback.error || undefined} role={jsonFeedback.error ? 'alert' : 'status'}>
