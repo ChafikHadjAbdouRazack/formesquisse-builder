@@ -1,3 +1,5 @@
+import { createSessionHistory } from './session-history.js';
+import type { HistoryDirection } from './draft-history.js';
 import { compareConflict } from './collaboration-conflicts.js';
 import type { FormesquisseConflict } from './collaboration-conflicts.js';
 import { checkStructure, mergeStructure, sameLayout } from './collaboration-structure.js';
@@ -60,20 +62,20 @@ function sameFields(base: unknown[], items: unknown[]) {
   });
 }
 
-function merge(base: unknown, local: unknown, remote: unknown, path: string[], conflicts: string[][]): unknown {
-  if (equal(local, base) || equal(local, remote)) return remote;
+function merge(base: unknown, local: unknown, remote: unknown, path: string[], conflicts: string[][], strict = false): unknown {
+  if (equal(local, base) || (!strict && equal(local, remote))) return remote;
   if (equal(remote, base)) return local;
   if (isSurveyObject(base) && isSurveyObject(local) && isSurveyObject(remote)) {
     const entries: [string, unknown][] = [];
     for (const key of new Set([...Object.keys(remote), ...Object.keys(local)])) {
-      const value = merge(member(base, key), member(local, key), member(remote, key), [...path, key], conflicts);
+      const value = merge(member(base, key), member(local, key), member(remote, key), [...path, key], conflicts, strict);
       if (value !== undefined) entries.push([key, value]);
     }
     return Object.fromEntries(entries);
   }
   if (Array.isArray(base) && Array.isArray(local) && Array.isArray(remote)
     && sameFields(base, local) && sameFields(base, remote)) {
-    return base.map((item, index) => merge(item, local[index], remote[index], [...path, String(index)], conflicts));
+    return base.map((item, index) => merge(item, local[index], remote[index], [...path, String(index)], conflicts, strict));
   }
   conflicts.push(path);
   return remote;
@@ -115,6 +117,8 @@ export function createFormesquisseCollaboration(
   let refused: SurveyObject | undefined;
   let running: Promise<void> | undefined;
   const conflicts: string[][] = [];
+  const history = createSessionHistory((...args) => merge(...args, true), equal);
+  let inversion: { direction: HistoryDirection; applied: boolean } | undefined;
 
   const unresolved = new Map<number, FormesquisseConflict>();
   let serial = 0;
@@ -143,7 +147,7 @@ export function createFormesquisseCollaboration(
     try {
       recovery.storage.setItem(key, JSON.stringify({
         key, expires: Date.now() + recovery.ttlMs, base, proposal: { document: local, structure },
-        pending, conflicts: [...unresolved.values()], resolving: pending ? resolving?.id : undefined,
+        pending, inverse: inversion?.direction, conflicts: [...unresolved.values()], resolving: pending ? resolving?.id : undefined,
       }));
     } catch {
       // A previous proposal must not be replayed after a newer write failed.
@@ -200,6 +204,10 @@ export function createFormesquisseCollaboration(
       resolving = review;
       pending = retry;
       base = saved;
+      // An uncertain inverse has no optimistic local edit to replay on a stale base.
+      if ((draft.inverse === 'undo' || draft.inverse === 'redo') && retry) {
+        inversion = { direction: draft.inverse, applied: false };
+      }
       local = next.document;
       structure = next.structure;
     } catch {
@@ -227,6 +235,8 @@ export function createFormesquisseCollaboration(
           signal?.throwIfAborted();
           if (!(error instanceof FormesquisseWriteDenied)) throw error;
           // Keep the latest draft (including typing during the request) outside the retry queue.
+          history.discard();
+          inversion = undefined;
           refused = resolving ? pending.document : local;
           resolving = undefined;
           local = base.document;
@@ -237,15 +247,19 @@ export function createFormesquisseCollaboration(
         }
         signal?.throwIfAborted();
         if (accepted) {
+          const start = base;
           base = { revision: pending.baseRevision + 1, document: pending.document, structure: pending.structure };
-          if (resolving) {
-            unresolved.delete(resolving.id);
+          history.accepted(start, base, inversion?.direction);
+          if (inversion) inversion.applied = true;
+          if (resolving || inversion) {
+            if (resolving) unresolved.delete(resolving.id);
             local = base.document;
             structure = base.structure;
           }
         }
         // A stale arbitration must never enter the automatic merge/retry path.
         resolving = undefined;
+        inversion = undefined;
         stale = !accepted;
         pending = undefined;
         checkpoint();
@@ -261,6 +275,7 @@ export function createFormesquisseCollaboration(
         throw new Error('Révision de collaboration incohérente.');
       }
       if (latest.revision > base.revision) {
+        history.discard();
         const proposal = { document: local, structure };
         const discarded: string[][] = [];
         if (!changed()) {
@@ -293,8 +308,12 @@ export function createFormesquisseCollaboration(
           continue;
         }
       }
-      if (!changed()) return;
+      if (!changed()) {
+        history.discard();
+        return;
+      }
       if (stale && ++retries >= 5) throw new Error('Modifications concurrentes répétées. Relancez la synchronisation.');
+      history.sending();
       pending = { id: nextId(), baseRevision: base.revision, document: local, ...(structure && { structure }) };
     }
   }
@@ -416,7 +435,26 @@ export function createFormesquisseCollaboration(
       }
     },
     get structure() { return structure?.slice(); },
-    edit(document: SurveyObject, previousIndices?: number[]) {
+    canChangeHistory(direction: HistoryDirection) {
+      return history.has(direction) && !pending && !resolving && !changed() && !unresolved.size;
+    },
+    async changeHistory(direction: HistoryDirection, validate?: (document: SurveyObject) => boolean) {
+      if (!structure || pending || resolving || running || changed() || unresolved.size) return false;
+      const candidate = history.candidate(direction, { document: local, structure });
+      if (!candidate || (validate && !validate(structuredClone(candidate.document)))) return false;
+      if (pending || resolving || running || changed()) return false;
+      // A stale inverse must never be automatically rebased or partially committed.
+      pending = { id: nextId(), baseRevision: base.revision, ...candidate };
+      const attempt = { direction, applied: false };
+      inversion = attempt;
+      const request = sync();
+      publish?.();
+      await request;
+      return attempt.applied;
+    },
+    get changingHistory() { return !!inversion; },
+    edit(document: SurveyObject, previousIndices?: number[], group?: number) {
+      if (inversion) throw new Error("Modification de l’historique en cours.");
       if (resolving) throw new Error('Arbitrage en cours.');
       const next = copyDocument(document);
       if (structure) {
@@ -428,6 +466,7 @@ export function createFormesquisseCollaboration(
           return previous[index];
         }) ?? previous;
         checkStructure(next, ids);
+        history.enqueue({ document: local, structure }, { document: next, structure: ids }, group);
         structure = ids;
       }
       local = next;

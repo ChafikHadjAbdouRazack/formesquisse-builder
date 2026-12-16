@@ -285,3 +285,72 @@ test('retrouve la saisie dans le même onglet et rejoue un accusé perdu une seu
     await peer.close();
   }
 });
+
+test('annule son déplacement, protège la saisie distante et relit la révision confirmée', async ({ page, browser }) => {
+  const peer = await browser.newPage();
+  const quote = '?mode=coedition&devis=B';
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const help = { name: 'Texte d’aide', exact: true };
+  const gate = Promise.withResolvers<void>();
+  try {
+    const initial = await (await page.request.get('/api/devis/B')).json();
+    const title = initial.document.pages[0].elements[1].title;
+    await page.goto('formesquisse-builder/' + quote);
+    await peer.goto('exemple-react/' + quote + '&auteur=benoit');
+    await button(title).click();
+    await button('Monter').click();
+    await expect(peer.getByText('Connecté · Révision ' + (initial.revision + 1))).toBeVisible();
+    await peer.getByRole('button', { name: title, exact: true }).click();
+    await peer.getByRole('textbox', help).fill('Aide de Benoît');
+    await expect(page.getByRole('textbox', help)).toHaveValue('Aide de Benoît');
+    await button('Annuler').press('Enter');
+    await expect(button('Monter')).toBeEnabled();
+    await expect(page.getByRole('textbox', help)).toHaveValue('Aide de Benoît');
+    const saved = initial.revision + 3;
+    await expect(peer.getByText('Connecté · Révision ' + saved)).toBeVisible();
+    const written = Promise.withResolvers<void>();
+    await page.route('**/api/devis/B/saved/*', async route => {
+      const response = await route.fetch();
+      written.resolve();
+      await gate.promise;
+      await route.fulfill({ response });
+    });
+    await button('Enregistrer la révision partagée').click();
+    await written.promise;
+    await button('Rétablir').click();
+    await expect(button('Monter')).toBeDisabled();
+    await expect(page.getByText('Connecté · Révision ' + (saved + 1))).toBeVisible();
+    gate.resolve();
+    const link = page.getByRole('link', { name: 'Recharger la révision enregistrée ' + saved });
+    await expect(link).toBeVisible();
+    await expect(page.getByText('Enregistré', { exact: true })).toHaveCount(0);
+    const opened = page.waitForEvent('popup');
+    await link.click();
+    const copy = await opened;
+    await copy.reload();
+    await copy.getByRole('button', { name: title, exact: true }).click();
+    await expect(copy.getByRole('textbox', help)).toHaveValue('Aide de Benoît');
+    await expect(copy.getByRole('textbox', help)).toBeDisabled();
+    const first = initial.document.pages[0].elements[0].title;
+    await expect(copy.getByRole('button', { name: first, exact: true })
+      .or(copy.getByRole('button', { name: title, exact: true })).first()).toHaveAccessibleName(first);
+    await copy.close();
+    await page.getByRole('textbox', help).fill('Aide locale');
+    await expect(peer.getByRole('textbox', help)).toHaveValue('Aide locale');
+    await peer.getByRole('textbox', help).fill('Dernière saisie');
+    await expect(page.getByRole('textbox', help)).toHaveValue('Dernière saisie');
+    await button('Annuler').click();
+    await expect(page.getByText(/Action impossible/)).toBeVisible();
+    await expect(page.getByRole('textbox', help)).toHaveValue('Dernière saisie');
+    await button('Dupliquer').click();
+    await expect(button(title + ' (copie)')).toBeVisible();
+    await button('Annuler').click();
+    await expect(button(title + ' (copie)')).toHaveCount(0);
+    await expect(page.getByText(/Sélection supprimée/)).toBeVisible();
+    await button('Rejoindre la page').click();
+    await expect(page.getByText(/Sélection supprimée/)).toHaveCount(0);
+  } finally {
+    gate.resolve();
+    await peer.close();
+  }
+});
